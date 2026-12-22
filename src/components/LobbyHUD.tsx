@@ -142,7 +142,7 @@ export function LobbyHUD({
   return (
     <div className="absolute inset-0 z-10 pointer-events-none">
       {/* Top-Left Player Card */}
-      <div className="absolute top-3 left-3 sm:top-4 sm:left-4 pointer-events-auto flex flex-col items-start gap-1">
+      <div className="absolute top-2 left-2 sm:top-4 sm:left-4 short:top-1.5 short:left-2 pointer-events-auto flex flex-col items-start gap-0.5">
         <button
           onClick={() => {
             audio.click();
@@ -150,32 +150,32 @@ export function LobbyHUD({
           }}
           className="flex items-center group"
         >
-          <div className="w-12 h-12 sm:w-14 sm:h-14 border-2 border-[#e0202a] bg-[#0d1016] overflow-hidden shrink-0 z-10">
+          <div className="w-10 h-10 sm:w-14 sm:h-14 short:w-9 short:h-9 border-2 border-[#e0202a] bg-[#0d1016] overflow-hidden shrink-0 z-10">
             <AvatarGlyph avatar={profile.avatar} look={profile.look} />
           </div>
-          <div className="-ml-1 bg-[#14161c]/95 border-r-4 border-[#e0202a] pl-3 pr-5 py-1.5 min-w-[148px] sm:min-w-[178px] skew-tab text-left">
-            <div className="flex items-center gap-2">
-              <span className="text-sm sm:text-base font-black italic tracking-wide text-white truncate max-w-[120px] group-hover:text-[#f5c400] transition-colors">
+          <div className="-ml-1 bg-[#14161c]/95 border-r-4 border-[#e0202a] pl-2.5 pr-4 py-1 short:py-0.5 min-w-[122px] sm:min-w-[178px] short:min-w-[116px] skew-tab text-left">
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs sm:text-base short:text-xs font-black italic tracking-wide text-white truncate max-w-[100px] group-hover:text-[#f5c400] transition-colors">
                 {profile.nickname}
               </span>
               {profile.role === 'admin' && (
-                <span className="text-[10px] font-black bg-[#f5c400] text-black px-1.5 py-0.5 leading-none">
+                <span className="text-[8px] font-black bg-[#f5c400] text-black px-1 py-0.5 leading-none">
                   ADMIN
                 </span>
               )}
             </div>
-            <div className="flex items-center gap-2 mt-1">
-              <span className="text-[11px] font-black italic bg-[#f5c400] text-[#111] px-1.5 py-0.5 leading-none tabular-nums">
+            <div className="flex items-center gap-1.5 mt-0.5">
+              <span className="text-[9px] sm:text-[11px] short:text-[8.5px] font-black italic bg-[#f5c400] text-[#111] px-1 py-0.5 leading-none tabular-nums">
                 Lv.{profile.level}
               </span>
-              <div className="flex-1 h-1.5 bg-white/15 overflow-hidden">
+              <div className="flex-1 h-1 sm:h-1.5 bg-white/15 overflow-hidden">
                 <div className="h-full bg-white transition-all duration-300" style={{ width: `${expPct}%` }} />
               </div>
             </div>
           </div>
         </button>
-        <div className="flex items-center gap-1.5 text-[11px] font-mono tabular-nums pl-1">
-          <span className="text-white/65">ID: {profile.playerId}</span>
+        <div className="flex items-center gap-1 text-[9.5px] sm:text-[11px] short:text-[9px] font-mono tabular-nums pl-0.5">
+          <span className="text-white/65">ID:{profile.playerId}</span>
           <span className="text-white/30">·</span>
           <span className="font-bold" style={{ color: rankInfo.tier.color }}>
             {profile.rank}
@@ -190,33 +190,33 @@ export function LobbyHUD({
       </div>
 
       {/* Top Center-Right Balances */}
-      <div className="hidden sm:flex items-center gap-2 absolute top-3.5 left-[265px] lg:left-[285px] pointer-events-auto">
+      <div className="hidden sm:flex items-center gap-1.5 absolute top-3.5 short:top-1.5 left-[265px] lg:left-[285px] short:left-[182px] pointer-events-auto">
         <button
           onClick={() => {
             audio.click();
             onOpenModal('topup');
           }}
-          className="h-8 px-3 bg-[#14161c]/95 border border-white/15 hover:border-[#f5c400] flex items-center gap-2 text-xs font-bold tabular-nums transition-colors"
+          className="h-8 short:h-7 px-2.5 short:px-2 bg-[#14161c]/95 border border-white/15 hover:border-[#f5c400] flex items-center gap-1.5 text-xs short:text-[10.5px] font-bold tabular-nums transition-colors"
         >
-          <Coins className="w-4 h-4 text-[#f5c400]" />
+          <Coins className="w-3.5 h-3.5 text-[#f5c400]" />
           <span>{profile.gold.toLocaleString('id-ID')}</span>
-          <Plus className="w-3.5 h-3.5 text-white/60" />
+          <Plus className="w-3 h-3 text-white/60" />
         </button>
         <button
           onClick={() => {
             audio.click();
             onOpenModal('topup');
           }}
-          className="h-8 px-3 bg-[#14161c]/95 border border-white/15 hover:border-[#c084fc] flex items-center gap-2 text-xs font-bold tabular-nums transition-colors"
+          className="h-8 short:h-7 px-2.5 short:px-2 bg-[#14161c]/95 border border-white/15 hover:border-[#c084fc] flex items-center gap-1.5 text-xs short:text-[10.5px] font-bold tabular-nums transition-colors"
         >
-          <Gem className="w-4 h-4 text-[#c084fc]" />
+          <Gem className="w-3.5 h-3.5 text-[#c084fc]" />
           <span>{profile.ruby.toLocaleString('id-ID')}</span>
-          <Plus className="w-3.5 h-3.5 text-white/60" />
+          <Plus className="w-3 h-3 text-white/60" />
         </button>
       </div>
 
       {/* Top-Right Utility Bar */}
-      <div className="absolute top-3 right-3 sm:top-4 sm:right-4 pointer-events-auto flex items-center bg-[#14161c]/95 border-t-2 border-[#e0202a] px-2.5 sm:px-4 h-9 gap-2.5 sm:gap-3.5 skew-tab-r">
+      <div className="absolute top-2 right-2 sm:top-4 sm:right-4 short:top-1.5 short:right-2 pointer-events-auto flex items-center bg-[#14161c]/95 border-t-2 border-[#e0202a] px-2.5 sm:px-4 short:px-2 h-8 sm:h-9 short:h-7 gap-2.5 sm:gap-3.5 short:gap-2 skew-tab-r">
         <button
           onClick={() => {
             audio.click();
@@ -292,11 +292,11 @@ export function LobbyHUD({
         </button>
       </div>
 
-      {/* Left Vertical Action Rail */}
-      <div className="absolute left-3 sm:left-4 top-[102px] sm:top-[116px] pointer-events-auto flex flex-col gap-2 w-[132px] sm:w-[152px]">
+      {/* Left Vertical Action Rail (2-column compact grid on Android landscape so all 7 buttons are visible!) */}
+      <div className="absolute left-2 sm:left-4 short:left-2 top-[96px] sm:top-[116px] short:top-[60px] pointer-events-auto flex flex-col short:grid short:grid-cols-2 gap-1.5 sm:gap-2 short:gap-1 w-[132px] sm:w-[152px] short:w-[228px]">
         {[
           { label: 'SHOP', icon: ShoppingBag, gold: false, action: () => onOpenModal('shop') },
-          { label: 'LUCK ROYALE', icon: Sparkles, gold: true, action: () => onOpenModal('luckRoyale') },
+          { label: 'ROYALE', fullLabel: 'LUCK ROYALE', icon: Sparkles, gold: true, action: () => onOpenModal('luckRoyale') },
           { label: 'EVENT', icon: Calendar, gold: false, action: () => onOpenModal('event') },
           { label: 'MISI', icon: ListChecks, gold: false, action: () => onOpenModal('misi') },
           { label: 'GUILD', icon: Shield, gold: false, action: () => onOpenModal('guild') },
@@ -311,12 +311,15 @@ export function LobbyHUD({
                 audio.click();
                 btn.action();
               }}
-              className={`h-9 sm:h-10 px-3 flex items-center gap-2.5 bg-[#14161c]/95 hover:bg-[#1e222b] border-r-4 ${
+              className={`h-8 sm:h-10 short:h-7 px-2.5 short:px-2 flex items-center gap-2 short:gap-1.5 bg-[#14161c]/95 hover:bg-[#1e222b] border-r-4 short:border-r-2 ${
                 btn.gold ? 'border-[#f5c400]' : 'border-[#e0202a]'
               } skew-tab text-left transition-colors`}
             >
-              <Icon className={`w-4 h-4 shrink-0 ${btn.gold ? 'text-[#f5c400]' : 'text-white/90'}`} />
-              <span className="text-xs font-black italic tracking-wide whitespace-nowrap">{btn.label}</span>
+              <Icon className={`w-3.5 h-3.5 sm:w-4 sm:h-4 short:w-3 short:h-3 shrink-0 ${btn.gold ? 'text-[#f5c400]' : 'text-white/90'}`} />
+              <span className="text-[11px] sm:text-xs short:text-[10px] font-black italic tracking-wide whitespace-nowrap truncate">
+                <span className="short:hidden">{btn.fullLabel || btn.label}</span>
+                <span className="hidden short:inline">{btn.label}</span>
+              </span>
             </button>
           );
         })}
@@ -355,87 +358,87 @@ export function LobbyHUD({
         </button>
       )}
 
-      {/* Subtle Bottom Center Prompt for 3D Emote */}
-      <div className="hidden md:block absolute bottom-[64px] left-1/2 -translate-x-1/2 text-[11px] text-white/55 tracking-wide pointer-events-none whitespace-nowrap">
+      {/* Subtle Bottom Center Prompt for 3D Emote (desktop only) */}
+      <div className="hidden md:block short:hidden absolute bottom-[64px] left-1/2 -translate-x-1/2 text-[11px] text-white/55 tracking-wide pointer-events-none whitespace-nowrap">
         Geser untuk putar karakter · Ketuk karakter untuk Emote
       </div>
 
       {/* Bottom-Left Chat Line & Main Navigation */}
-      <div className="absolute bottom-3 left-3 sm:bottom-4 sm:left-4 pointer-events-auto flex flex-col gap-2 w-[calc(100%-218px)] sm:w-[calc(100%-270px)] max-w-[490px]">
+      <div className="absolute bottom-2 left-2 sm:bottom-4 sm:left-4 short:bottom-1.5 short:left-2 pointer-events-auto flex flex-col gap-1.5 short:gap-1 w-[calc(100%-212px)] sm:w-[calc(100%-270px)] short:w-[calc(100%-224px)] max-w-[490px] short:max-w-[390px]">
         <button
           onClick={() => {
             audio.click();
             setChatOpen((v) => !v);
           }}
-          className="flex items-center gap-2 h-8 px-3 bg-[#1a1c24]/92 hover:bg-[#232732] border border-white/10 text-left skew-tab w-full"
+          className="flex items-center gap-2 h-7 sm:h-8 short:h-6 px-2.5 bg-[#1a1c24]/92 hover:bg-[#232732] border border-white/10 text-left skew-tab w-full"
         >
-          <MessageSquare className="w-3.5 h-3.5 text-[#f5c400] shrink-0" />
-          <span className="text-xs text-white/80 truncate">
+          <MessageSquare className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#f5c400] shrink-0" />
+          <span className="text-[10.5px] sm:text-xs short:text-[10px] text-white/80 truncate">
             {lastChat ? `${lastChat.name}: ${lastChat.msg}` : 'Chat global: ketuk untuk membuka'}
           </span>
         </button>
 
-        <div className="flex items-center h-11 bg-[#14161c]/95 border-r-4 border-[#e0202a] skew-tab divide-x divide-white/15 overflow-hidden">
+        <div className="flex items-center h-10 sm:h-11 short:h-8 bg-[#14161c]/95 border-r-4 border-[#e0202a] skew-tab divide-x divide-white/15 overflow-hidden">
           <button
             onClick={() => {
               audio.click();
               onOpenVault();
             }}
-            className="flex-1 h-full flex items-center justify-center gap-1 hover:bg-white/10 transition-colors px-1.5 min-w-0"
+            className="flex-1 h-full flex items-center justify-center gap-1 hover:bg-white/10 transition-colors px-1 min-w-0"
             title="Vault"
           >
-            <Shirt className="w-4 h-4 text-white shrink-0" />
-            <span className="hidden sm:inline text-[11px] font-black italic tracking-wide whitespace-nowrap">VAULT</span>
+            <Shirt className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-white shrink-0" />
+            <span className="hidden sm:inline text-[10.5px] short:text-[9.5px] font-black italic tracking-wide whitespace-nowrap">VAULT</span>
           </button>
           <button
             onClick={() => {
               audio.click();
               onOpenQuickLook();
             }}
-            className="flex-1 h-full flex items-center justify-center gap-1 hover:bg-white/10 transition-colors px-1.5 min-w-0"
+            className="flex-1 h-full flex items-center justify-center gap-1 hover:bg-white/10 transition-colors px-1 min-w-0"
             title="Karakter"
           >
-            <User className="w-4 h-4 text-white shrink-0" />
-            <span className="hidden md:inline text-[11px] font-black italic tracking-wide whitespace-nowrap">KARAKTER</span>
+            <User className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-white shrink-0" />
+            <span className="hidden md:inline short:hidden text-[10.5px] font-black italic tracking-wide whitespace-nowrap">KARAKTER</span>
           </button>
           <button
             onClick={() => {
               audio.click();
               onOpenModal('pet');
             }}
-            className="flex-1 h-full flex items-center justify-center gap-1 hover:bg-white/10 transition-colors px-1.5 min-w-0"
+            className="flex-1 h-full flex items-center justify-center gap-1 hover:bg-white/10 transition-colors px-1 min-w-0"
             title="Pet Companion"
           >
-            <PawPrint className="w-4 h-4 text-[#f5c400] shrink-0" />
-            <span className="hidden sm:inline text-[11px] font-black italic tracking-wide whitespace-nowrap">PET</span>
+            <PawPrint className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#f5c400] shrink-0" />
+            <span className="hidden sm:inline text-[10.5px] short:text-[9.5px] font-black italic tracking-wide whitespace-nowrap">PET</span>
           </button>
           <button
             onClick={() => {
               audio.click();
               onOpenArmory();
             }}
-            className="flex-1 h-full flex items-center justify-center gap-1 hover:bg-white/10 transition-colors px-1.5 min-w-0"
+            className="flex-1 h-full flex items-center justify-center gap-1 hover:bg-white/10 transition-colors px-1 min-w-0"
             title="Senjata"
           >
-            <Crosshair className="w-4 h-4 text-white shrink-0" />
-            <span className="hidden sm:inline text-[11px] font-black italic tracking-wide whitespace-nowrap">SENJATA</span>
+            <Crosshair className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-white shrink-0" />
+            <span className="hidden sm:inline text-[10.5px] short:text-[9.5px] font-black italic tracking-wide whitespace-nowrap">SENJATA</span>
           </button>
           <button
             onClick={() => {
               audio.click();
               onOpenModal('operators');
             }}
-            className="flex-1 h-full flex items-center justify-center gap-1 hover:bg-white/10 transition-colors px-1.5 min-w-0"
+            className="flex-1 h-full flex items-center justify-center gap-1 hover:bg-white/10 transition-colors px-1 min-w-0"
             title="Skill Operator"
           >
-            <Zap className="w-4 h-4 text-[#f5c400] shrink-0" />
-            <span className="hidden sm:inline text-[11px] font-black italic tracking-wide whitespace-nowrap">SKILL</span>
+            <Zap className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#f5c400] shrink-0" />
+            <span className="hidden sm:inline text-[10.5px] short:text-[9.5px] font-black italic tracking-wide whitespace-nowrap">SKILL</span>
           </button>
         </div>
       </div>
 
       {/* Bottom-Right Mode Selector & MULAI CTA */}
-      <div className="absolute bottom-3 right-3 sm:bottom-4 sm:right-4 pointer-events-auto flex flex-col gap-1.5 w-[196px] sm:w-[242px]">
+      <div className="absolute bottom-2 right-2 sm:bottom-4 sm:right-4 short:bottom-1.5 short:right-2 pointer-events-auto flex flex-col gap-1.5 short:gap-1 w-[192px] sm:w-[242px] short:w-[196px]">
         <div className="flex items-center justify-end gap-1.5">
           <button
             onClick={() => {
@@ -500,13 +503,13 @@ export function LobbyHUD({
             role="button"
             tabIndex={0}
             onKeyDown={(e) => e.key === 'Enter' && onOpenModal('modes')}
-            className="h-12 px-3 bg-[#14161c]/95 border-l-4 border-[#e0202a] flex items-center justify-between gap-2 cursor-pointer hover:bg-[#1e222b] transition-colors"
+            className="h-10 sm:h-12 short:h-9 px-2.5 bg-[#14161c]/95 border-l-4 border-[#e0202a] flex items-center justify-between gap-2 cursor-pointer hover:bg-[#1e222b] transition-colors"
           >
             <div className="min-w-0">
-              <div className="text-xs sm:text-sm font-black italic tracking-wide text-white truncate">
+              <div className="text-[11px] sm:text-sm short:text-[11px] font-black italic tracking-wide text-white truncate">
                 {modeDef.title}
               </div>
-              <div className="flex items-center gap-1 text-[11px] text-white/65 truncate">
+              <div className="flex items-center gap-1 text-[10px] sm:text-[11px] short:text-[9px] text-white/65 truncate">
                 <MapPin className="w-3 h-3 shrink-0 text-[#f5c400]" />
                 <span className="truncate">{modeDef.subtitle}</span>
               </div>
@@ -517,25 +520,25 @@ export function LobbyHUD({
                 audio.click();
                 setTeamPickerOpen((v) => !v);
               }}
-              className="h-8 px-2 bg-white/10 hover:bg-[#f5c400] hover:text-[#111] flex items-center gap-1 text-xs font-black tabular-nums transition-colors shrink-0"
+              className="h-7 sm:h-8 short:h-6 px-2 bg-white/10 hover:bg-[#f5c400] hover:text-[#111] flex items-center gap-1 text-[11px] short:text-[10px] font-black tabular-nums transition-colors shrink-0"
               title="Ukuran Tim"
             >
-              <User className="w-3.5 h-3.5" />
+              <User className="w-3 h-3" />
               <span>{teamSize}</span>
             </button>
           </div>
         </div>
 
-        <div className="flex gap-1.5 h-12">
+        <div className="flex gap-1.5 h-10 sm:h-12 short:h-9">
           <button
             onClick={() => {
               audio.click();
               onOpenVault();
             }}
             aria-label="Lemari Vault"
-            className="w-12 h-full bg-[#14161c]/95 border border-white/15 hover:border-[#f5c400] flex items-center justify-center shrink-0 transition-colors"
+            className="w-10 sm:w-12 short:w-9 h-full bg-[#14161c]/95 border border-white/15 hover:border-[#f5c400] flex items-center justify-center shrink-0 transition-colors"
           >
-            <Box className="w-5 h-5 text-[#f5c400]" />
+            <Box className="w-4 h-4 sm:w-5 sm:h-5 text-[#f5c400]" />
           </button>
           <button
             onClick={() => {
@@ -543,7 +546,7 @@ export function LobbyHUD({
               audio.matchStart();
               onStartMatch();
             }}
-            className="flex-1 h-full bg-gradient-to-b from-[#ffd426] to-[#eda000] hover:from-[#ffe055] hover:to-[#ffb314] text-[#111216] font-black italic text-xl sm:text-2xl tracking-wider skew-tab-r transition-colors shadow-lg"
+            className="flex-1 h-full bg-gradient-to-b from-[#ffd426] to-[#eda000] hover:from-[#ffe055] hover:to-[#ffb314] text-[#111216] font-black italic text-lg sm:text-2xl short:text-base tracking-wider skew-tab-r transition-colors shadow-lg"
             style={{ fontFamily: 'var(--font-display)' }}
           >
             MULAI
@@ -557,7 +560,7 @@ export function LobbyHUD({
           className="absolute inset-0 z-30 pointer-events-auto flex items-center justify-center"
           onClick={onCloseEmoteWheel}
         >
-          <div className="relative w-64 h-64 sm:w-72 sm:h-72" onClick={(e) => e.stopPropagation()}>
+          <div className="relative w-60 h-60 sm:w-72 sm:h-72 short:w-52 short:h-52" onClick={(e) => e.stopPropagation()}>
             <svg viewBox="-110 -110 220 220" className="w-full h-full drop-shadow-2xl">
               {EMOTES.map((em, i) => {
                 const R1 = 36;
@@ -608,9 +611,9 @@ export function LobbyHUD({
         </div>
       )}
 
-      {/* Friends & Team Drawer */}
+      {/* Friends & Team Drawer (full safe height on Android landscape!) */}
       {friendsOpen && (
-        <div className="absolute right-0 top-14 bottom-32 w-[270px] sm:w-[300px] bg-[#0b0d12]/96 border-l-2 border-[#f5c400] pointer-events-auto z-30 flex flex-col shadow-2xl">
+        <div className="absolute right-0 top-12 sm:top-14 short:top-9 bottom-28 sm:bottom-32 short:bottom-1.5 w-[264px] sm:w-[300px] short:w-[260px] bg-[#0b0d12]/97 border-l-2 border-[#f5c400] pointer-events-auto z-40 flex flex-col shadow-2xl">
           <button
             onClick={() => setFriendsOpen(false)}
             aria-label="Tutup panel teman"
@@ -755,9 +758,9 @@ export function LobbyHUD({
         </div>
       )}
 
-      {/* Global Chat Drawer */}
+      {/* Global Chat Drawer (safe height on Android landscape!) */}
       {chatOpen && (
-        <div className="absolute left-3 sm:left-4 bottom-24 w-[min(92vw,340px)] h-[260px] bg-[#0b0e14]/96 border border-white/20 pointer-events-auto z-30 flex flex-col shadow-2xl">
+        <div className="absolute left-2 sm:left-4 bottom-20 sm:bottom-24 short:top-9 short:bottom-[64px] w-[min(92vw,340px)] h-[240px] short:h-auto bg-[#0b0e14]/97 border border-white/20 pointer-events-auto z-40 flex flex-col shadow-2xl">
           <div className="h-9 px-3 bg-[#151822] flex items-center justify-between border-b border-white/10">
             <span className="text-xs font-black tracking-wider text-[#f5c400]">CHAT GLOBAL</span>
             <button onClick={() => setChatOpen(false)} aria-label="Tutup chat" className="text-white/60 hover:text-white">

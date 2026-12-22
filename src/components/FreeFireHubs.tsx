@@ -95,7 +95,7 @@ export function FreeFireHubs({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/78 flex items-center justify-center p-3 sm:p-5 pointer-events-auto"
+      className="fixed inset-0 z-50 bg-black/78 flex items-center justify-center p-2 sm:p-4 short:p-1.5 pointer-events-auto"
       onClick={(e) => {
         if (e.target === e.currentTarget) {
           audio.click();
@@ -105,7 +105,7 @@ export function FreeFireHubs({
     >
       {/* ==================== PET COMPANION ==================== */}
       {activeModal === 'pet' && (
-        <div className="w-full max-w-3xl bg-[#0d1118] border border-white/15 overflow-hidden shadow-2xl max-h-[88vh] flex flex-col">
+        <div className="w-full max-w-3xl bg-[#0d1118] border border-white/15 overflow-hidden shadow-2xl max-h-[92dvh] flex flex-col">
           <div className="h-12 px-5 bg-[#151a25] border-b border-white/10 flex items-center justify-between shrink-0">
             <div className="flex items-center gap-2 text-lg font-black italic text-[#f5c400]">
               <PawPrint className="w-5 h-5" />
@@ -169,7 +169,7 @@ export function FreeFireHubs({
 
       {/* ==================== PRE-MATCH LOADOUT ==================== */}
       {activeModal === 'loadout' && (
-        <div className="w-full max-w-3xl bg-[#0d1118] border border-white/15 overflow-hidden shadow-2xl max-h-[88vh] flex flex-col">
+        <div className="w-full max-w-3xl bg-[#0d1118] border border-white/15 overflow-hidden shadow-2xl max-h-[92dvh] flex flex-col">
           <div className="h-12 px-5 bg-[#151a25] border-b border-white/10 flex items-center justify-between shrink-0">
             <div className="flex items-center gap-2 text-lg font-black italic text-[#f5c400]">
               <Package className="w-5 h-5" />
@@ -229,7 +229,7 @@ export function FreeFireHubs({
 
       {/* ==================== GUILD / CLAN ==================== */}
       {activeModal === 'guild' && (
-        <div className="w-full max-w-2xl bg-[#0d1118] border border-white/15 overflow-hidden shadow-2xl max-h-[88vh] flex flex-col">
+        <div className="w-full max-w-2xl bg-[#0d1118] border border-white/15 overflow-hidden shadow-2xl max-h-[92dvh] flex flex-col">
           <div className="h-12 px-5 bg-[#151a25] border-b border-white/10 flex items-center justify-between shrink-0">
             <div className="flex items-center gap-2 text-lg font-black italic text-[#f5c400]">
               <Shield className="w-5 h-5" />
@@ -377,7 +377,7 @@ export function FreeFireHubs({
 
       {/* ==================== LEADERBOARD ==================== */}
       {activeModal === 'leaderboard' && (
-        <div className="w-full max-w-2xl bg-[#0d1118] border border-white/15 overflow-hidden shadow-2xl max-h-[88vh] flex flex-col">
+        <div className="w-full max-w-2xl bg-[#0d1118] border border-white/15 overflow-hidden shadow-2xl max-h-[92dvh] flex flex-col">
           <div className="h-12 px-5 bg-[#151a25] border-b border-white/10 flex items-center justify-between shrink-0">
             <div className="flex items-center gap-2 text-lg font-black italic text-[#f5c400]">
               <Trophy className="w-5 h-5" />
@@ -457,7 +457,7 @@ export function FreeFireHubs({
 
       {/* ==================== MAIL / INBOX ==================== */}
       {activeModal === 'mail' && (
-        <div className="w-full max-w-2xl bg-[#0d1118] border border-white/15 overflow-hidden shadow-2xl max-h-[88vh] flex flex-col">
+        <div className="w-full max-w-2xl bg-[#0d1118] border border-white/15 overflow-hidden shadow-2xl max-h-[92dvh] flex flex-col">
           <div className="h-12 px-5 bg-[#151a25] border-b border-white/10 flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2 text-lg font-black italic text-[#f5c400]">
               <Mail className="w-5 h-5" />

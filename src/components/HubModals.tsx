@@ -242,14 +242,14 @@ export function HubModals({
 
   return (
     <div
-      className="absolute inset-0 z-40 bg-black/78 flex items-center justify-center p-3 sm:p-5 pointer-events-auto"
+      className="absolute inset-0 z-40 bg-black/78 flex items-center justify-center p-2 sm:p-4 short:p-1.5 pointer-events-auto"
       onClick={(e) => {
         if (e.target === e.currentTarget && !spinning) onClose();
       }}
     >
       {/* ==================== MODES & RANKED LADDER ==================== */}
       {activeModal === 'modes' && (
-        <div className="w-full max-w-4xl max-h-[88vh] bg-[#0e121a] border border-white/15 flex flex-col shadow-2xl overflow-hidden">
+        <div className="w-full max-w-4xl max-h-[92dvh] bg-[#0e121a] border border-white/15 flex flex-col shadow-2xl overflow-hidden">
           <div className="px-5 py-4 bg-[#0a0d13] border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <RankEmblem rank={profile.rank} className="w-10 h-11 shrink-0" />
@@ -437,7 +437,7 @@ export function HubModals({
 
       {/* ==================== SHOP HUB ==================== */}
       {activeModal === 'shop' && (
-        <div className="w-full max-w-4xl max-h-[88vh] bg-[#0e121a] border border-white/15 flex flex-col shadow-2xl overflow-hidden">
+        <div className="w-full max-w-4xl max-h-[92dvh] bg-[#0e121a] border border-white/15 flex flex-col shadow-2xl overflow-hidden">
           <div className="px-5 py-3.5 bg-[#0a0d13] border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-4 min-w-0">
               <h3 className="text-xl font-black italic text-[#f5c400] whitespace-nowrap" style={{ fontFamily: 'var(--font-display)' }}>
@@ -636,7 +636,7 @@ export function HubModals({
 
       {/* ==================== LUCK ROYALE HUB ==================== */}
       {activeModal === 'luckRoyale' && (
-        <div className="w-full max-w-4xl max-h-[90vh] bg-[#0e121a] border border-white/15 flex flex-col shadow-2xl overflow-hidden">
+        <div className="w-full max-w-4xl max-h-[92dvh] bg-[#0e121a] border border-white/15 flex flex-col shadow-2xl overflow-hidden">
           <div className="px-5 py-3.5 bg-[#0a0d13] border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <Sparkles className="w-5 h-5 text-[#f5c400]" />
@@ -849,7 +849,7 @@ export function HubModals({
 
       {/* ==================== MISSIONS & STRIKE PASS ==================== */}
       {activeModal === 'misi' && (
-        <div className="w-full max-w-3xl max-h-[88vh] bg-[#0e121a] border border-white/15 flex flex-col shadow-2xl overflow-hidden">
+        <div className="w-full max-w-3xl max-h-[92dvh] bg-[#0e121a] border border-white/15 flex flex-col shadow-2xl overflow-hidden">
           <div className="px-5 py-3.5 bg-[#0a0d13] border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <ListChecks className="w-5 h-5 text-[#f5c400]" />
@@ -1042,7 +1042,7 @@ export function HubModals({
 
       {/* ==================== EVENT CENTER ==================== */}
       {activeModal === 'event' && (
-        <div className="w-full max-w-3xl max-h-[88vh] bg-[#0e121a] border border-white/15 flex flex-col shadow-2xl overflow-hidden">
+        <div className="w-full max-w-3xl max-h-[92dvh] bg-[#0e121a] border border-white/15 flex flex-col shadow-2xl overflow-hidden">
           <div className="px-5 py-3.5 bg-[#0a0d13] border-b border-white/10 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <Calendar className="w-5 h-5 text-[#e0202a]" />
@@ -1302,7 +1302,7 @@ export function HubModals({
 
       {/* ==================== SETTINGS (FREE FIRE STYLE) ==================== */}
       {activeModal === 'settings' && (
-        <div className="w-full max-w-md bg-[#0e121a] border border-white/15 p-5 shadow-2xl max-h-[88vh] overflow-y-auto">
+        <div className="w-full max-w-md bg-[#0e121a] border border-white/15 p-5 shadow-2xl max-h-[92dvh] overflow-y-auto">
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-lg font-black italic tracking-wider text-[#f5c400]">PENGATURAN</h3>
             <button onClick={onClose} aria-label="Tutup" className="text-white/60 hover:text-white"><X className="w-4 h-4" /></button>

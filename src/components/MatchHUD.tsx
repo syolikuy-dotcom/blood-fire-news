@@ -110,6 +110,21 @@ export function MatchHUD({
 
   const [mapOpen, setMapOpen] = useState(false);
   const [bagOpen, setBagOpen] = useState(false);
+  const [isTouch, setIsTouch] = useState<boolean>(() =>
+    typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)').matches || navigator.maxTouchPoints > 0),
+  );
+
+  useEffect(() => {
+    const mq = window.matchMedia?.('(pointer: coarse)');
+    const sync = () => setIsTouch(Boolean(mq?.matches || navigator.maxTouchPoints > 0));
+    sync();
+    window.addEventListener('resize', sync);
+    mq?.addEventListener?.('change', sync);
+    return () => {
+      window.removeEventListener('resize', sync);
+      mq?.removeEventListener?.('change', sync);
+    };
+  }, []);
 
   // Hotkeys for tactical map (N / Tab) and backpack (B)
   useEffect(() => {
@@ -152,8 +167,9 @@ export function MatchHUD({
   };
   const updateJoy = (cx: number, cy: number) => {
     const o = joyOrigin.current;
-    if (!o) return;
-    const maxR = 42;
+    const el = joyRef.current;
+    if (!o || !el) return;
+    const maxR = Math.max(28, el.clientWidth * 0.36);
     let dx = cx - o.x;
     let dy = cy - o.y;
     const dist = Math.hypot(dx, dy);
@@ -292,8 +308,8 @@ export function MatchHUD({
 
       {/* Top-Center Compass Bar */}
       {!hud.finished && (
-        <div className="hidden sm:flex absolute top-3 left-1/2 -translate-x-1/2 flex-col items-center gap-1 pointer-events-none">
-          <div className="relative w-72 h-7 bg-[#0c1016]/85 border border-white/15 overflow-hidden">
+        <div className="flex absolute top-2 sm:top-3 short:top-1.5 left-1/2 -translate-x-1/2 flex-col items-center gap-0.5 pointer-events-none">
+          <div className="relative w-44 sm:w-72 short:w-44 h-5 sm:h-7 short:h-5 bg-[#0c1016]/85 border border-white/15 overflow-hidden">
             {COMPASS_LABELS.map((c) => {
               let diff = c.deg - headingDeg;
               if (diff > 180) diff -= 360;
@@ -303,7 +319,7 @@ export function MatchHUD({
               return (
                 <div
                   key={c.label}
-                  className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 text-[10px] font-mono font-bold text-white/85"
+                  className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 text-[9px] sm:text-[10px] short:text-[8px] font-mono font-bold text-white/85"
                   style={{ left: `${pct}%` }}
                 >
                   {c.label}
@@ -317,21 +333,21 @@ export function MatchHUD({
               const pct = Math.max(4, Math.min(96, 50 + (diff / 75) * 50));
               return (
                 <div
-                  className="absolute bottom-0.5 -translate-x-1/2 w-2 h-2 rotate-45 bg-[#f5c400]"
+                  className="absolute bottom-0.5 -translate-x-1/2 w-1.5 h-1.5 sm:w-2 sm:h-2 rotate-45 bg-[#f5c400]"
                   style={{ left: `${pct}%` }}
                 />
               );
             })()}
-            <div className="absolute top-0 left-1/2 -translate-x-1/2 w-0.5 h-2 bg-[#f5c400]" />
+            <div className="absolute top-0 left-1/2 -translate-x-1/2 w-0.5 h-1.5 sm:h-2 bg-[#f5c400]" />
           </div>
-          <div className="flex items-center gap-3 text-[10px] font-mono tabular-nums text-white/80 bg-black/60 px-2.5 py-0.5">
+          <div className="flex items-center gap-2 sm:gap-3 text-[9px] sm:text-[10px] short:text-[8.5px] font-mono tabular-nums text-white/85 bg-black/65 px-2 py-0.5 whitespace-nowrap">
             <span>{Math.round(headingDeg)}°</span>
             {hud.waypoint && (
               <span className="text-[#f5c400]">PIN {hud.waypoint.distanceM}m</span>
             )}
             {hud.modeId !== 'training' && (
               <span className={hud.zoneShrinking ? 'text-[#ff6a6a]' : 'text-[#19d8ff]'}>
-                ZONA {hud.zonePhase} · {hud.zoneShrinking ? 'MENGECIL' : 'AMAN'} {formatTime(hud.zoneTimer)}
+                Z{hud.zonePhase} · {hud.zoneShrinking ? 'KECIL' : 'AMAN'} {formatTime(hud.zoneTimer)}
               </span>
             )}
           </div>
@@ -340,19 +356,19 @@ export function MatchHUD({
 
       {/* Out of Zone warning banner */}
       {!hud.inZone && hud.phase === 'combat' && !hud.finished && (
-        <div className="absolute top-16 left-1/2 -translate-x-1/2 px-4 py-1 bg-[#d6141f]/95 text-white text-xs font-black tracking-wider">
-          DI LUAR ZONA AMAN (-{hud.zoneDamageDps} HP/d) — MASUK KE LINGKARAN BIRU!
+        <div className="absolute top-12 short:top-10 left-1/2 -translate-x-1/2 px-3 py-0.5 bg-[#d6141f]/95 text-white text-[10px] short:text-[9px] font-black tracking-wider whitespace-nowrap">
+          DI LUAR ZONA (-{hud.zoneDamageDps} HP/d)!
         </div>
       )}
 
       {/* CS / Lone Wolf Round Scoreboard */}
       {hud.csState && !hud.finished && (
-        <div className="absolute top-16 left-1/2 -translate-x-1/2 bg-[#0c1016]/90 border border-white/20 px-4 py-1 flex items-center gap-4 text-xs font-black tabular-nums whitespace-nowrap">
+        <div className="absolute top-14 short:top-10 left-1/2 -translate-x-1/2 bg-[#0c1016]/90 border border-white/20 px-3 py-0.5 flex items-center gap-3 text-[10px] sm:text-xs short:text-[9.5px] font-black tabular-nums whitespace-nowrap">
           <span className="text-[#38bdf8]">
             {hud.modeId === 'lone-wolf' ? 'KAMU' : 'TIM'} {hud.csState.playerWins}
           </span>
           <span className="text-[#f5c400]">
-            {hud.modeId === 'lone-wolf' ? `LONE WOLF R.${hud.csState.round}` : `RONDE ${hud.csState.round}`}
+            {hud.modeId === 'lone-wolf' ? `LW R.${hud.csState.round}` : `R.${hud.csState.round}`}
           </span>
           <span className="text-[#ef4444]">
             {hud.csState.enemyWins} {hud.modeId === 'lone-wolf' ? 'LAWAN' : 'MUSUH'}
@@ -431,20 +447,22 @@ export function MatchHUD({
 
       {/* Plane / Skydive / Parachute Drop Prompt */}
       {(hud.phase === 'plane' || hud.phase === 'skydive' || hud.phase === 'parachute') && !hud.finished && (
-        <div className="absolute bottom-32 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2 pointer-events-auto">
-          <div className="bg-[#0c1016]/90 border border-white/20 px-4 py-1.5 flex items-center gap-4 text-xs font-mono tabular-nums">
+        <div className="absolute bottom-28 short:bottom-[84px] left-1/2 -translate-x-1/2 flex flex-col items-center gap-1.5 short:gap-1 pointer-events-auto z-10">
+          <div className="bg-[#0c1016]/90 border border-white/20 px-3 py-1 short:py-0.5 flex items-center gap-3 short:gap-2 text-[11px] short:text-[9.5px] font-mono tabular-nums whitespace-nowrap">
             <span>ALT <strong className="text-[#f5c400]">{hud.altitude}m</strong></span>
-            <span>SPD <strong className="text-[#38bdf8]">{hud.dropSpeed} km/h</strong></span>
-            <span className="text-white/70">
-              {hud.phase === 'plane' ? 'PILIH LOKASI DROP' : hud.phase === 'skydive' ? 'TERJUN BEBAS' : 'PARASUT TERBUKA'}
+            <span>SPD <strong className="text-[#38bdf8]">{hud.dropSpeed}</strong></span>
+            <span className="text-white/75">
+              {hud.phase === 'plane' ? 'PILIH DROP' : hud.phase === 'skydive' ? 'TERJUN' : 'PARASUT'}
             </span>
           </div>
           {hud.phase !== 'parachute' && (
             <button
               onClick={onJump}
-              className="h-11 px-8 bg-[#f5c400] hover:bg-[#ffd42e] text-[#111] font-black italic text-sm tracking-wider shadow-xl whitespace-nowrap"
+              className="h-10 short:h-8 px-6 short:px-4 bg-[#f5c400] hover:bg-[#ffd42e] text-[#111] font-black italic text-xs sm:text-sm short:text-[11px] tracking-wider shadow-xl whitespace-nowrap"
             >
-              {hud.phase === 'plane' ? 'TERJUN SEKARANG (SPACE)' : 'BUKA PARASUT (SPACE)'}
+              {hud.phase === 'plane'
+                ? isTouch ? 'TERJUN SEKARANG' : 'TERJUN SEKARANG (SPACE)'
+                : isTouch ? 'BUKA PARASUT' : 'BUKA PARASUT (SPACE)'}
             </button>
           )}
         </div>
@@ -452,8 +470,8 @@ export function MatchHUD({
 
       {/* Reload / Heal progress bar */}
       {(hud.reloading || hud.healing) && (
-        <div className="absolute top-[59%] left-1/2 -translate-x-1/2 w-44 bg-[#0d1016]/92 border border-white/20 p-1.5 text-center">
-          <div className="text-[10px] font-black tracking-wider text-white mb-1">
+        <div className="absolute top-[56%] short:top-[52%] left-1/2 -translate-x-1/2 w-36 sm:w-44 bg-[#0d1016]/92 border border-white/20 p-1 text-center">
+          <div className="text-[9px] sm:text-[10px] font-black tracking-wider text-white mb-0.5">
             {hud.reloading ? 'RELOAD...' : hud.healLabel}
           </div>
           <div className="h-1.5 bg-white/15 overflow-hidden">
@@ -467,19 +485,19 @@ export function MatchHUD({
 
       {/* Interactive Loot / Vehicle Prompt */}
       {!hud.paused && !hud.finished && hud.phase === 'combat' && (hud.lootPrompt || hud.vehiclePrompt) && (
-        <div className="absolute top-[65%] left-1/2 -translate-x-1/2 flex items-center gap-2 pointer-events-auto">
+        <div className="absolute top-[63%] short:bottom-[86px] short:top-auto left-1/2 -translate-x-1/2 flex items-center gap-1.5 pointer-events-auto z-10">
           {hud.lootPrompt && (
             <button
               onClick={onPickupLoot}
-              className="px-3.5 py-1.5 bg-[#14161c]/95 border border-[#f5c400] text-xs font-black text-[#f5c400] hover:bg-[#f5c400] hover:text-[#111] transition-colors whitespace-nowrap"
+              className="px-3 py-1 short:py-1 bg-[#14161c]/95 border border-[#f5c400] text-[11px] short:text-[10px] font-black text-[#f5c400] hover:bg-[#f5c400] hover:text-[#111] transition-colors whitespace-nowrap"
             >
-              Ambil {hud.lootPrompt} (F)
+              Ambil {hud.lootPrompt}
             </button>
           )}
           {hud.vehiclePrompt && (
             <button
               onClick={onToggleVehicle}
-              className="px-3.5 py-1.5 bg-[#14161c]/95 border border-[#38bdf8] text-xs font-black text-[#38bdf8] hover:bg-[#38bdf8] hover:text-[#111] flex items-center gap-1.5 whitespace-nowrap"
+              className="px-3 py-1 short:py-1 bg-[#14161c]/95 border border-[#38bdf8] text-[11px] short:text-[10px] font-black text-[#38bdf8] hover:bg-[#38bdf8] hover:text-[#111] flex items-center gap-1 whitespace-nowrap"
             >
               <Car className="w-3.5 h-3.5" />
               <span>{hud.vehiclePrompt}</span>
@@ -491,7 +509,7 @@ export function MatchHUD({
       {/* Top-Left Clickable Live Radar Minimap */}
       <button
         onClick={() => setMapOpen(true)}
-        className="absolute top-3 left-3 sm:top-4 sm:left-4 w-28 h-28 sm:w-32 sm:h-32 bg-[#0c1118]/92 border border-white/25 hover:border-[#f5c400] overflow-hidden pointer-events-auto"
+        className="absolute top-2 left-2 sm:top-4 sm:left-4 short:top-1.5 short:left-2 w-20 h-20 sm:w-32 sm:h-32 short:w-[74px] short:h-[74px] bg-[#0c1118]/92 border border-white/25 hover:border-[#f5c400] overflow-hidden pointer-events-auto"
         title="Buka Peta Taktis (Tab / N)"
       >
         <svg viewBox="-1 -1 2 2" className="w-full h-full">
@@ -562,62 +580,62 @@ export function MatchHUD({
       </button>
 
       {/* Top-Left Kill Feed */}
-      <div className="absolute top-[132px] sm:top-[152px] left-3 sm:left-4 space-y-1 max-w-[235px]">
-        {hud.killFeed.map((k) => (
+      <div className="absolute top-[94px] sm:top-[152px] short:top-[82px] left-2 sm:left-4 short:left-2 space-y-0.5 max-w-[165px] sm:max-w-[235px] short:max-w-[160px] pointer-events-none">
+        {hud.killFeed.slice(0, 3).map((k) => (
           <div
             key={k.id}
-            className={`px-2 py-0.5 text-[10px] font-bold flex items-center gap-1.5 ${
+            className={`px-1.5 py-0.5 text-[9px] sm:text-[10px] short:text-[8.5px] font-bold flex items-center gap-1 ${
               k.isPlayer ? 'bg-[#1a1410]/92 border border-[#f5c400]/50' : 'bg-black/75'
             }`}
           >
             <span className="text-[#f5c400] truncate">{k.killer}</span>
-            <span className="text-white/50">[{k.weapon}{k.headshot ? ' HS' : ''}]</span>
+            <span className="text-white/50 shrink-0">[{k.weapon}{k.headshot ? ' HS' : ''}]</span>
             <span className="text-[#ff6a6a] truncate">{k.victim}</span>
           </div>
         ))}
       </div>
 
       {/* Top-Right Counters & Tactical Buttons */}
-      <div className="absolute top-3 right-3 sm:top-4 sm:right-4 flex items-center gap-1.5 pointer-events-auto">
-        <div className="h-9 px-3 bg-[#0c1016]/90 border border-white/15 flex items-center gap-3 text-xs font-black tabular-nums">
-          <span>ALIVE <span className="text-[#f5c400]">{hud.alive}</span></span>
+      <div className="absolute top-2 right-2 sm:top-4 sm:right-4 short:top-1.5 short:right-2 flex items-center gap-1 sm:gap-1.5 pointer-events-auto">
+        <div className="h-8 sm:h-9 short:h-7 px-2 sm:px-3 short:px-2 bg-[#0c1016]/90 border border-white/15 flex items-center gap-1.5 sm:gap-3 short:gap-1.5 text-[10px] sm:text-xs short:text-[10px] font-black tabular-nums whitespace-nowrap">
+          <span>A <span className="text-[#f5c400]">{hud.alive}</span></span>
           <span className="text-white/25">|</span>
-          <span>KILL <span className="text-[#ef4444]">{hud.kills}</span></span>
+          <span>K <span className="text-[#ef4444]">{hud.kills}</span></span>
           {settings.showFps && (
             <>
               <span className="text-white/25">|</span>
-              <span className="text-[#34d399] font-mono">{hud.fps} FPS</span>
+              <span className="text-[#34d399] font-mono">{hud.fps}</span>
             </>
           )}
         </div>
         <button
           onClick={() => { setBagOpen((v) => !v); setMapOpen(false); }}
           aria-label="Tas"
-          className="w-9 h-9 bg-[#0c1016]/90 border border-white/15 hover:border-[#f5c400] flex items-center justify-center"
+          className="w-8 h-8 sm:w-9 sm:h-9 short:w-7 short:h-7 bg-[#0c1016]/90 border border-white/15 hover:border-[#f5c400] flex items-center justify-center"
           title="Tas & Attachment (B)"
         >
-          <Backpack className="w-4 h-4" />
+          <Backpack className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
         </button>
         <button
           onClick={onToggleSound}
           aria-label="Suara"
-          className="w-9 h-9 bg-[#0c1016]/90 border border-white/15 hover:border-[#f5c400] flex items-center justify-center"
+          className="w-8 h-8 sm:w-9 sm:h-9 short:w-7 short:h-7 bg-[#0c1016]/90 border border-white/15 hover:border-[#f5c400] flex items-center justify-center"
         >
-          {soundOn ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4 text-white/50" />}
+          {soundOn ? <Volume2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> : <VolumeX className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-white/50" />}
         </button>
         <button
           onClick={onTogglePause}
           aria-label="Jeda"
-          className="w-9 h-9 bg-[#0c1016]/90 border border-white/15 hover:border-[#e0202a] flex items-center justify-center"
+          className="w-8 h-8 sm:w-9 sm:h-9 short:w-7 short:h-7 bg-[#0c1016]/90 border border-white/15 hover:border-[#e0202a] flex items-center justify-center"
         >
-          <Pause className="w-4 h-4" />
+          <Pause className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
         </button>
       </div>
 
       {/* Right-side touch swipe-to-aim area (works on phones & tablets without blocking mouse pointer lock) */}
       <div
-        className="absolute right-0 top-16 bottom-44 w-1/2 pointer-events-none touch-none"
-        style={{ pointerEvents: typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches ? 'auto' : 'none' }}
+        className="absolute right-0 top-10 bottom-32 short:bottom-[138px] w-[55%] touch-none"
+        style={{ pointerEvents: isTouch ? 'auto' : 'none' }}
         onPointerDown={(e) => {
           if (e.pointerType === 'touch') handleAimStart(e);
         }}
@@ -635,11 +653,13 @@ export function MatchHUD({
         onPointerMove={handleJoyMove}
         onPointerUp={handleJoyEnd}
         onPointerCancel={handleJoyEnd}
-        className="absolute left-5 bottom-24 w-28 h-28 rounded-full bg-white/10 border border-white/25 pointer-events-auto md:opacity-45 md:hover:opacity-95 transition-opacity touch-none"
+        className={`absolute left-3 bottom-24 short:left-3 short:bottom-2.5 w-24 h-24 sm:w-28 sm:h-28 short:w-[92px] short:h-[92px] rounded-full bg-white/12 border-2 border-white/30 pointer-events-auto transition-opacity touch-none ${
+          isTouch ? 'opacity-85' : 'opacity-40 hover:opacity-95'
+        }`}
       >
         <div
           ref={knobRef}
-          className="w-12 h-12 rounded-full bg-[#f5c400]/80 border-2 border-white absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none"
+          className="w-10 h-10 sm:w-12 sm:h-12 short:w-9 short:h-9 rounded-full bg-[#f5c400]/85 border-2 border-white absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none"
         />
       </div>
 
@@ -673,15 +693,14 @@ export function MatchHUD({
         </div>
       )}
 
-      {/* Right Ergonomic Combat Controls */}
+      {/* Right Ergonomic Combat Controls (Free Fire Mobile Arc) */}
       {!hud.vehicle && (
-        <div className="absolute right-4 bottom-24 flex flex-col items-end gap-2 pointer-events-auto">
-          <div className="flex items-center gap-1.5">
-            {/* Active Operator Skill Button */}
+        <div className="absolute right-2.5 sm:right-4 bottom-24 short:right-2.5 short:bottom-2 flex flex-col items-end gap-1.5 short:gap-1 pointer-events-auto">
+          <div className="flex items-center gap-1.5 short:gap-1">
             <button
               onClick={onActivateSkill}
               disabled={!skillReady}
-              className="h-10 px-2.5 border flex items-center gap-1.5 text-[10px] font-black tabular-nums transition-colors whitespace-nowrap"
+              className="h-9 sm:h-10 short:h-7 px-2 short:px-1.5 border flex items-center gap-1 text-[9px] sm:text-[10px] font-black tabular-nums transition-colors whitespace-nowrap"
               style={{
                 backgroundColor: skillReady ? 'rgba(14,17,24,0.92)' : 'rgba(14,17,24,0.65)',
                 borderColor: skillReady ? hud.operatorSkill.color : 'rgba(255,255,255,0.2)',
@@ -689,61 +708,67 @@ export function MatchHUD({
               }}
               title={`${hud.operatorSkill.skillName} (V)`}
             >
-              <Zap className="w-3.5 h-3.5" />
-              <span>{skillReady ? `${hud.operatorSkill.name.toUpperCase()} (V)` : `${hud.operatorSkill.cooldownLeft}s`}</span>
+              <Zap className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+              <span>{skillReady ? (isTouch ? hud.operatorSkill.name.toUpperCase() : `${hud.operatorSkill.name.toUpperCase()} (V)`) : `${hud.operatorSkill.cooldownLeft}s`}</span>
             </button>
             <button
               onClick={onToggleAds}
-              className={`w-11 h-11 rounded-full border-2 flex items-center justify-center transition-colors ${
+              className={`w-10 h-10 sm:w-11 sm:h-11 short:w-8 short:h-8 rounded-full border-2 flex items-center justify-center transition-colors ${
                 hud.ads ? 'bg-[#f5c400] border-white text-[#111]' : 'bg-[#0e1118]/85 border-white/30 text-white'
               }`}
               title="Scope (Q / Klik Kanan)"
             >
-              <Eye className="w-4 h-4" />
+              <Eye className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </button>
             <button
               onClick={onJump}
-              className="w-11 h-11 rounded-full bg-[#0e1118]/85 border-2 border-white/30 text-white flex items-center justify-center active:bg-white/20"
+              className="w-10 h-10 sm:w-11 sm:h-11 short:w-8 short:h-8 rounded-full bg-[#0e1118]/85 border-2 border-white/30 text-white flex items-center justify-center active:bg-white/20"
               title="Lompat / Terjun (Space)"
             >
-              <ArrowUp className="w-4 h-4" />
+              <ArrowUp className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </button>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 short:gap-1.5">
             <button
               onClick={onReload}
-              className="w-11 h-11 rounded-full bg-[#0e1118]/85 border-2 border-white/30 text-white flex items-center justify-center active:bg-white/20"
+              className="w-10 h-10 sm:w-11 sm:h-11 short:w-9 short:h-9 rounded-full bg-[#0e1118]/85 border-2 border-white/30 text-white flex items-center justify-center active:bg-white/20"
               title="Reload (R)"
             >
-              <RotateCw className="w-4 h-4" />
+              <RotateCw className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </button>
             <button
-              onPointerDown={() => onFire(true)}
-              onPointerUp={() => onFire(false)}
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                onFire(true);
+              }}
+              onPointerUp={(e) => {
+                e.stopPropagation();
+                onFire(false);
+              }}
               onPointerLeave={() => onFire(false)}
               onPointerCancel={() => onFire(false)}
-              className="w-20 h-20 rounded-full bg-[#e0202a]/92 active:bg-[#ff3b3b] border-[3px] border-[#f5c400] text-white flex flex-col items-center justify-center shadow-xl touch-none"
+              className="w-16 h-16 sm:w-20 sm:h-20 short:w-14 short:h-14 rounded-full bg-[#e0202a]/92 active:bg-[#ff3b3b] border-[3px] border-[#f5c400] text-white flex flex-col items-center justify-center shadow-xl touch-none"
               title="Tembak (Klik Kiri / F)"
             >
-              <Crosshair className="w-8 h-8" />
-              <span className="text-[9px] font-black">TEMBAK</span>
+              <Crosshair className="w-6 h-6 sm:w-8 sm:h-8 short:w-5 short:h-5" />
+              <span className="text-[8px] sm:text-[9px] short:text-[7.5px] font-black leading-none mt-0.5">TEMBAK</span>
             </button>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1">
             <button
               onClick={onToggleCrouch}
-              className={`h-8 px-2.5 text-[10px] font-black border whitespace-nowrap ${
+              className={`h-7 sm:h-8 short:h-7 px-2 short:px-1.5 text-[9px] sm:text-[10px] font-black border whitespace-nowrap ${
                 hud.crouching || hud.sliding ? 'bg-[#f5c400] text-[#111] border-white' : 'bg-[#0e1118]/85 text-white border-white/25'
               }`}
-              title="Jongkok / Slide saat lari (C)"
+              title="Jongkok / Slide (C)"
             >
-              {hud.sliding ? 'SLIDE' : hud.crouching ? 'BERDIRI' : 'JONGKOK'}
+              {hud.sliding ? 'SLIDE' : hud.crouching ? 'DIRI' : 'JGK'}
             </button>
             <button
               onClick={onFrag}
-              className="h-8 px-2 bg-[#0e1118]/90 border border-[#f97316]/70 text-[#fdba74] text-[10px] font-black flex items-center gap-1 tabular-nums"
+              className="h-7 sm:h-8 short:h-7 px-1.5 bg-[#0e1118]/90 border border-[#f97316]/70 text-[#fdba74] text-[9px] sm:text-[10px] font-black flex items-center gap-0.5 tabular-nums"
               title="Frag Grenade (4)"
             >
               <Bomb className="w-3 h-3" />
@@ -751,7 +776,7 @@ export function MatchHUD({
             </button>
             <button
               onClick={onSmoke}
-              className="h-8 px-2 bg-[#0e1118]/90 border border-white/45 text-white text-[10px] font-black flex items-center gap-1 tabular-nums"
+              className="h-7 sm:h-8 short:h-7 px-1.5 bg-[#0e1118]/90 border border-white/45 text-white text-[9px] sm:text-[10px] font-black flex items-center gap-0.5 tabular-nums"
               title="Smoke Grenade (5)"
             >
               <Cloud className="w-3 h-3" />
@@ -759,7 +784,7 @@ export function MatchHUD({
             </button>
             <button
               onClick={onGlooWall}
-              className="h-8 px-2 bg-[#0e1118]/90 border border-[#22d3ee]/70 text-[#67e8f9] text-[10px] font-black flex items-center gap-1 tabular-nums"
+              className="h-7 sm:h-8 short:h-7 px-1.5 bg-[#0e1118]/90 border border-[#22d3ee]/70 text-[#67e8f9] text-[9px] sm:text-[10px] font-black flex items-center gap-0.5 tabular-nums"
               title="Gloo Wall (G)"
             >
               <Shield className="w-3 h-3" />
@@ -767,7 +792,7 @@ export function MatchHUD({
             </button>
             <button
               onClick={onMedkit}
-              className="h-8 px-2 bg-[#0e1118]/90 border border-[#22c55e]/70 text-[#86efac] text-[10px] font-black flex items-center gap-1 tabular-nums"
+              className="h-7 sm:h-8 short:h-7 px-1.5 bg-[#0e1118]/90 border border-[#22c55e]/70 text-[#86efac] text-[9px] sm:text-[10px] font-black flex items-center gap-0.5 tabular-nums"
               title="Medkit (M)"
             >
               <Heart className="w-3 h-3" />
@@ -777,26 +802,26 @@ export function MatchHUD({
         </div>
       )}
 
-      {/* Bottom-Center Health, EP, Armor & Weapon Slots */}
+      {/* Bottom-Center Health, EP, Armor & Weapon Slots (STRICTLY bounded center lane on Android landscape) */}
       {!hud.vehicle && (
-        <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1.5 w-[min(94vw,470px)] pointer-events-auto">
-          <div className="flex items-center gap-1.5 w-full">
+        <div className="absolute bottom-2 sm:bottom-3 short:bottom-1.5 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1 sm:gap-1.5 short:gap-1 w-[min(94vw,470px)] short:w-[clamp(220px,42vw,330px)] pointer-events-auto">
+          <div className="flex items-center gap-1 w-full">
             {hud.slots.map((s, idx) => (
               <button
                 key={s.weapon + idx}
                 onClick={() => onSwitchWeapon(idx)}
-                className={`flex-1 h-12 px-2 border flex items-center justify-between gap-1.5 transition-colors ${
+                className={`flex-1 h-10 sm:h-12 short:h-9 px-1.5 sm:px-2 short:px-1 border flex items-center justify-between gap-1 min-w-0 transition-colors ${
                   idx === hud.activeSlot
                     ? 'bg-[#1f1c14]/95 border-[#f5c400]'
                     : 'bg-[#0e1118]/85 border-white/15 opacity-75 hover:opacity-100'
                 }`}
               >
-                <div className="w-11 h-7 shrink-0">
+                <div className="hidden sm:block short:hidden w-10 h-6 shrink-0">
                   <WeaponSilhouette weaponId={s.weapon} skinId={s.skin} />
                 </div>
-                <div className="text-right leading-tight min-w-0">
-                  <div className="text-[10px] font-black truncate">{s.name}</div>
-                  <div className="text-[10px] font-mono tabular-nums text-[#f5c400]">
+                <div className="text-left sm:text-right short:text-center leading-tight min-w-0 w-full">
+                  <div className="text-[9px] sm:text-[10px] short:text-[8.5px] font-black truncate">{s.name}</div>
+                  <div className="text-[9px] sm:text-[10px] short:text-[8.5px] font-mono tabular-nums text-[#f5c400]">
                     {s.ammo}/{s.reserve}
                   </div>
                 </div>
@@ -804,66 +829,68 @@ export function MatchHUD({
             ))}
           </div>
 
-          <div className="w-full bg-[#0c1016]/90 border border-white/15 p-1.5 space-y-1">
-            <div className="flex items-center gap-2 text-[9px] font-mono tabular-nums">
-              <span className="text-[#38bdf8] shrink-0">VEST Lv.{hud.armorLv}</span>
-              <div className="flex-1 h-1.5 bg-white/10 overflow-hidden">
+          <div className="w-full bg-[#0c1016]/90 border border-white/15 p-1 sm:p-1.5 short:p-1 space-y-0.5 sm:space-y-1">
+            <div className="flex items-center gap-1.5 text-[8px] sm:text-[9px] font-mono tabular-nums">
+              <span className="text-[#38bdf8] shrink-0">V{hud.armorLv}</span>
+              <div className="flex-1 h-1 sm:h-1.5 bg-white/10 overflow-hidden">
                 <div className="h-full bg-[#38bdf8] transition-all duration-100" style={{ width: `${armorPct}%` }} />
               </div>
-              <span className="text-[#f5c400] shrink-0">HELM Lv.{hud.helmetLv}</span>
-              <div className="flex-1 h-1.5 bg-white/10 overflow-hidden">
+              <span className="text-[#f5c400] shrink-0">H{hud.helmetLv}</span>
+              <div className="flex-1 h-1 sm:h-1.5 bg-white/10 overflow-hidden">
                 <div className="h-full bg-[#f5c400] transition-all duration-100" style={{ width: `${epPct}%` }} />
               </div>
             </div>
-            <div className="relative h-3.5 bg-white/10 overflow-hidden">
+            <div className="relative h-3 sm:h-3.5 short:h-2.5 bg-white/10 overflow-hidden">
               <div
                 className={`h-full transition-all duration-100 ${hpPct < 30 ? 'bg-[#ef4444]' : 'bg-white'}`}
                 style={{ width: `${hpPct}%` }}
               />
-              <div className="absolute inset-0 px-2 flex items-center justify-between text-[10px] font-black tabular-nums mix-blend-difference text-white">
+              <div className="absolute inset-0 px-1.5 flex items-center justify-between text-[8.5px] sm:text-[10px] short:text-[8px] font-black tabular-nums mix-blend-difference text-white">
                 <span>HP {hud.hp}/{hud.maxHp}</span>
-                <span>{activeSlot?.name} · {activeSlot?.ammo}/{activeSlot?.reserve}</span>
+                <span className="truncate ml-1">{activeSlot?.name} · {activeSlot?.ammo}/{activeSlot?.reserve}</span>
               </div>
             </div>
           </div>
 
-          <div className="hidden md:flex items-center gap-2.5 text-[10px] text-white/60 whitespace-nowrap">
-            <span>WASD Gerak</span>
-            <span>Shift Lari</span>
-            <span>C Slide</span>
-            <span>4 Frag</span>
-            <span>5 Smoke</span>
-            <span>G Gloo</span>
-            <span>V Skill</span>
-            <span>Tab Peta</span>
-            <button onClick={onRequestLock} className="text-[#f5c400] hover:underline">
-              {hud.pointerLocked ? 'Mouse Terkunci' : 'Kunci Mouse'}
-            </button>
-          </div>
+          {!isTouch && (
+            <div className="hidden md:flex short:hidden items-center gap-2.5 text-[10px] text-white/60 whitespace-nowrap">
+              <span>WASD Gerak</span>
+              <span>Shift Lari</span>
+              <span>C Slide</span>
+              <span>4 Frag</span>
+              <span>5 Smoke</span>
+              <span>G Gloo</span>
+              <span>V Skill</span>
+              <span>Tab Peta</span>
+              <button onClick={onRequestLock} className="text-[#f5c400] hover:underline">
+                {hud.pointerLocked ? 'Mouse Terkunci' : 'Kunci Mouse'}
+              </button>
+            </div>
+          )}
         </div>
       )}
 
       {/* CS Buy Phase Shop Overlay */}
       {hud.csState && hud.phase === 'buy' && !hud.finished && (
-        <div className="absolute inset-0 z-30 bg-black/70 flex items-center justify-center p-4 pointer-events-auto">
-          <div className="w-full max-w-2xl bg-[#0e1017] border border-[#f5c400]/60 p-5 shadow-2xl">
-            <div className="flex items-center justify-between mb-3">
+        <div className="absolute inset-0 z-30 bg-black/70 flex items-center justify-center p-2 sm:p-4 pointer-events-auto">
+          <div className="w-full max-w-2xl max-h-[92dvh] overflow-y-auto bg-[#0e1017] border border-[#f5c400]/60 p-3 sm:p-5 shadow-2xl">
+            <div className="flex items-center justify-between mb-2.5 gap-2">
               <div>
-                <h3 className="text-xl font-black italic text-[#f5c400]" style={{ fontFamily: 'var(--font-display)' }}>
+                <h3 className="text-lg sm:text-xl font-black italic text-[#f5c400]" style={{ fontFamily: 'var(--font-display)' }}>
                   TOKO RONDE {hud.csState.round}
                 </h3>
-                <p className="text-xs text-white/65 tabular-nums">
-                  Mulai dalam {hud.csState.buyTimeLeft}s · Dana: <span className="text-[#22c55e] font-black">${hud.csState.cash}</span>
+                <p className="text-[11px] text-white/65 tabular-nums">
+                  Mulai {hud.csState.buyTimeLeft}s · Dana: <span className="text-[#22c55e] font-black">${hud.csState.cash}</span>
                 </p>
               </div>
               <button
                 onClick={onSkipBuyPhase}
-                className="h-9 px-5 bg-[#f5c400] hover:bg-[#ffd42e] text-[#111] font-black text-xs whitespace-nowrap"
+                className="h-8 sm:h-9 px-4 sm:px-5 bg-[#f5c400] hover:bg-[#ffd42e] text-[#111] font-black text-xs whitespace-nowrap"
               >
                 SIAP TEMPUR
               </button>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 max-h-[55vh] overflow-y-auto">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 sm:gap-2">
               {CS_BUY_ITEMS.map((item) => {
                 const canAfford = hud.csState!.cash >= item.cost;
                 return (
@@ -871,13 +898,13 @@ export function MatchHUD({
                     key={item.id}
                     disabled={!canAfford}
                     onClick={() => onBuyCsItem(item.id)}
-                    className={`p-2.5 border text-left transition-colors ${
+                    className={`p-2 border text-left transition-colors ${
                       canAfford ? 'bg-[#161a24] border-white/15 hover:border-[#f5c400]' : 'bg-[#11131a] border-white/5 opacity-45 cursor-not-allowed'
                     }`}
                   >
-                    <div className="text-[10px] text-white/50">{item.category}</div>
-                    <div className="text-xs font-black truncate">{item.label}</div>
-                    <div className="text-xs font-mono font-bold text-[#22c55e] mt-1 tabular-nums">${item.cost}</div>
+                    <div className="text-[9px] text-white/50">{item.category}</div>
+                    <div className="text-[11px] font-black truncate">{item.label}</div>
+                    <div className="text-[11px] font-mono font-bold text-[#22c55e] mt-0.5 tabular-nums">${item.cost}</div>
                   </button>
                 );
               })}
@@ -888,12 +915,12 @@ export function MatchHUD({
 
       {/* Full-Screen Interactive Tactical Map */}
       {mapOpen && !hud.finished && (
-        <div className="absolute inset-0 z-40 bg-black/82 flex items-center justify-center p-4 pointer-events-auto">
-          <div className="w-full max-w-lg bg-[#0d1118] border border-white/25 p-4 shadow-2xl">
-            <div className="flex items-center justify-between mb-3">
+        <div className="absolute inset-0 z-40 bg-black/82 flex items-center justify-center p-2 sm:p-4 pointer-events-auto">
+          <div className="w-full max-w-lg max-h-[92dvh] overflow-y-auto bg-[#0d1118] border border-white/25 p-3 sm:p-4 shadow-2xl">
+            <div className="flex items-center justify-between mb-2">
               <div>
-                <h3 className="text-lg font-black italic text-[#f5c400]">PETA TAKTIS — {hud.mapName.toUpperCase()}</h3>
-                <p className="text-[11px] text-white/60">Klik peta untuk memasang penanda Waypoint</p>
+                <h3 className="text-sm sm:text-lg font-black italic text-[#f5c400]">PETA TAKTIS — {hud.mapName.toUpperCase()}</h3>
+                <p className="text-[10px] text-white/60">Ketuk peta untuk memasang Waypoint</p>
               </div>
               <div className="flex items-center gap-2">
                 {hud.waypoint && (
@@ -906,7 +933,7 @@ export function MatchHUD({
                 </button>
               </div>
             </div>
-            <div className="relative aspect-square w-full bg-[#161d26] border border-white/15 overflow-hidden">
+            <div className="relative aspect-square w-full max-w-[min(86vw,62dvh)] mx-auto bg-[#161d26] border border-white/15 overflow-hidden">
               <svg viewBox="-1 -1 2 2" className="w-full h-full cursor-crosshair" onClick={handleFullMapClick}>
                 <line x1="-1" y1="0" x2="1" y2="0" stroke="rgba(255,255,255,0.08)" strokeWidth="0.008" />
                 <line x1="0" y1="-1" x2="0" y2="1" stroke="rgba(255,255,255,0.08)" strokeWidth="0.008" />
@@ -995,7 +1022,7 @@ export function MatchHUD({
 
       {/* In-Match Backpack & Attachments Drawer */}
       {bagOpen && !hud.finished && (
-        <div className="absolute right-3 top-14 z-40 w-72 bg-[#0e1118]/96 border border-white/20 p-3.5 shadow-2xl pointer-events-auto">
+        <div className="absolute right-2 top-11 short:top-10 z-40 w-64 sm:w-72 max-h-[calc(100dvh-56px)] overflow-y-auto bg-[#0e1118]/96 border border-white/20 p-2.5 sm:p-3.5 shadow-2xl pointer-events-auto">
           <div className="flex items-center justify-between mb-2.5">
             <h4 className="text-xs font-black italic text-[#f5c400] tracking-wider">TAS & ATTACHMENT</h4>
             <button onClick={() => setBagOpen(false)} className="text-white/60 hover:text-white"><X className="w-4 h-4" /></button>
@@ -1039,15 +1066,15 @@ export function MatchHUD({
         </div>
       )}
 
-      {/* Pause Overlay with Live Settings */}
+      {/* Pause Overlay with Live Settings (2-column compact on Android landscape) */}
       {hud.paused && !hud.finished && (
-        <div className="absolute inset-0 z-40 bg-black/78 flex items-center justify-center p-4 pointer-events-auto">
-          <div className="w-full max-w-sm bg-[#0f1219] border border-white/20 p-5 shadow-2xl">
-            <h3 className="text-2xl font-black italic text-[#f5c400] text-center mb-4" style={{ fontFamily: 'var(--font-display)' }}>
+        <div className="absolute inset-0 z-40 bg-black/80 flex items-center justify-center p-2 sm:p-4 pointer-events-auto">
+          <div className="w-full max-w-sm short:max-w-lg max-h-[92dvh] overflow-y-auto bg-[#0f1219] border border-white/20 p-4 short:p-3 shadow-2xl">
+            <h3 className="text-xl sm:text-2xl short:text-lg font-black italic text-[#f5c400] text-center mb-3 short:mb-2" style={{ fontFamily: 'var(--font-display)' }}>
               PERTANDINGAN DIJEDA
             </h3>
 
-            <div className="space-y-3 mb-5 text-xs">
+            <div className="grid grid-cols-1 short:grid-cols-2 gap-2.5 short:gap-x-4 short:gap-y-2 mb-4 short:mb-3 text-xs">
               <label className="block">
                 <div className="flex justify-between mb-1">
                   <span className="text-white/70">Sensitivitas Bidik</span>
@@ -1080,8 +1107,8 @@ export function MatchHUD({
                 />
               </label>
 
-              <div className="pt-1">
-                <div className="text-white/70 mb-1.5">Grafik</div>
+              <div className="short:col-span-2">
+                <div className="text-white/70 mb-1">Grafik</div>
                 <div className="grid grid-cols-4 gap-1">
                   {([
                     { id: 'low', label: 'Smooth' },
@@ -1103,13 +1130,14 @@ export function MatchHUD({
                   ))}
                 </div>
               </div>
-              <div className="flex items-center justify-between pt-1">
-                <span className="text-white/70">High FPS (120Hz)</span>
+
+              <div className="flex items-center justify-between">
+                <span className="text-white/70">High FPS</span>
                 <button
                   onClick={() =>
                     onUpdateSettings({ highFps: settings.highFps === 'high' ? 'normal' : 'high' })
                   }
-                  className={`px-3 py-1 text-[10px] font-black ${
+                  className={`px-2.5 py-1 text-[10px] font-black ${
                     settings.highFps === 'high' ? 'bg-[#f5c400] text-[#111]' : 'bg-white/10 text-white/60'
                   }`}
                 >
@@ -1120,33 +1148,33 @@ export function MatchHUD({
                 <span className="text-white/70">Auto-Loot</span>
                 <button
                   onClick={() => onUpdateSettings({ autoLoot: !settings.autoLoot })}
-                  className={`px-3 py-1 text-[10px] font-black ${settings.autoLoot ? 'bg-[#22c55e] text-[#111]' : 'bg-white/10 text-white/60'}`}
+                  className={`px-2.5 py-1 text-[10px] font-black ${settings.autoLoot ? 'bg-[#22c55e] text-[#111]' : 'bg-white/10 text-white/60'}`}
                 >
                   {settings.autoLoot ? 'AKTIF' : 'MATI'}
                 </button>
               </div>
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between short:col-span-2">
                 <span className="text-white/70">Tampilkan FPS</span>
                 <button
                   onClick={() => onUpdateSettings({ showFps: !settings.showFps })}
-                  className={`px-3 py-1 text-[10px] font-black ${settings.showFps ? 'bg-[#38bdf8] text-[#111]' : 'bg-white/10 text-white/60'}`}
+                  className={`px-2.5 py-1 text-[10px] font-black ${settings.showFps ? 'bg-[#38bdf8] text-[#111]' : 'bg-white/10 text-white/60'}`}
                 >
                   {settings.showFps ? 'AKTIF' : 'MATI'}
                 </button>
               </div>
             </div>
 
-            <div className="space-y-2">
+            <div className="flex flex-col short:flex-row gap-2">
               <button
                 onClick={onTogglePause}
-                className="w-full h-11 bg-[#f5c400] hover:bg-[#ffd22b] text-[#111] font-black text-sm flex items-center justify-center gap-2"
+                className="flex-1 h-10 short:h-9 bg-[#f5c400] hover:bg-[#ffd22b] text-[#111] font-black text-xs sm:text-sm flex items-center justify-center gap-2"
               >
                 <Play className="w-4 h-4" />
                 <span>LANJUTKAN</span>
               </button>
               <button
                 onClick={onExit}
-                className="w-full h-10 bg-[#e0202a] hover:bg-[#ff2c36] text-white font-black text-xs flex items-center justify-center gap-2"
+                className="flex-1 h-10 short:h-9 bg-[#e0202a] hover:bg-[#ff2c36] text-white font-black text-xs flex items-center justify-center gap-2"
               >
                 <LogOut className="w-4 h-4" />
                 <span>KELUAR KE LOBI</span>
@@ -1158,47 +1186,47 @@ export function MatchHUD({
 
       {/* Match Result Summary */}
       {hud.finished && hud.result && (
-        <div className="absolute inset-0 z-50 bg-black/84 flex items-center justify-center p-4 pointer-events-auto">
+        <div className="absolute inset-0 z-50 bg-black/84 flex items-center justify-center p-2 sm:p-4 pointer-events-auto">
           <div
-            className={`w-full max-w-md border-2 p-6 text-center shadow-2xl ${
+            className={`w-full max-w-md max-h-[92dvh] overflow-y-auto border-2 p-4 sm:p-6 short:p-3 text-center shadow-2xl ${
               hud.result.booyah ? 'bg-[#1a160c] border-[#f5c400]' : 'bg-[#141013] border-[#e0202a]'
             }`}
           >
-            <div className="mb-2 flex justify-center">
+            <div className="mb-1.5 flex justify-center">
               {hud.result.booyah ? (
-                <Trophy className="w-12 h-12 text-[#f5c400]" />
+                <Trophy className="w-10 h-10 short:w-8 short:h-8 text-[#f5c400]" />
               ) : (
-                <Skull className="w-12 h-12 text-[#e0202a]" />
+                <Skull className="w-10 h-10 short:w-8 short:h-8 text-[#e0202a]" />
               )}
             </div>
             <h2
-              className={`text-4xl font-black italic tracking-wider ${
+              className={`text-3xl sm:text-4xl short:text-2xl font-black italic tracking-wider ${
                 hud.result.booyah ? 'text-[#f5c400]' : 'text-[#ef4444]'
               }`}
               style={{ fontFamily: 'var(--font-display)' }}
             >
               {hud.result.booyah ? 'BOOYAH!' : 'TERELIMINASI'}
             </h2>
-            <p className="text-xs text-white/70 mt-1 mb-5">
+            <p className="text-[11px] text-white/70 mt-1 mb-3 short:mb-2">
               Peringkat #{hud.result.placement} dari {hud.result.totalPlayers} · {hud.modeTitle} ({hud.mapName})
             </p>
 
-            <div className="grid grid-cols-3 gap-2 mb-5">
-              <div className="p-2.5 bg-white/5">
-                <div className="text-lg font-black tabular-nums">{hud.result.kills}</div>
-                <div className="text-[10px] text-white/55">KILL</div>
+            <div className="grid grid-cols-3 gap-2 mb-3 short:mb-2">
+              <div className="p-2 short:p-1.5 bg-white/5">
+                <div className="text-base sm:text-lg font-black tabular-nums">{hud.result.kills}</div>
+                <div className="text-[9px] text-white/55">KILL</div>
               </div>
-              <div className="p-2.5 bg-white/5">
-                <div className="text-lg font-black tabular-nums">{hud.result.damage}</div>
-                <div className="text-[10px] text-white/55">DAMAGE</div>
+              <div className="p-2 short:p-1.5 bg-white/5">
+                <div className="text-base sm:text-lg font-black tabular-nums">{hud.result.damage}</div>
+                <div className="text-[9px] text-white/55">DAMAGE</div>
               </div>
-              <div className="p-2.5 bg-white/5">
-                <div className="text-lg font-black tabular-nums">{hud.result.headshots}</div>
-                <div className="text-[10px] text-white/55">HEADSHOT</div>
+              <div className="p-2 short:p-1.5 bg-white/5">
+                <div className="text-base sm:text-lg font-black tabular-nums">{hud.result.headshots}</div>
+                <div className="text-[9px] text-white/55">HEADSHOT</div>
               </div>
             </div>
 
-            <div className="flex items-center justify-center gap-4 text-xs font-black tabular-nums mb-6">
+            <div className="flex flex-wrap items-center justify-center gap-3 text-[11px] font-black tabular-nums mb-4 short:mb-2.5">
               <span className="text-[#f5c400]">+{hud.result.goldEarned} GOLD</span>
               <span className="text-[#c084fc]">+{hud.result.rubyEarned} RUBY</span>
               <span className="text-[#34d399]">+{hud.result.expEarned} EXP</span>
@@ -1209,16 +1237,16 @@ export function MatchHUD({
               )}
             </div>
 
-            <div className="flex gap-2.5">
+            <div className="flex gap-2">
               <button
                 onClick={onReplay}
-                className="flex-1 h-11 bg-[#e0202a] hover:bg-[#ff2c36] text-white font-black italic text-sm"
+                className="flex-1 h-10 short:h-9 bg-[#e0202a] hover:bg-[#ff2c36] text-white font-black italic text-xs sm:text-sm"
               >
                 MAIN LAGI
               </button>
               <button
                 onClick={onExit}
-                className="flex-1 h-11 bg-white/10 hover:bg-white/20 text-white font-black italic text-sm"
+                className="flex-1 h-10 short:h-9 bg-white/10 hover:bg-white/20 text-white font-black italic text-xs sm:text-sm"
               >
                 KEMBALI LOBI
               </button>
