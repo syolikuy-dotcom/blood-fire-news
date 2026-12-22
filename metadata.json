@@ -1,0 +1,6 @@
+{
+  "name": "Blood Fire",
+  "description": "Game Battle Royale 3D taktis dengan lobi interaktif, kustomisasi karakter, armory senjata 3D, sistem tim, dan arena tempur yang responsif.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

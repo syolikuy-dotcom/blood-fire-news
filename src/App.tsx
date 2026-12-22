@@ -1,0 +1,823 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AuthChoiceBundle } from './AuthBundle';
+import { LobbyHUD } from './components/LobbyHUD';
+import { MatchHUD } from './components/MatchHUD';
+import { ArmoryOverlay, LobbyModals, ProfileOverlay, RedeemOverlay, VaultOverlay } from './components/Overlays';
+import { DEFAULT_LOOK, GAME_MODES, MAP_LABELS, ROYALE_PRIZES, WEAPONS, getRankLabel } from './data/catalog';
+import { audio } from './services/audio';
+import {
+  claimRemoteRedeem,
+  createLocalProfile,
+  ensureRemotePlayer,
+  friendlyError,
+  loadLocalProfile,
+  postGlobalChat,
+  registerEmail,
+  respondFriendReq,
+  respondTeamInvite,
+  saveLocalProfile,
+  sendFriendRequestById,
+  sendTeamInvite,
+  signInEmail,
+  signInGuest,
+  signOutAccount,
+  subscribeGlobalChat,
+  subscribeSocial,
+  syncRemoteProfile,
+  watchAuth,
+} from './services/storage';
+import { LobbySceneController, type LobbyCameraMode } from './three/lobbyScene';
+import { MatchEngine3D } from './three/matchEngine';
+import type {
+  AvatarId,
+  CharacterLook,
+  ChatMessage,
+  FriendItem,
+  GameModeId,
+  InviteItem,
+  MatchHudState,
+  ModalId,
+  NotifItem,
+  PageId,
+  PlayerProfile,
+  RoyalePrize,
+  ShopItem,
+  TeamMember,
+  ToastItem,
+  WeaponId,
+  WeaponSkinId,
+} from './types/game';
+
+function applyExpAndLevel(profile: PlayerProfile, expGain: number): PlayerProfile {
+  let exp = profile.exp + expGain;
+  let level = profile.level;
+  while (exp >= level * 100) {
+    exp -= level * 100;
+    level++;
+  }
+  return { ...profile, exp, level };
+}
+
+export default function App() {
+  const [page, setPage] = useState<PageId>('loading');
+  const [activeModal, setActiveModal] = useState<ModalId>(null);
+  const [profile, setProfile] = useState<PlayerProfile>(() => loadLocalProfile() || createLocalProfile('Pejuang', 'local'));
+  const [selectedModeId, setSelectedModeId] = useState<GameModeId>('br-ranked');
+  const [soundOn, setSoundOn] = useState<boolean>(audio.enabled);
+
+  // Armory preview selection
+  const [armoryWeapon, setArmoryWeapon] = useState<WeaponId>('m4a1');
+  const [armorySkin, setArmorySkin] = useState<WeaponSkinId>(0);
+
+  // Social & Team
+  const [teamSize, setTeamSize] = useState(1);
+  const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
+  const [friends, setFriends] = useState<FriendItem[]>([]);
+  const [invites, setInvites] = useState<InviteItem[]>([]);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [emoteWheelOpen, setEmoteWheelOpen] = useState(false);
+
+  // Feedback
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [notifs, setNotifs] = useState<NotifItem[]>([]);
+  const toastSeq = useRef(1);
+
+  // Match engine HUD
+  const [matchHud, setMatchHud] = useState<MatchHudState | null>(null);
+  const [matchKey, setMatchKey] = useState(0);
+
+  const lobbyMountRef = useRef<HTMLDivElement>(null);
+  const lobbyCtrlRef = useRef<LobbySceneController | null>(null);
+  const matchMountRef = useRef<HTMLDivElement>(null);
+  const matchCtrlRef = useRef<MatchEngine3D | null>(null);
+  const profileRef = useRef(profile);
+  profileRef.current = profile;
+
+  const pushToast = useCallback((message: string, tone: ToastItem['tone'] = 'info', duration = 2400) => {
+    const id = toastSeq.current++;
+    setToasts((prev) => [...prev.slice(-2), { id, message, tone }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, duration);
+  }, []);
+
+  const updateProfile = useCallback((updater: (p: PlayerProfile) => PlayerProfile) => {
+    setProfile((prev) => {
+      const next = updater(prev);
+      saveLocalProfile(next);
+      syncRemoteProfile(next);
+      return next;
+    });
+  }, []);
+
+  // Mount / dispose Lobby 3D studio scene whenever not in match
+  useEffect(() => {
+    if (page === 'match') {
+      if (lobbyCtrlRef.current) {
+        lobbyCtrlRef.current.dispose();
+        lobbyCtrlRef.current = null;
+      }
+      return;
+    }
+    const el = lobbyMountRef.current;
+    if (!el || lobbyCtrlRef.current) return;
+    const ctrl = new LobbySceneController(el, () => {
+      audio.click(780);
+      setEmoteWheelOpen((open) => !open);
+    });
+    ctrl.setHeroLook(profileRef.current.look);
+    ctrl.setHeroWeapon(profileRef.current.equippedWeapon);
+    ctrl.setShowcaseWeapon(armoryWeapon, armorySkin);
+    lobbyCtrlRef.current = ctrl;
+
+    return () => {
+      ctrl.dispose();
+      lobbyCtrlRef.current = null;
+    };
+  }, [page === 'match']);
+
+  // Update Lobby 3D camera mode smoothly
+  useEffect(() => {
+    const ctrl = lobbyCtrlRef.current;
+    if (!ctrl || page === 'match') return;
+    const map: Record<Exclude<PageId, 'match'>, LobbyCameraMode> = {
+      loading: 'choice',
+      choice: 'choice',
+      login: 'auth',
+      guest: 'auth',
+      lobby: 'lobby',
+      profile: 'profile',
+      vault: 'vault',
+      armory: 'armory',
+      redeem: 'redeem',
+    };
+    ctrl.setCameraMode(map[page]);
+    if (page !== 'lobby') setEmoteWheelOpen(false);
+  }, [page]);
+
+  // Sync hero look / weapon / teammates / showcase weapon into 3D scene
+  useEffect(() => {
+    lobbyCtrlRef.current?.setHeroLook(profile.look);
+  }, [profile.look, page]);
+
+  useEffect(() => {
+    lobbyCtrlRef.current?.setHeroWeapon(profile.equippedWeapon);
+  }, [profile.equippedWeapon, page]);
+
+  useEffect(() => {
+    lobbyCtrlRef.current?.setShowcaseWeapon(armoryWeapon, armorySkin);
+  }, [armoryWeapon, armorySkin, page]);
+
+  useEffect(() => {
+    lobbyCtrlRef.current?.setTeamMembers(teamMembers);
+  }, [teamMembers, page]);
+
+  // Mount / dispose Match 3D Engine when entering / leaving match
+  useEffect(() => {
+    if (page !== 'match') return;
+    const el = matchMountRef.current;
+    if (!el) return;
+
+    const modeDef = GAME_MODES.find((m) => m.id === selectedModeId) || GAME_MODES[0];
+    const engine = new MatchEngine3D(el, {
+      modeId: selectedModeId,
+      playerLook: profileRef.current.look,
+      playerNickname: profileRef.current.nickname,
+      equippedWeapon: profileRef.current.equippedWeapon,
+      onHudUpdate: (state) => setMatchHud(state),
+      onMatchEnd: (res) => {
+        updateProfile((p) => {
+          const newRp = Math.max(0, p.rankPoints + res.rankDelta);
+          const withExp = applyExpAndLevel(p, res.expEarned);
+          const entry = {
+            id: 'm-' + Date.now(),
+            mode: modeDef.title,
+            mapName: MAP_LABELS[modeDef.mapId],
+            placement: res.placement,
+            totalPlayers: res.totalPlayers,
+            kills: res.kills,
+            damage: res.damage,
+            goldEarned: res.goldEarned,
+            expEarned: res.expEarned,
+            rankDelta: res.rankDelta,
+            booyah: res.booyah,
+            timestamp: Date.now(),
+          };
+          return {
+            ...withExp,
+            gold: withExp.gold + res.goldEarned,
+            ruby: withExp.ruby + res.rubyEarned,
+            rankPoints: newRp,
+            rank: getRankLabel(newRp),
+            wins: withExp.wins + (res.booyah ? 1 : 0),
+            matches: withExp.matches + 1,
+            totalKills: withExp.totalKills + res.kills,
+            totalDamage: withExp.totalDamage + res.damage,
+            matchHistory: [entry, ...withExp.matchHistory].slice(0, 30),
+            missionProgress: {
+              ...withExp.missionProgress,
+              matchesPlayed: withExp.missionProgress.matchesPlayed + 1,
+              killsToday: withExp.missionProgress.killsToday + res.kills,
+              winsToday: withExp.missionProgress.winsToday + (res.booyah ? 1 : 0),
+            },
+          };
+        });
+      },
+    });
+    matchCtrlRef.current = engine;
+
+    return () => {
+      engine.dispose();
+      matchCtrlRef.current = null;
+      setMatchHud(null);
+    };
+  }, [page, selectedModeId, matchKey, updateProfile]);
+
+  // Subscribe to Global Chat & Social when in Lobby
+  useEffect(() => {
+    if (page === 'loading' || page === 'choice' || page === 'login' || page === 'guest') return;
+    const isOnline = profile.accountType !== 'local';
+    const uChat = subscribeGlobalChat(isOnline, (msgs) => setChatMessages(msgs));
+    const uSoc = subscribeSocial(
+      profile,
+      (list) => setFriends(list),
+      (inv) => setInvites(inv),
+      (req) => {
+        const nid = toastSeq.current++;
+        setNotifs((prev) => [
+          ...prev,
+          {
+            id: nid,
+            text: `${req.name} ingin berteman denganmu`,
+            actions: [
+              {
+                label: 'TERIMA',
+                variant: 'accept',
+                onClick: () => {
+                  if (req.docId) respondFriendReq(req.docId, 'accepted');
+                  setNotifs((n) => n.filter((x) => x.id !== nid));
+                  pushToast(`Berteman dengan ${req.name}`, 'success');
+                },
+              },
+              {
+                label: 'TOLAK',
+                variant: 'decline',
+                onClick: () => {
+                  if (req.docId) respondFriendReq(req.docId, 'declined');
+                  setNotifs((n) => n.filter((x) => x.id !== nid));
+                },
+              },
+            ],
+          },
+        ]);
+      },
+      (inv) => {
+        const nid = toastSeq.current++;
+        setNotifs((prev) => [
+          ...prev,
+          {
+            id: nid,
+            text: `${inv.fromName} mengundangmu masuk ke tim`,
+            actions: [
+              {
+                label: 'GABUNG',
+                variant: 'accept',
+                onClick: () => {
+                  respondTeamInvite(inv.id, 'accepted');
+                  setTeamSize(Math.max(2, inv.size));
+                  setTeamMembers([{ uid: inv.from, name: inv.fromName, look: DEFAULT_LOOK }]);
+                  setNotifs((n) => n.filter((x) => x.id !== nid));
+                  pushToast(`Bergabung ke tim ${inv.fromName}`, 'success');
+                },
+              },
+              {
+                label: 'TOLAK',
+                variant: 'decline',
+                onClick: () => {
+                  respondTeamInvite(inv.id, 'declined');
+                  setNotifs((n) => n.filter((x) => x.id !== nid));
+                },
+              },
+            ],
+          },
+        ]);
+      },
+    );
+    return () => {
+      uChat();
+      uSoc();
+    };
+  }, [profile.uid, profile.accountType, page === 'loading' || page === 'choice' || page === 'login' || page === 'guest']);
+
+  // Handle initial auto-entry after loading screen
+  const handleLoadingDone = useCallback(() => {
+    let resolved = false;
+    const unsub = watchAuth(async (user) => {
+      if (resolved) return;
+      resolved = true;
+      unsub();
+      if (user) {
+        try {
+          const prof = await ensureRemotePlayer(
+            user,
+            user.displayName || (user.email || 'Pejuang').split('@')[0],
+            user.isAnonymous ? 'guest' : 'email',
+          );
+          setProfile(prof);
+          saveLocalProfile(prof);
+          setPage('lobby');
+          return;
+        } catch {
+          // fall through to choice
+        }
+      }
+      setPage('choice');
+    });
+    setTimeout(() => {
+      if (!resolved) {
+        resolved = true;
+        unsub();
+        setPage('choice');
+      }
+    }, 1200);
+  }, []);
+
+  const handleLogin = async (email: string, password: string): Promise<string | null> => {
+    try {
+      const prof = await signInEmail(email, password);
+      setProfile(prof);
+      saveLocalProfile(prof);
+      setPage('lobby');
+      pushToast(`Selamat datang kembali, ${prof.nickname}!`, 'success');
+      return null;
+    } catch (e) {
+      return friendlyError(e);
+    }
+  };
+
+  const handleRegister = async (nickname: string, email: string, password: string): Promise<string | null> => {
+    try {
+      const prof = await registerEmail(nickname, email, password);
+      setProfile(prof);
+      saveLocalProfile(prof);
+      setPage('lobby');
+      pushToast('Akun Blood Fire berhasil dibuat!', 'success');
+      return null;
+    } catch (e) {
+      return friendlyError(e);
+    }
+  };
+
+  const handleGuestContinue = async (nickname: string): Promise<string | null> => {
+    try {
+      const prof = await signInGuest(nickname);
+      setProfile(prof);
+      saveLocalProfile(prof);
+      setPage('lobby');
+      pushToast(`Masuk sebagai ${prof.nickname}`, 'success');
+      return null;
+    } catch (e) {
+      return friendlyError(e);
+    }
+  };
+
+  const handleQuickTest = () => {
+    const existing = loadLocalProfile();
+    if (existing) {
+      setProfile(existing);
+      setPage('lobby');
+      pushToast(`Selamat datang kembali, ${existing.nickname}!`, 'success');
+      return;
+    }
+    const pool = ['Blaze', 'Shadow', 'Viper', 'Ghost', 'Raven', 'Storm', 'Garuda', 'Fang'];
+    const nick = pool[Math.floor(Math.random() * pool.length)] + Math.floor(100 + Math.random() * 899);
+    const prof = createLocalProfile(nick, 'local');
+    setProfile(prof);
+    saveLocalProfile(prof);
+    setPage('lobby');
+    pushToast(`Akun lokal siap: ${nick}`, 'success');
+  };
+
+  const handleToggleSound = () => {
+    const next = audio.toggle();
+    setSoundOn(next);
+    pushToast(next ? 'Suara aktif' : 'Suara dibisukan', 'info', 1400);
+  };
+
+  const handleToggleFullscreen = async () => {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch {
+      // safe in restricted iframes
+    }
+  };
+
+  const handleUpdateLook = (patch: Partial<CharacterLook>) => {
+    updateProfile((p) => ({ ...p, look: { ...p.look, ...patch } }));
+  };
+
+  const handleResetLook = () => {
+    updateProfile((p) => ({ ...p, look: { ...DEFAULT_LOOK } }));
+    pushToast('Tampilan dikembalikan ke default', 'info');
+  };
+
+  const handleEquipWeapon = (weapon: WeaponId, skin: WeaponSkinId) => {
+    updateProfile((p) => ({ ...p, equippedWeapon: { weapon, skin } }));
+    pushToast(`${WEAPONS[weapon].name} dipakai`, 'success');
+  };
+
+  const handleUnequipWeapon = () => {
+    updateProfile((p) => ({ ...p, equippedWeapon: null }));
+    pushToast('Senjata dilepas', 'info');
+  };
+
+  const handleBuySkin = (weapon: WeaponId, skin: WeaponSkinId, currency: 'gold' | 'ruby', cost: number) => {
+    const curBal = currency === 'gold' ? profile.gold : profile.ruby;
+    if (curBal < cost) {
+      pushToast(`${currency === 'gold' ? 'Gold' : 'Ruby'} tidak cukup!`, 'warning');
+      return;
+    }
+    const key = `${weapon}:${skin}`;
+    updateProfile((p) => ({
+      ...p,
+      gold: currency === 'gold' ? p.gold - cost : p.gold,
+      ruby: currency === 'ruby' ? p.ruby - cost : p.ruby,
+      unlockedSkins: Array.from(new Set([...p.unlockedSkins, key])),
+      equippedWeapon: { weapon, skin },
+    }));
+    audio.victory();
+    pushToast(`Skin ${WEAPONS[weapon].name} terbuka & dipakai!`, 'success');
+  };
+
+  const handleBuyShopItem = (item: ShopItem) => {
+    if (item.priceGold && profile.gold < item.priceGold) {
+      pushToast('Gold tidak cukup!', 'warning');
+      return;
+    }
+    if (item.priceRuby && profile.ruby < item.priceRuby) {
+      pushToast('Ruby tidak cukup!', 'warning');
+      return;
+    }
+    updateProfile((p) => {
+      const nextSkins = item.weaponUnlock
+        ? Array.from(new Set([...p.unlockedSkins, `${item.weaponUnlock.weapon}:${item.weaponUnlock.skin}`]))
+        : p.unlockedSkins;
+      return {
+        ...p,
+        gold: p.gold - (item.priceGold || 0),
+        ruby: p.ruby - (item.priceRuby || 0),
+        unlockedSkins: nextSkins,
+        ownedItems: Array.from(new Set([...p.ownedItems, item.id])),
+        equippedWeapon: item.weaponUnlock ? { weapon: item.weaponUnlock.weapon, skin: item.weaponUnlock.skin } : p.equippedWeapon,
+        look: item.outfitUnlock ? { ...item.outfitUnlock } : p.look,
+      };
+    });
+    audio.victory();
+    pushToast(`Berhasil membeli ${item.name}!`, 'success');
+  };
+
+  const handleSpinRoyale = (currency: 'gold' | 'ruby'): RoyalePrize | null => {
+    const cost = currency === 'gold' ? 150 : 15;
+    if ((currency === 'gold' ? profile.gold : profile.ruby) < cost) {
+      pushToast(`${currency === 'gold' ? 'Gold' : 'Ruby'} tidak cukup!`, 'warning');
+      return null;
+    }
+    const totalW = ROYALE_PRIZES.reduce((sum, p) => sum + p.weight, 0);
+    let r = Math.random() * totalW;
+    let picked = ROYALE_PRIZES[0];
+    for (const pr of ROYALE_PRIZES) {
+      r -= pr.weight;
+      if (r <= 0) {
+        picked = pr;
+        break;
+      }
+    }
+    updateProfile((p) => ({
+      ...p,
+      gold: (currency === 'gold' ? p.gold - cost : p.gold) + (picked.gold || 0),
+      ruby: (currency === 'ruby' ? p.ruby - cost : p.ruby) + (picked.ruby || 0),
+      unlockedSkins: picked.weaponUnlock
+        ? Array.from(new Set([...p.unlockedSkins, `${picked.weaponUnlock.weapon}:${picked.weaponUnlock.skin}`]))
+        : p.unlockedSkins,
+    }));
+    audio.click(940);
+    return picked;
+  };
+
+  const handleClaimMission = (id: string, gold: number, ruby: number, exp: number) => {
+    if (profile.claimedMissions.includes(id)) return;
+    updateProfile((p) => {
+      const withExp = applyExpAndLevel(p, exp);
+      return {
+        ...withExp,
+        gold: withExp.gold + gold,
+        ruby: withExp.ruby + ruby,
+        claimedMissions: [...withExp.claimedMissions, id],
+      };
+    });
+    audio.victory();
+    pushToast(`Hadiah diklaim! +${gold} Gold, +${ruby} Ruby`, 'success');
+  };
+
+  const handleClaimEvent = () => {
+    if (profile.claimedMissions.includes('event-launch-3d')) return;
+    updateProfile((p) => ({
+      ...p,
+      gold: p.gold + 1000,
+      ruby: p.ruby + 50,
+      claimedMissions: [...p.claimedMissions, 'event-launch-3d'],
+    }));
+    audio.victory();
+    pushToast('Hadiah Event diklaim! +1.000 Gold, +50 Ruby', 'success');
+  };
+
+  const handleRedeem = async (code: string, gold: number, ruby: number): Promise<boolean> => {
+    const ok = await claimRemoteRedeem(profile, code, gold, ruby);
+    if (!ok) return false;
+    updateProfile((p) => ({
+      ...p,
+      gold: p.gold + gold,
+      ruby: p.ruby + ruby,
+      redeemedCodes: [...p.redeemedCodes, code],
+    }));
+    audio.victory();
+    return true;
+  };
+
+  const handleInviteFriend = async (f: FriendItem) => {
+    if (teamSize < 2) {
+      pushToast('Pilih ukuran tim Duo/Squad dulu', 'info');
+      return;
+    }
+    if (teamMembers.length >= teamSize - 1) {
+      pushToast('Tim sudah penuh', 'warning');
+      return;
+    }
+    if (f.uid.startsWith('bot-')) {
+      setTeamMembers((prev) => [
+        ...prev,
+        { uid: f.uid, name: f.name, look: f.look || DEFAULT_LOOK, wp: f.wp },
+      ]);
+      pushToast(`${f.name} bergabung ke tim 3D!`, 'success');
+      return;
+    }
+    await sendTeamInvite(profile, f, teamSize);
+    pushToast(`Undangan dikirim ke ${f.name}`, 'success');
+  };
+
+  const handleSetTeamSize = (n: number) => {
+    setTeamSize(n);
+    if (n === 1) setTeamMembers([]);
+    else setTeamMembers((prev) => prev.slice(0, n - 1));
+  };
+
+  const handleLogout = async () => {
+    await signOutAccount();
+    setActiveModal(null);
+    setTeamSize(1);
+    setTeamMembers([]);
+    setPage('choice');
+    pushToast('Keluar dari akun', 'info');
+  };
+
+  const startMatch = (modeOverride?: GameModeId) => {
+    if (modeOverride) setSelectedModeId(modeOverride);
+    setActiveModal(null);
+    setEmoteWheelOpen(false);
+    setMatchKey((k) => k + 1);
+    setPage('match');
+  };
+
+  return (
+    <div className="relative w-full h-full overflow-hidden bg-[#090a0d] text-white">
+      {/* Live 3D Lobby / Showcase Canvas */}
+      {page !== 'match' && (
+        <div ref={lobbyMountRef} className="absolute inset-0 w-full h-full z-0" />
+      )}
+
+      {/* Live 3D Battle Royale Arena Canvas */}
+      {page === 'match' && (
+        <div ref={matchMountRef} className="absolute inset-0 w-full h-full z-0" />
+      )}
+
+      {/* Auth / Loading Screens */}
+      <AuthChoiceBundle
+        page={page}
+        onLoadingDone={handleLoadingDone}
+        onGoLogin={() => setPage('login')}
+        onGoGuest={() => setPage('guest')}
+        onGoChoice={() => setPage('choice')}
+        onQuickTest={handleQuickTest}
+        onLogin={handleLogin}
+        onRegister={handleRegister}
+        onGuestContinue={handleGuestContinue}
+      />
+
+      {/* Lobby HUD */}
+      {page === 'lobby' && (
+        <LobbyHUD
+          profile={profile}
+          selectedModeId={selectedModeId}
+          soundOn={soundOn}
+          teamSize={teamSize}
+          teamMembers={teamMembers}
+          friends={friends}
+          invites={invites}
+          chatMessages={chatMessages}
+          emoteWheelOpen={emoteWheelOpen}
+          onCloseEmoteWheel={() => setEmoteWheelOpen(false)}
+          onPlayEmote={(id) => {
+            setEmoteWheelOpen(false);
+            lobbyCtrlRef.current?.playEmote(id);
+          }}
+          onOpenProfile={() => setPage('profile')}
+          onOpenVault={() => setPage('vault')}
+          onOpenArmory={() => {
+            if (profile.equippedWeapon) {
+              setArmoryWeapon(profile.equippedWeapon.weapon);
+              setArmorySkin(profile.equippedWeapon.skin);
+            }
+            setPage('armory');
+          }}
+          onOpenRedeem={() => setPage('redeem')}
+          onOpenModal={(m) => setActiveModal(m)}
+          onToggleSound={handleToggleSound}
+          onToggleFullscreen={handleToggleFullscreen}
+          onStartMatch={() => startMatch()}
+          onSetTeamSize={handleSetTeamSize}
+          onInviteFriend={handleInviteFriend}
+          onAddFriendById={async (id) => {
+            try {
+              const name = await sendFriendRequestById(profile, id);
+              pushToast(`Permintaan dikirim ke ${name}`, 'success');
+            } catch (e) {
+              pushToast((e as Error).message || 'Gagal menambah teman', 'warning');
+            }
+          }}
+          onRespondFriendReq={(docId, status) => respondFriendReq(docId, status)}
+          onLeaveTeam={() => {
+            setTeamSize(1);
+            setTeamMembers([]);
+            pushToast('Keluar dari tim', 'info');
+          }}
+          onSendChat={async (txt) => {
+            const m = await postGlobalChat(profile, txt);
+            setChatMessages((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev.slice(-39), m]));
+          }}
+          onOpenQuickLook={() => setActiveModal('charQuick')}
+        />
+      )}
+
+      {/* Profile Overlay */}
+      {page === 'profile' && (
+        <ProfileOverlay
+          profile={profile}
+          onClose={() => setPage('lobby')}
+          onOpenAvatar={() => setActiveModal('avatar')}
+          onToast={pushToast}
+        />
+      )}
+
+      {/* Vault 3D Customization Overlay */}
+      {page === 'vault' && (
+        <VaultOverlay
+          profile={profile}
+          onUpdateLook={handleUpdateLook}
+          onResetLook={handleResetLook}
+          onClose={() => setPage('lobby')}
+        />
+      )}
+
+      {/* Armory 3D Weapon Inspect Overlay */}
+      {page === 'armory' && (
+        <ArmoryOverlay
+          profile={profile}
+          selectedWeapon={armoryWeapon}
+          selectedSkin={armorySkin}
+          onSelectWeapon={setArmoryWeapon}
+          onSelectSkin={setArmorySkin}
+          onEquip={handleEquipWeapon}
+          onUnequip={handleUnequipWeapon}
+          onBuySkin={handleBuySkin}
+          onClose={() => setPage('lobby')}
+        />
+      )}
+
+      {/* Redeem Page Overlay */}
+      {page === 'redeem' && (
+        <RedeemOverlay
+          profile={profile}
+          onRedeem={handleRedeem}
+          onClose={() => setPage('lobby')}
+        />
+      )}
+
+      {/* Modals */}
+      {page !== 'match' && (
+        <LobbyModals
+          activeModal={activeModal}
+          profile={profile}
+          selectedModeId={selectedModeId}
+          soundOn={soundOn}
+          onClose={() => setActiveModal(null)}
+          onSelectMode={(m) => {
+            setSelectedModeId(m);
+            pushToast(`Mode dipilih: ${GAME_MODES.find((x) => x.id === m)?.title}`, 'info', 1400);
+          }}
+          onStartMode={(m) => startMatch(m)}
+          onBuyShopItem={handleBuyShopItem}
+          onSpinRoyale={handleSpinRoyale}
+          onClaimMission={handleClaimMission}
+          onClaimEvent={handleClaimEvent}
+          onAddCurrency={(g, r) => {
+            updateProfile((p) => ({ ...p, gold: p.gold + g, ruby: p.ruby + r }));
+            audio.heal();
+            pushToast(g > 0 ? `+${g.toLocaleString('id-ID')} Gold` : `+${r.toLocaleString('id-ID')} Ruby`, 'success');
+          }}
+          onAdminBoost={() => {
+            updateProfile((p) => ({ ...p, gold: 999999, ruby: 99999, level: 99 }));
+            pushToast('Saldo & Level maksimal!', 'success');
+          }}
+          onAdminReset={() => {
+            updateProfile((p) => ({ ...p, gold: 0, ruby: 0 }));
+            pushToast('Saldo direset', 'info');
+          }}
+          onSetAvatar={(id: AvatarId) => updateProfile((p) => ({ ...p, avatar: id }))}
+          onToggleSound={handleToggleSound}
+          onUpdateLook={handleUpdateLook}
+          onLogout={handleLogout}
+          onOpenAdmin={() => setActiveModal('admin')}
+        />
+      )}
+
+      {/* 3D Match HUD */}
+      {page === 'match' && matchHud && (
+        <MatchHUD
+          hud={matchHud}
+          soundOn={soundOn}
+          onToggleSound={handleToggleSound}
+          onMoveInput={(x, y) => matchCtrlRef.current?.setTouchMove(x, y)}
+          onAimDelta={(dx, dy) => matchCtrlRef.current?.addAimDelta(dx, dy)}
+          onFire={(active) => matchCtrlRef.current?.setFiring(active)}
+          onToggleAds={() => matchCtrlRef.current?.toggleAds()}
+          onToggleCrouch={() => matchCtrlRef.current?.toggleCrouch()}
+          onJump={() => matchCtrlRef.current?.triggerJump()}
+          onReload={() => matchCtrlRef.current?.startReload()}
+          onGlooWall={() => matchCtrlRef.current?.deployGlooWall()}
+          onMedkit={() => matchCtrlRef.current?.useMedkit()}
+          onSwitchWeapon={(slot) => matchCtrlRef.current?.switchWeapon(slot)}
+          onTogglePause={() => matchCtrlRef.current?.togglePause()}
+          onReplay={() => startMatch()}
+          onExit={() => setPage('lobby')}
+          onRequestLock={() => matchCtrlRef.current?.requestLock()}
+        />
+      )}
+
+      {/* Interactive Notifications (Friend/Team Invites) */}
+      {notifs.length > 0 && (
+        <div className="fixed top-14 left-1/2 -translate-x-1/2 z-[70] flex flex-col gap-2 w-[min(92vw,340px)]">
+          {notifs.map((n) => (
+            <div key={n.id} className="bg-[#f4f5f7] text-[#111] p-3 shadow-2xl border-b-4 border-[#e0202a] text-center">
+              <div className="text-xs font-bold mb-2">{n.text}</div>
+              <div className="flex justify-center gap-2">
+                {n.actions.map((a) => (
+                  <button
+                    key={a.label}
+                    onClick={a.onClick}
+                    className={`px-4 py-1 text-xs font-black ${
+                      a.variant === 'accept' ? 'bg-[#16a34a] text-white' : 'bg-[#dc2626] text-white'
+                    }`}
+                  >
+                    {a.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Toast Stack */}
+      <div className="fixed top-5 left-1/2 -translate-x-1/2 z-[80] flex flex-col items-center gap-1.5 pointer-events-none">
+        {toasts.map((t) => (
+          <div
+            key={t.id}
+            className={`px-4 py-1.5 text-xs font-bold shadow-xl border ${
+              t.tone === 'success'
+                ? 'bg-[#0f291c] border-[#22c55e] text-[#86efac]'
+                : t.tone === 'warning' || t.tone === 'error'
+                  ? 'bg-[#2c1215] border-[#ef4444] text-[#fca5a5]'
+                  : 'bg-[#151822] border-white/25 text-white'
+            }`}
+          >
+            {t.message}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
