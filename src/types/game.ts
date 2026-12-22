@@ -23,10 +23,22 @@ export type ModalId =
   | 'avatar'
   | 'charQuick'
   | 'friends'
-  | 'chat';
+  | 'chat'
+  | 'operators';
 
-export type WeaponId = 'm4a1' | 'ak47' | 'scar' | 'mp40' | 'awm' | 'm1887';
-export type WeaponCategory = 'rifle' | 'smg' | 'sniper' | 'shotgun';
+export type WeaponId =
+  | 'm4a1'
+  | 'ak47'
+  | 'scar'
+  | 'groza'
+  | 'mp40'
+  | 'p90'
+  | 'awm'
+  | 'kar98k'
+  | 'm1887'
+  | 'deagle';
+
+export type WeaponCategory = 'rifle' | 'smg' | 'sniper' | 'shotgun' | 'pistol';
 export type WeaponSkinId = 0 | 1 | 2 | 3 | 4;
 
 export interface WeaponSkinConfig {
@@ -61,6 +73,8 @@ export interface WeaponDef {
   bulletSpeed: number;
   soundFreq: number;
   soundType: OscillatorType;
+  defaultScope?: ScopeLevel;
+  airdropOnly?: boolean;
   defaultColors: {
     metal: string;
     wood: string;
@@ -73,6 +87,34 @@ export interface WeaponDef {
     accuracy: number;
     mobility: number;
   };
+}
+
+export type MuzzleType = 'none' | 'silencer' | 'compensator';
+export type ScopeLevel = 1 | 2 | 4 | 8; // 1 = Red Dot, 2 = 2x, 4 = 4x, 8 = 8x Sniper
+export type MagLevel = 1 | 2 | 3; // 1 = base, 2 = +25%, 3 = +50%
+export type GripType = 'none' | 'foregrip' | 'angled';
+
+export interface WeaponAttachments {
+  muzzle: MuzzleType;
+  scope: ScopeLevel;
+  mag: MagLevel;
+  grip: GripType;
+}
+
+export type OperatorSkillId = 'kira' | 'aegis' | 'alvaro' | 'vex';
+
+export interface OperatorDef {
+  id: OperatorSkillId;
+  name: string;
+  codename: string;
+  role: string;
+  skillName: string;
+  description: string;
+  passive: string;
+  cooldownSec: number;
+  durationSec: number;
+  color: string;
+  defaultLook: CharacterLook;
 }
 
 export interface CharacterLook {
@@ -97,6 +139,39 @@ export interface GameModeDef {
   ranked: boolean;
   zoneStartRadius: number;
   zoneEndRadius: number;
+  hasDropPlane?: boolean;
+  csRoundsToWin?: number;
+}
+
+export interface PoiDef {
+  name: string;
+  x: number; // world X
+  z: number; // world Z
+  tier: 'high' | 'mid' | 'low';
+}
+
+export interface CsBuyItem {
+  id: string;
+  label: string;
+  category: 'Senjata' | 'Armor' | 'Taktis';
+  cost: number;
+  weaponId?: WeaponId;
+  armorLv?: 2 | 3;
+  helmetLv?: 2 | 3;
+  gloo?: number;
+  frag?: number;
+  smoke?: number;
+  medkit?: number;
+  inhaler?: number;
+}
+
+export interface GameSettings {
+  sensitivity: number; // 0.4 - 2.2
+  sfxVolume: number; // 0 - 1
+  graphics: 'high' | 'medium' | 'low';
+  autoLoot: boolean;
+  crosshairColor: '#ffffff' | '#22c55e' | '#f5c400' | '#38bdf8' | '#ff3b3b';
+  showFps: boolean;
 }
 
 export type AvatarId = 'none' | 'face' | 'flame' | 'shield' | 'gem' | 'trophy' | 'person' | 'wheel';
@@ -141,8 +216,9 @@ export interface PlayerProfile {
   totalDamage: number;
   avatar: AvatarId;
   look: CharacterLook;
+  operatorSkill?: OperatorSkillId;
   equippedWeapon: EquippedWeapon | null;
-  unlockedSkins: string[]; // format "weaponId:skinId"
+  unlockedSkins: string[];
   ownedItems: string[];
   claimedMissions: string[];
   redeemedCodes: string[];
@@ -269,32 +345,82 @@ export interface FloatingDamage {
   life: number;
 }
 
+export interface DamageIndicator {
+  id: number;
+  angleRad: number; // relative to player forward (0 = front, PI = behind, +right)
+  life: number;
+}
+
 export interface MinimapEntity {
   x: number; // -1 to 1 normalized
   z: number; // -1 to 1 normalized
-  type: 'bot' | 'loot' | 'airdrop' | 'firing' | 'gloo';
+  type: 'bot' | 'loot' | 'airdrop' | 'firing' | 'gloo' | 'vehicle' | 'deathbox' | 'scan' | 'smoke' | 'barrel';
+}
+
+export type MatchPhase = 'plane' | 'skydive' | 'parachute' | 'combat' | 'buy';
+
+export interface VehicleHudState {
+  inVehicle: boolean;
+  name: string;
+  speedKmh: number;
+  hp: number;
+  maxHp: number;
+  boosting: boolean;
+}
+
+export interface MapWaypoint {
+  normX: number;
+  normZ: number;
+  distanceM: number;
+  angleRel: number; // radians relative to player forward
+}
+
+export interface WeaponSlotHud {
+  weapon: WeaponId;
+  skin: WeaponSkinId;
+  name: string;
+  ammo: number;
+  magSize: number;
+  reserve: number;
+  attachments: WeaponAttachments;
 }
 
 export interface MatchHudState {
   active: boolean;
   modeId: GameModeId;
   modeTitle: string;
+  mapId: MapId;
   mapName: string;
+  arenaHalf: number;
+  phase: MatchPhase;
+  altitude: number;
+  dropSpeed: number;
+  planeNormPath: { x1: number; z1: number; x2: number; z2: number } | null;
+  pois: Array<{ name: string; normX: number; normZ: number; tier: 'high' | 'mid' | 'low' }>;
   hp: number;
   maxHp: number;
   ep: number;
   maxEp: number;
   armor: number;
   maxArmor: number;
-  helmet: number;
+  armorLv: number;
+  helmetLv: number;
   medkits: number;
+  inhalers: number;
+  repairKits: number;
   glooWalls: number;
+  frags: number;
+  smokes: number;
   kills: number;
   damage: number;
   headshots: number;
   alive: number;
   totalPlayers: number;
   timeLeft: number;
+  zonePhase: number;
+  zoneShrinking: boolean;
+  zoneTimer: number;
+  zoneDamageDps: number;
   zoneRadius: number;
   zoneTargetRadius: number;
   zoneNormX: number;
@@ -305,31 +431,53 @@ export interface MatchHudState {
   targetZoneNormR: number;
   inZone: boolean;
   activeSlot: number;
-  slots: Array<{
-    weapon: WeaponId;
-    skin: WeaponSkinId;
-    name: string;
-    ammo: number;
-    magSize: number;
-    reserve: number;
-  }>;
+  slots: WeaponSlotHud[];
   reloading: boolean;
   reloadProgress: number;
   healing: boolean;
+  healLabel: string;
   healProgress: number;
   ads: boolean;
+  activeScope: ScopeLevel;
   crouching: boolean;
+  sliding: boolean;
   sprinting: boolean;
   pointerLocked: boolean;
   hitmarker: 'none' | 'body' | 'head' | 'kill';
   damageFlash: number;
+  damageIndicators: DamageIndicator[];
+  streakBanner: { text: string; sub: string; color: string; life: number } | null;
   playerNormX: number;
   playerNormZ: number;
   playerYaw: number;
   minimapEntities: MinimapEntity[];
+  waypoint: MapWaypoint | null;
   killFeed: KillFeedEntry[];
   floatingDamages: FloatingDamage[];
   lootPrompt: string | null;
+  vehiclePrompt: string | null;
+  vehicle: VehicleHudState | null;
+  operatorSkill: {
+    id: OperatorSkillId;
+    name: string;
+    skillName: string;
+    cooldownLeft: number;
+    cooldownMax: number;
+    activeLeft: number;
+    color: string;
+  };
+  scanActive: boolean;
+  inSmoke: boolean;
+  csState: {
+    round: number;
+    playerWins: number;
+    enemyWins: number;
+    roundsToWin: number;
+    cash: number;
+    buyTimeLeft: number;
+    roundResult: string | null;
+  } | null;
+  fps: number;
   paused: boolean;
   finished: boolean;
   result: {

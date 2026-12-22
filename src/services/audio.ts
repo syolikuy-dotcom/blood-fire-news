@@ -4,6 +4,7 @@ class AudioEngine {
   private ambientNodes: AudioNode[] = [];
   private noiseBuffer: AudioBuffer | null = null;
   public enabled = true;
+  public volume = 0.78;
   private musicActive = false;
 
   constructor() {
@@ -23,7 +24,7 @@ class AudioEngine {
         if (!AudioCtx) return null;
         this.ctx = new AudioCtx();
         this.master = this.ctx.createGain();
-        this.master.gain.value = this.enabled ? 0.7 : 0;
+        this.master.gain.value = this.enabled ? this.volume : 0;
         this.master.connect(this.ctx.destination);
         this.createNoiseBuffer();
       }
@@ -38,13 +39,20 @@ class AudioEngine {
 
   private createNoiseBuffer() {
     if (!this.ctx) return;
-    const len = this.ctx.sampleRate * 0.5;
+    const len = this.ctx.sampleRate * 0.6;
     const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
     const data = buf.getChannelData(0);
     for (let i = 0; i < len; i++) {
-      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.35));
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.36));
     }
     this.noiseBuffer = buf;
+  }
+
+  public setVolume(v: number) {
+    this.volume = Math.max(0, Math.min(1, v));
+    if (this.master && this.ctx && this.enabled) {
+      this.master.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.04);
+    }
   }
 
   public setEnabled(on: boolean) {
@@ -55,7 +63,7 @@ class AudioEngine {
       // ignore
     }
     if (this.master && this.ctx) {
-      this.master.gain.setTargetAtTime(on ? 0.7 : 0, this.ctx.currentTime, 0.04);
+      this.master.gain.setTargetAtTime(on ? this.volume : 0, this.ctx.currentTime, 0.04);
     }
     if (on) {
       this.startAmbient();
@@ -155,20 +163,21 @@ class AudioEngine {
     });
   }
 
-  public gunShot(baseFreq: number, isShotgun = false, isSniper = false, volume = 0.25) {
+  public gunShot(baseFreq: number, isShotgun = false, isSniper = false, volume = 0.25, silenced = false) {
     if (!this.enabled) return;
     const ctx = this.ensureContext();
     if (!ctx || !this.master) return;
     const now = ctx.currentTime;
+    const vol = silenced ? volume * 0.42 : volume;
 
     // Punchy low body
     const osc = ctx.createOscillator();
     const g = ctx.createGain();
-    osc.type = isSniper ? 'sawtooth' : 'triangle';
-    osc.frequency.setValueAtTime(isSniper ? 190 : baseFreq * 0.48, now);
-    osc.frequency.exponentialRampToValueAtTime(38, now + (isSniper ? 0.22 : isShotgun ? 0.16 : 0.09));
-    g.gain.setValueAtTime(volume * (isSniper ? 1.15 : 0.85), now);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + (isSniper ? 0.24 : isShotgun ? 0.18 : 0.1));
+    osc.type = silenced ? 'sine' : isSniper ? 'sawtooth' : 'triangle';
+    osc.frequency.setValueAtTime(silenced ? baseFreq * 0.6 : isSniper ? 190 : baseFreq * 0.48, now);
+    osc.frequency.exponentialRampToValueAtTime(38, now + (silenced ? 0.07 : isSniper ? 0.22 : isShotgun ? 0.16 : 0.09));
+    g.gain.setValueAtTime(vol * (isSniper && !silenced ? 1.15 : 0.85), now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + (silenced ? 0.08 : isSniper ? 0.24 : isShotgun ? 0.18 : 0.1));
     osc.connect(g);
     g.connect(this.master);
     osc.start(now);
@@ -179,12 +188,12 @@ class AudioEngine {
       const src = ctx.createBufferSource();
       src.buffer = this.noiseBuffer;
       const filter = ctx.createBiquadFilter();
-      filter.type = 'bandpass';
-      filter.frequency.setValueAtTime(isShotgun ? 950 : isSniper ? 1300 : 1900, now);
+      filter.type = silenced ? 'lowpass' : 'bandpass';
+      filter.frequency.setValueAtTime(silenced ? 800 : isShotgun ? 950 : isSniper ? 1300 : 1900, now);
       filter.Q.value = isSniper ? 0.8 : 1.4;
       const ng = ctx.createGain();
-      ng.gain.setValueAtTime(volume * (isShotgun ? 1.3 : 1.0), now);
-      ng.gain.exponentialRampToValueAtTime(0.0001, now + (isSniper ? 0.3 : isShotgun ? 0.22 : 0.11));
+      ng.gain.setValueAtTime(vol * (isShotgun ? 1.3 : 1.0), now);
+      ng.gain.exponentialRampToValueAtTime(0.0001, now + (silenced ? 0.06 : isSniper ? 0.3 : isShotgun ? 0.22 : 0.11));
       src.connect(filter);
       filter.connect(ng);
       ng.connect(this.master);
@@ -201,15 +210,183 @@ class AudioEngine {
     const osc = ctx.createOscillator();
     const g = ctx.createGain();
     osc.type = headshot ? 'sine' : 'triangle';
-    const startF = kill ? 1380 : headshot ? 1640 : 980;
+    const startF = kill ? 1380 : headshot ? 1680 : 980;
     osc.frequency.setValueAtTime(startF, now);
-    osc.frequency.exponentialRampToValueAtTime(headshot ? 2100 : 540, now + 0.065);
-    g.gain.setValueAtTime(headshot ? 0.14 : 0.09, now);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + (kill ? 0.18 : 0.075));
+    osc.frequency.exponentialRampToValueAtTime(headshot ? 2200 : 540, now + 0.07);
+    g.gain.setValueAtTime(headshot ? 0.16 : 0.095, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + (kill ? 0.2 : 0.08));
     osc.connect(g);
     g.connect(this.master);
     osc.start(now);
-    osc.stop(now + 0.19);
+    osc.stop(now + 0.21);
+
+    if (headshot) {
+      const ding = ctx.createOscillator();
+      const dg = ctx.createGain();
+      ding.type = 'sine';
+      ding.frequency.setValueAtTime(2480, now + 0.02);
+      dg.gain.setValueAtTime(0.08, now + 0.02);
+      dg.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+      ding.connect(dg);
+      dg.connect(this.master);
+      ding.start(now + 0.02);
+      ding.stop(now + 0.19);
+    }
+  }
+
+  public killStreak(count: number) {
+    if (!this.enabled) return;
+    const notes = count >= 4 ? [523, 659, 784, 1046] : count >= 3 ? [494, 659, 880] : [440, 660];
+    notes.forEach((f, i) => {
+      setTimeout(() => {
+        const ctx = this.ensureContext();
+        if (!ctx || !this.master) return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sawtooth';
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.value = 1800;
+        osc.frequency.setValueAtTime(f, now);
+        g.gain.setValueAtTime(0.085, now);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.26);
+        osc.connect(filter);
+        filter.connect(g);
+        g.connect(this.master);
+        osc.start(now);
+        osc.stop(now + 0.28);
+      }, i * 75);
+    });
+  }
+
+  public explosion(volume = 0.42) {
+    if (!this.enabled) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.master) return;
+    const now = ctx.currentTime;
+
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(125, now);
+    osc.frequency.exponentialRampToValueAtTime(24, now + 0.55);
+    g.gain.setValueAtTime(volume, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.6);
+    osc.connect(g);
+    g.connect(this.master);
+    osc.start(now);
+    osc.stop(now + 0.62);
+
+    if (this.noiseBuffer) {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(900, now);
+      filter.frequency.exponentialRampToValueAtTime(140, now + 0.55);
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(volume * 1.15, now);
+      ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.58);
+      src.connect(filter);
+      filter.connect(ng);
+      ng.connect(this.master);
+      src.start(now);
+      src.stop(now + 0.6);
+    }
+  }
+
+  public smokeHiss() {
+    if (!this.enabled) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.master || !this.noiseBuffer) return;
+    const now = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'highpass';
+    filter.frequency.value = 1400;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.11, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.55);
+    src.connect(filter);
+    filter.connect(g);
+    g.connect(this.master);
+    src.start(now);
+    src.stop(now + 0.58);
+  }
+
+  public slide() {
+    if (!this.enabled) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.master || !this.noiseBuffer) return;
+    const now = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(750, now);
+    filter.frequency.exponentialRampToValueAtTime(280, now + 0.32);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.09, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.34);
+    src.connect(filter);
+    filter.connect(g);
+    g.connect(this.master);
+    src.start(now);
+    src.stop(now + 0.36);
+  }
+
+  public parachuteOpen() {
+    if (!this.enabled) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.master || !this.noiseBuffer) return;
+    const now = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(1600, now);
+    filter.frequency.exponentialRampToValueAtTime(220, now + 0.45);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.22, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.48);
+    src.connect(filter);
+    filter.connect(g);
+    g.connect(this.master);
+    src.start(now);
+    src.stop(now + 0.5);
+  }
+
+  public pickup() {
+    if (!this.enabled) return;
+    this.click(880);
+    setTimeout(() => this.click(1240), 55);
+  }
+
+  public skillActivate() {
+    if (!this.enabled) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.master) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(340, now);
+    osc.frequency.exponentialRampToValueAtTime(1120, now + 0.28);
+    g.gain.setValueAtTime(0.14, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.32);
+    osc.connect(g);
+    g.connect(this.master);
+    osc.start(now);
+    osc.stop(now + 0.34);
+  }
+
+  public zoneWarning() {
+    if (!this.enabled) return;
+    [520, 440].forEach((f, i) => {
+      setTimeout(() => this.click(f), i * 160);
+    });
   }
 
   public reload() {

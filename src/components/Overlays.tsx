@@ -18,11 +18,13 @@ import {
   Target,
   Crosshair,
   ChevronRight,
+  Zap,
 } from 'lucide-react';
 import {
   AVATARS,
   DAILY_MISSIONS,
   GAME_MODES,
+  OPERATORS,
   PRESET_OUTFITS,
   ROYALE_PRIZES,
   SHOP_ITEMS,
@@ -39,7 +41,9 @@ import type {
   AvatarId,
   CharacterLook,
   GameModeId,
+  GameSettings,
   ModalId,
+  OperatorSkillId,
   PlayerProfile,
   RoyalePrize,
   ShopItem,
@@ -773,6 +777,9 @@ export function LobbyModals({
   profile,
   selectedModeId,
   soundOn,
+  settings,
+  onUpdateSettings,
+  onSelectOperator,
   onClose,
   onSelectMode,
   onStartMode,
@@ -793,6 +800,9 @@ export function LobbyModals({
   profile: PlayerProfile;
   selectedModeId: GameModeId;
   soundOn: boolean;
+  settings: GameSettings;
+  onUpdateSettings: (patch: Partial<GameSettings>) => void;
+  onSelectOperator: (id: OperatorSkillId) => void;
   onClose: () => void;
   onSelectMode: (m: GameModeId) => void;
   onStartMode: (m: GameModeId) => void;
@@ -1201,21 +1211,158 @@ export function LobbyModals({
         </div>
       )}
 
+      {activeModal === 'operators' && (
+        <div className="w-full max-w-2xl bg-[#0e1017] border border-white/20 p-5 shadow-2xl">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h3 className="text-xl font-black italic text-[#f5c400] flex items-center gap-2" style={{ fontFamily: 'var(--font-display)' }}>
+                <Zap className="w-5 h-5" />
+                <span>OPERATOR & SKILL AKTIF</span>
+              </h3>
+              <p className="text-xs text-white/60">Tekan tombol V di arena tempur untuk mengaktifkan skill</p>
+            </div>
+            <button onClick={onClose} className="text-white/60 hover:text-white"><X className="w-5 h-5" /></button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {OPERATORS.map((op) => {
+              const active = (profile.operatorSkill || 'kira') === op.id;
+              return (
+                <div
+                  key={op.id}
+                  className={`p-4 border flex flex-col justify-between gap-3 ${
+                    active ? 'bg-[#1a1812] border-[#f5c400]' : 'bg-[#151822] border-white/15'
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-base font-black italic" style={{ color: op.color }}>{op.name}</span>
+                      <span className="text-[10px] font-mono text-white/55">{op.role} · CD {op.cooldownSec}s</span>
+                    </div>
+                    <div className="text-xs font-bold text-white mt-1">{op.skillName}</div>
+                    <p className="text-[11px] text-white/65 mt-1">{op.description}</p>
+                    <p className="text-[10px] text-[#f5c400]/90 mt-1.5">Pasif: {op.passive}</p>
+                  </div>
+                  <button
+                    onClick={() => {
+                      audio.click(820);
+                      onSelectOperator(op.id);
+                    }}
+                    className={`h-9 w-full font-black text-xs ${
+                      active ? 'bg-[#f5c400] text-[#111]' : 'bg-white/10 hover:bg-white/20 text-white'
+                    }`}
+                  >
+                    {active ? 'DIPAKAI' : `PILIH ${op.name.toUpperCase()}`}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {activeModal === 'settings' && (
-        <div className="w-full max-w-xs bg-[#0e1017] border border-white/20 p-5 text-center shadow-2xl">
-          <h3 className="text-lg font-black italic tracking-wider mb-4">PENGATURAN</h3>
-          <div className="space-y-2.5">
+        <div className="w-full max-w-sm bg-[#0e1017] border border-white/20 p-5 shadow-2xl">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-lg font-black italic tracking-wider text-[#f5c400]">PENGATURAN PRO</h3>
+            <button onClick={onClose} className="text-white/60 hover:text-white"><X className="w-4 h-4" /></button>
+          </div>
+          <div className="space-y-3 text-xs mb-4">
             <button
               onClick={onToggleSound}
-              className="w-full h-10 bg-[#171a24] border border-white/15 hover:border-[#f5c400] text-xs font-bold flex items-center justify-center gap-2"
+              className="w-full h-10 bg-[#171a24] border border-white/15 hover:border-[#f5c400] font-bold flex items-center justify-center gap-2"
             >
               {soundOn ? <Volume2 className="w-4 h-4 text-[#f5c400]" /> : <VolumeX className="w-4 h-4 text-white/50" />}
               <span>SUARA: {soundOn ? 'ON' : 'OFF'}</span>
             </button>
+
+            <label className="block">
+              <div className="flex justify-between mb-1">
+                <span className="text-white/70">Sensitivitas Bidik</span>
+                <span className="font-mono tabular-nums text-[#f5c400]">{settings.sensitivity.toFixed(1)}x</span>
+              </div>
+              <input
+                type="range"
+                min={0.4}
+                max={2.2}
+                step={0.1}
+                value={settings.sensitivity}
+                onChange={(e) => onUpdateSettings({ sensitivity: Number(e.target.value) })}
+                className="w-full accent-[#f5c400]"
+              />
+            </label>
+
+            <label className="block">
+              <div className="flex justify-between mb-1">
+                <span className="text-white/70">Volume SFX</span>
+                <span className="font-mono tabular-nums text-[#f5c400]">{Math.round(settings.sfxVolume * 100)}%</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={settings.sfxVolume}
+                onChange={(e) => onUpdateSettings({ sfxVolume: Number(e.target.value) })}
+                className="w-full accent-[#f5c400]"
+              />
+            </label>
+
+            <div>
+              <div className="text-white/70 mb-1.5">Kualitas Grafis 3D</div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(['high', 'medium', 'low'] as const).map((g) => (
+                  <button
+                    key={g}
+                    onClick={() => onUpdateSettings({ graphics: g })}
+                    className={`h-8 text-[10px] font-black border ${
+                      settings.graphics === g ? 'bg-[#f5c400] text-[#111] border-[#f5c400]' : 'bg-[#171a24] text-white/70 border-white/15'
+                    }`}
+                  >
+                    {g === 'high' ? 'TINGGI' : g === 'medium' ? 'SEDANG' : 'PERFORMA'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <div className="text-white/70 mb-1.5">Warna Crosshair</div>
+              <div className="flex gap-2">
+                {(['#ffffff', '#22c55e', '#f5c400', '#38bdf8', '#ff3b3b'] as const).map((c) => (
+                  <button
+                    key={c}
+                    onClick={() => onUpdateSettings({ crosshairColor: c })}
+                    className={`w-7 h-7 rounded-full border-2 ${settings.crosshairColor === c ? 'border-[#f5c400] scale-110' : 'border-white/25'}`}
+                    style={{ backgroundColor: c }}
+                  />
+                ))}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between pt-1">
+              <span className="text-white/70">Auto-Loot</span>
+              <button
+                onClick={() => onUpdateSettings({ autoLoot: !settings.autoLoot })}
+                className={`px-3 py-1 text-[10px] font-black ${settings.autoLoot ? 'bg-[#22c55e] text-[#111]' : 'bg-white/10 text-white/60'}`}
+              >
+                {settings.autoLoot ? 'AKTIF' : 'MATI'}
+              </button>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-white/70">Tampilkan FPS</span>
+              <button
+                onClick={() => onUpdateSettings({ showFps: !settings.showFps })}
+                className={`px-3 py-1 text-[10px] font-black ${settings.showFps ? 'bg-[#38bdf8] text-[#111]' : 'bg-white/10 text-white/60'}`}
+              >
+                {settings.showFps ? 'AKTIF' : 'MATI'}
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-2">
             {profile.role === 'admin' && (
               <button
                 onClick={onOpenAdmin}
-                className="w-full h-10 bg-[#171a24] border border-[#f5c400]/50 text-xs font-bold flex items-center justify-center gap-2 text-[#f5c400]"
+                className="w-full h-9 bg-[#171a24] border border-[#f5c400]/50 text-xs font-bold flex items-center justify-center gap-2 text-[#f5c400]"
               >
                 <Shield className="w-4 h-4" />
                 <span>PANEL ADMIN</span>
@@ -1227,9 +1374,6 @@ export function LobbyModals({
             >
               <LogOut className="w-4 h-4" />
               <span>KELUAR AKUN</span>
-            </button>
-            <button onClick={onClose} className="w-full h-9 text-xs text-white/65 hover:text-white">
-              TUTUP
             </button>
           </div>
         </div>

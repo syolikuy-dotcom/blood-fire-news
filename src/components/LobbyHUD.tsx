@@ -26,6 +26,7 @@ import {
   UserPlus,
   Maximize2,
   X,
+  Zap,
 } from 'lucide-react';
 import { EMOTES, GAME_MODES } from '../data/catalog';
 import { audio } from '../services/audio';
@@ -358,6 +359,16 @@ export function LobbyHUD({
           >
             <Crosshair className="w-4 h-4 text-white" />
             <span className="text-xs font-black italic tracking-wide whitespace-nowrap">SENJATA</span>
+          </button>
+          <button
+            onClick={() => {
+              audio.click();
+              onOpenModal('operators');
+            }}
+            className="flex-1 h-full flex items-center justify-center gap-1.5 hover:bg-white/10 transition-colors px-2"
+          >
+            <Zap className="w-4 h-4 text-[#f5c400]" />
+            <span className="text-xs font-black italic tracking-wide whitespace-nowrap">SKILL</span>
           </button>
         </div>
       </div>

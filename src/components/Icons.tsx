@@ -135,6 +135,40 @@ export function WeaponSilhouette({
           <rect x="90" y="43" width="22" height="14" fill={body} />
           <path d="M62 43h14l-4 23h-12z" fill={body} />
         </g>
+      ) : weaponId === 'groza' ? (
+        <g stroke="#08090c" strokeWidth="2.5" strokeLinejoin="round">
+          <rect x="24" y="24" width="110" height="22" rx="3" fill={metal} />
+          <rect x="50" y="14" width="58" height="10" rx="2" fill="#181a1f" />
+          <rect x="134" y="27" width="38" height="12" fill={body} />
+          <rect x="170" y="26" width="52" height="14" rx="2" fill={accent} />
+          <path d="M40 46h22l-8 26h-14z" fill={accent} />
+          <path d="M104 46h16l-4 22h-12z" fill={body} />
+        </g>
+      ) : weaponId === 'p90' ? (
+        <g stroke="#08090c" strokeWidth="2.5" strokeLinejoin="round">
+          <path d="M24 28h128l12 8v14H24z" fill={metal} />
+          <rect x="44" y="20" width="90" height="8" rx="2" fill={accent} />
+          <rect x="116" y="12" width="24" height="8" fill="#181a1f" />
+          <rect x="164" y="34" width="28" height="9" fill={accent} />
+          <path d="M84 50h18l-4 18H80z" fill={body} />
+          <path d="M46 50h20l-4 14H42z" fill="#181a1f" />
+        </g>
+      ) : weaponId === 'kar98k' ? (
+        <g stroke="#08090c" strokeWidth="2.5" strokeLinejoin="round">
+          <path d="M8 34l44-7 4 21-30 8q-14 0-18-8z" fill={body} />
+          <rect x="52" y="28" width="96" height="12" fill={body} />
+          <rect x="64" y="14" width="52" height="10" rx="4" fill="#181a1f" />
+          <rect x="148" y="29" width="76" height="7" fill={metal} />
+          <rect x="218" y="24" width="10" height="12" fill={accent} />
+          <rect x="68" y="23" width="44" height="7" fill={metal} />
+        </g>
+      ) : weaponId === 'deagle' ? (
+        <g stroke="#08090c" strokeWidth="2.5" strokeLinejoin="round">
+          <rect x="68" y="18" width="102" height="20" rx="2" fill={accent} />
+          <rect x="74" y="38" width="84" height="8" fill={metal} />
+          <path d="M72 46h28l-10 28H64z" fill={body} />
+          <rect x="102" y="46" width="28" height="12" fill="none" stroke={metal} strokeWidth="4" />
+        </g>
       ) : (
         <g stroke="#08090c" strokeWidth="2.5" strokeLinejoin="round">
           <path d="M12 34l44-7 4 22-30 8q-14 0-18-8z" fill={body} />

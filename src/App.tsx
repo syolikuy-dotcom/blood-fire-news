@@ -3,8 +3,9 @@ import { AuthChoiceBundle } from './AuthBundle';
 import { LobbyHUD } from './components/LobbyHUD';
 import { MatchHUD } from './components/MatchHUD';
 import { ArmoryOverlay, LobbyModals, ProfileOverlay, RedeemOverlay, VaultOverlay } from './components/Overlays';
-import { DEFAULT_LOOK, GAME_MODES, MAP_LABELS, ROYALE_PRIZES, WEAPONS, getRankLabel } from './data/catalog';
+import { DEFAULT_LOOK, GAME_MODES, MAP_LABELS, OPERATORS, ROYALE_PRIZES, WEAPONS, getRankLabel } from './data/catalog';
 import { audio } from './services/audio';
+import { loadSettings, saveSettings } from './services/settings';
 import {
   claimRemoteRedeem,
   createLocalProfile,
@@ -34,10 +35,12 @@ import type {
   ChatMessage,
   FriendItem,
   GameModeId,
+  GameSettings,
   InviteItem,
   MatchHudState,
   ModalId,
   NotifItem,
+  OperatorSkillId,
   PageId,
   PlayerProfile,
   RoyalePrize,
@@ -64,6 +67,7 @@ export default function App() {
   const [profile, setProfile] = useState<PlayerProfile>(() => loadLocalProfile() || createLocalProfile('Pejuang', 'local'));
   const [selectedModeId, setSelectedModeId] = useState<GameModeId>('br-ranked');
   const [soundOn, setSoundOn] = useState<boolean>(audio.enabled);
+  const [settings, setSettings] = useState<GameSettings>(() => loadSettings());
 
   // Armory preview selection
   const [armoryWeapon, setArmoryWeapon] = useState<WeaponId>('m4a1');
@@ -184,6 +188,8 @@ export default function App() {
       playerLook: profileRef.current.look,
       playerNickname: profileRef.current.nickname,
       equippedWeapon: profileRef.current.equippedWeapon,
+      operatorSkill: profileRef.current.operatorSkill || 'kira',
+      settings,
       onHudUpdate: (state) => setMatchHud(state),
       onMatchEnd: (res) => {
         updateProfile((p) => {
@@ -402,6 +408,22 @@ export default function App() {
     const next = audio.toggle();
     setSoundOn(next);
     pushToast(next ? 'Suara aktif' : 'Suara dibisukan', 'info', 1400);
+  };
+
+  const handleUpdateSettings = (patch: Partial<GameSettings>) => {
+    setSettings((prev) => {
+      const next = { ...prev, ...patch };
+      saveSettings(next);
+      audio.setVolume(next.sfxVolume);
+      matchCtrlRef.current?.updateSettings(next);
+      return next;
+    });
+  };
+
+  const handleSelectOperator = (id: OperatorSkillId) => {
+    const op = OPERATORS.find((x) => x.id === id);
+    updateProfile((p) => ({ ...p, operatorSkill: id }));
+    if (op) pushToast(`Operator ${op.name} (${op.skillName}) siap dipakai!`, 'success');
   };
 
   const handleToggleFullscreen = async () => {
@@ -723,6 +745,9 @@ export default function App() {
           profile={profile}
           selectedModeId={selectedModeId}
           soundOn={soundOn}
+          settings={settings}
+          onUpdateSettings={handleUpdateSettings}
+          onSelectOperator={handleSelectOperator}
           onClose={() => setActiveModal(null)}
           onSelectMode={(m) => {
             setSelectedModeId(m);
@@ -759,6 +784,8 @@ export default function App() {
         <MatchHUD
           hud={matchHud}
           soundOn={soundOn}
+          settings={settings}
+          onUpdateSettings={handleUpdateSettings}
           onToggleSound={handleToggleSound}
           onMoveInput={(x, y) => matchCtrlRef.current?.setTouchMove(x, y)}
           onAimDelta={(dx, dy) => matchCtrlRef.current?.addAimDelta(dx, dy)}
@@ -768,8 +795,21 @@ export default function App() {
           onJump={() => matchCtrlRef.current?.triggerJump()}
           onReload={() => matchCtrlRef.current?.startReload()}
           onGlooWall={() => matchCtrlRef.current?.deployGlooWall()}
+          onFrag={() => matchCtrlRef.current?.throwGrenade('frag')}
+          onSmoke={() => matchCtrlRef.current?.throwGrenade('smoke')}
           onMedkit={() => matchCtrlRef.current?.useMedkit()}
+          onInhaler={() => matchCtrlRef.current?.useInhaler()}
+          onRepairKit={() => matchCtrlRef.current?.useRepairKit()}
+          onActivateSkill={() => matchCtrlRef.current?.activateOperatorSkill()}
+          onPickupLoot={() => matchCtrlRef.current?.pickupNearbyLoot()}
+          onToggleVehicle={() => matchCtrlRef.current?.toggleVehicle()}
           onSwitchWeapon={(slot) => matchCtrlRef.current?.switchWeapon(slot)}
+          onSetWaypoint={(nx, nz) => matchCtrlRef.current?.setWaypoint(nx, nz)}
+          onClearWaypoint={() => matchCtrlRef.current?.clearWaypoint()}
+          onBuyCsItem={(id) => {
+            if (!matchCtrlRef.current?.buyCsItem(id)) pushToast('Dana tidak cukup!', 'warning', 1200);
+          }}
+          onSkipBuyPhase={() => matchCtrlRef.current?.skipBuyPhase()}
           onTogglePause={() => matchCtrlRef.current?.togglePause()}
           onReplay={() => startMatch()}
           onExit={() => setPage('lobby')}
