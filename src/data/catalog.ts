@@ -6,6 +6,8 @@ import type {
   EmoteDef,
   GameModeDef,
   GameSettings,
+  HudControlId,
+  HudLayoutConfig,
   LeaderboardEntry,
   LoadoutPerkDef,
   LoginDayReward,
@@ -36,6 +38,78 @@ export const DEFAULT_LOOK: CharacterLook = {
   glasses: 'none',
 };
 
+export const HUD_CONTROL_META: Record<HudControlId, { label: string; shortLabel: string; toggleable?: boolean }> = {
+  joystick: { label: 'Analog Gerak', shortLabel: 'ANALOG' },
+  fire: { label: 'Tombol Tembak Utama', shortLabel: 'TEMBAK' },
+  leftFire: { label: 'Tombol Tembak Kiri', shortLabel: 'FIRE L', toggleable: true },
+  ads: { label: 'Scope / Bidik (ADS)', shortLabel: 'SCOPE' },
+  jump: { label: 'Lompat / Terjun', shortLabel: 'LOMPAT' },
+  crouch: { label: 'Jongkok / Slide', shortLabel: 'JONGKOK' },
+  prone: { label: 'Tiarap (Prone)', shortLabel: 'PRONE', toggleable: true },
+  reload: { label: 'Reload Peluru', shortLabel: 'RELOAD' },
+  gloo: { label: 'Gloo Wall', shortLabel: 'GLOO' },
+  frag: { label: 'Frag Grenade', shortLabel: 'FRAG' },
+  smoke: { label: 'Smoke Grenade', shortLabel: 'SMOKE' },
+  medkit: { label: 'Medkit Cepat', shortLabel: 'MEDKIT' },
+  skill: { label: 'Skill Operator', shortLabel: 'SKILL' },
+};
+
+export const DEFAULT_HUD_PRESETS: Record<'thumb' | 'claw3' | 'claw4', HudLayoutConfig> = {
+  thumb: {
+    joystick: { x: 13, y: 73, size: 1.05, opacity: 0.72 },
+    fire: { x: 89, y: 57, size: 1.15, opacity: 0.9 },
+    leftFire: { x: 22, y: 31, size: 0.96, opacity: 0.78, hidden: true },
+    ads: { x: 93, y: 30, size: 0.92, opacity: 0.82 },
+    jump: { x: 82, y: 32, size: 0.92, opacity: 0.82 },
+    skill: { x: 75, y: 42, size: 0.9, opacity: 0.85 },
+    reload: { x: 76, y: 63, size: 0.9, opacity: 0.82 },
+    crouch: { x: 80, y: 84, size: 0.92, opacity: 0.82 },
+    prone: { x: 91, y: 84, size: 0.9, opacity: 0.8 },
+    gloo: { x: 16, y: 46, size: 0.96, opacity: 0.88 },
+    medkit: { x: 7, y: 46, size: 0.9, opacity: 0.84 },
+    frag: { x: 24, y: 58, size: 0.86, opacity: 0.8 },
+    smoke: { x: 24, y: 74, size: 0.86, opacity: 0.78 },
+  },
+  claw3: {
+    joystick: { x: 12, y: 74, size: 1.06, opacity: 0.7 },
+    fire: { x: 89, y: 58, size: 1.2, opacity: 0.9 },
+    leftFire: { x: 22, y: 30, size: 1.08, opacity: 0.84, hidden: false },
+    ads: { x: 93, y: 30, size: 0.96, opacity: 0.84 },
+    jump: { x: 82, y: 32, size: 0.96, opacity: 0.84 },
+    skill: { x: 74, y: 42, size: 0.92, opacity: 0.86 },
+    reload: { x: 76, y: 64, size: 0.9, opacity: 0.82 },
+    crouch: { x: 80, y: 84, size: 0.96, opacity: 0.84 },
+    prone: { x: 91, y: 84, size: 0.9, opacity: 0.8 },
+    gloo: { x: 16, y: 46, size: 1.0, opacity: 0.9 },
+    medkit: { x: 7, y: 46, size: 0.9, opacity: 0.84 },
+    frag: { x: 24, y: 58, size: 0.86, opacity: 0.8 },
+    smoke: { x: 24, y: 75, size: 0.86, opacity: 0.78 },
+  },
+  claw4: {
+    joystick: { x: 12, y: 74, size: 1.08, opacity: 0.68 },
+    fire: { x: 89, y: 58, size: 1.22, opacity: 0.9 },
+    leftFire: { x: 22, y: 29, size: 1.12, opacity: 0.84, hidden: false },
+    ads: { x: 81, y: 25, size: 1.0, opacity: 0.84 },
+    jump: { x: 92, y: 25, size: 1.0, opacity: 0.84 },
+    skill: { x: 24, y: 47, size: 0.92, opacity: 0.84 },
+    reload: { x: 74, y: 43, size: 0.9, opacity: 0.8 },
+    crouch: { x: 79, y: 84, size: 1.0, opacity: 0.84 },
+    prone: { x: 91, y: 84, size: 0.92, opacity: 0.8 },
+    gloo: { x: 75, y: 63, size: 1.06, opacity: 0.9 },
+    medkit: { x: 7, y: 46, size: 0.9, opacity: 0.84 },
+    frag: { x: 24, y: 63, size: 0.86, opacity: 0.8 },
+    smoke: { x: 24, y: 79, size: 0.86, opacity: 0.78 },
+  },
+};
+
+export function cloneHudLayout(layout: HudLayoutConfig): HudLayoutConfig {
+  const out = {} as HudLayoutConfig;
+  (Object.keys(layout) as HudControlId[]).forEach((k) => {
+    out[k] = { ...layout[k] };
+  });
+  return out;
+}
+
 export const DEFAULT_SETTINGS: GameSettings = {
   sensitivity: 1.0,
   adsSensitivity: 0.85,
@@ -46,8 +120,12 @@ export const DEFAULT_SETTINGS: GameSettings = {
   autoResolution: true,
   autoLoot: true,
   aimAssist: true,
+  autoSprint: true,
+  leftFireButton: false,
   crosshairColor: '#ffffff',
   showFps: false,
+  hudPreset: 'thumb',
+  hudLayout: cloneHudLayout(DEFAULT_HUD_PRESETS.thumb),
 };
 
 export const VAULT_COLORS: Record<keyof CharacterLook, string[]> = {

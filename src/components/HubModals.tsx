@@ -21,6 +21,7 @@ import {
   Star,
   ListChecks,
   Swords,
+  SlidersHorizontal,
 } from 'lucide-react';
 import {
   AVATARS,
@@ -105,6 +106,7 @@ export interface HubModalsProps {
   onUpdateLook: (patch: Partial<CharacterLook>) => void;
   onLogout: () => void;
   onOpenAdmin: () => void;
+  onOpenHudEditor: () => void;
 }
 
 export function HubModals({
@@ -131,6 +133,7 @@ export function HubModals({
   onUpdateLook,
   onLogout,
   onOpenAdmin,
+  onOpenHudEditor,
 }: HubModalsProps) {
   // Modes & Rank state
   const [modesTab, setModesTab] = useState<'modes' | 'ranks'>('modes');
@@ -1440,6 +1443,38 @@ export function HubModals({
                 ))}
               </div>
             </div>
+
+            <div className="grid grid-cols-2 gap-1.5 pt-1">
+              <button
+                onClick={() => onUpdateSettings({ autoSprint: !settings.autoSprint })}
+                className={`h-8 text-[10px] font-black border ${settings.autoSprint ? 'bg-[#f5c400]/20 border-[#f5c400] text-[#fde68a]' : 'bg-[#141924] border-white/15 text-white/55'}`}
+              >
+                AUTO-SPRINT: {settings.autoSprint ? 'ON' : 'OFF'}
+              </button>
+              <button
+                onClick={() => {
+                  const nextShow = !settings.leftFireButton;
+                  onUpdateSettings({
+                    leftFireButton: nextShow,
+                    hudLayout: {
+                      ...settings.hudLayout,
+                      leftFire: { ...settings.hudLayout.leftFire, hidden: !nextShow },
+                    },
+                  });
+                }}
+                className={`h-8 text-[10px] font-black border ${settings.leftFireButton ? 'bg-[#e0202a]/25 border-[#e0202a] text-[#fca5a5]' : 'bg-[#141924] border-white/15 text-white/55'}`}
+              >
+                TEMBAK KIRI: {settings.leftFireButton ? 'ON' : 'OFF'}
+              </button>
+            </div>
+
+            <button
+              onClick={onOpenHudEditor}
+              className="w-full h-10 bg-[#182030] border border-[#f5c400]/80 hover:bg-[#f5c400] hover:text-[#111] text-[#f5c400] font-black flex items-center justify-center gap-2 transition-colors"
+            >
+              <SlidersHorizontal className="w-4 h-4" />
+              <span>CUSTOM HUD (ATUR POSISI & UKURAN)</span>
+            </button>
 
             <div className="grid grid-cols-3 gap-1.5 pt-1">
               <button

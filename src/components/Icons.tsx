@@ -207,3 +207,178 @@ export function RankEmblem({ rank, className = 'w-14 h-16' }: { rank: string; cl
     </svg>
   );
 }
+
+export type TacticalIconId =
+  | 'fire'
+  | 'leftFire'
+  | 'scope'
+  | 'jump'
+  | 'crouch'
+  | 'prone'
+  | 'reload'
+  | 'gloo'
+  | 'frag'
+  | 'smoke'
+  | 'medkit'
+  | 'skill'
+  | 'sprint'
+  | 'bag';
+
+export function TacticalIcon({ id, className = 'w-6 h-6' }: { id: TacticalIconId; className?: string }) {
+  switch (id) {
+    case 'fire':
+      // Angled heavy rifle bullet + kinetic muzzle burst (Free Fire / PUBG iconic fire button)
+      return (
+        <svg viewBox="0 0 32 32" className={className} fill="none" aria-hidden="true">
+          <path
+            d="M8.5 23.5l5.2-5.2 2.6 2.6-5.2 5.2H8.5v-2.6z"
+            fill="currentColor"
+            opacity="0.92"
+          />
+          <path
+            d="M14.2 17.8l7.2-7.2c2.2-2.2 4.8-3 5.8-2-.9 1.1-1.7 3.7-3.9 5.9l-7.2 7.2-1.9-3.9z"
+            fill="currentColor"
+          />
+          <path d="M22.5 5.5l1.6 3.3M26.5 9.5l-3.3-1.6M11 7l1 3M7 11l3 1" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" opacity="0.8" />
+        </svg>
+      );
+    case 'leftFire':
+      // Left-index dual-chevron bullet trigger icon
+      return (
+        <svg viewBox="0 0 32 32" className={className} fill="none" aria-hidden="true">
+          <path
+            d="M16 5c2.2 3 3.2 6.2 3.2 10.5V22h-6.4v-6.5C12.8 11.2 13.8 8 16 5z"
+            fill="currentColor"
+          />
+          <rect x="12.2" y="23.5" width="7.6" height="3" rx="0.8" fill="currentColor" opacity="0.9" />
+          <path d="M7 13l-2.5 3L7 19M25 13l2.5 3L25 19" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" opacity="0.75" />
+        </svg>
+      );
+    case 'scope':
+      // Tactical optical sniper crosshair with corner ticks
+      return (
+        <svg viewBox="0 0 32 32" className={className} fill="none" aria-hidden="true">
+          <circle cx="16" cy="16" r="9.5" stroke="currentColor" strokeWidth="2.1" />
+          <circle cx="16" cy="16" r="2" fill="currentColor" />
+          <line x1="16" y1="3" x2="16" y2="9.5" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" />
+          <line x1="16" y1="22.5" x2="16" y2="29" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" />
+          <line x1="3" y1="16" x2="9.5" y2="16" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" />
+          <line x1="22.5" y1="16" x2="29" y2="16" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" />
+        </svg>
+      );
+    case 'jump':
+      // Dynamic leaping soldier silhouette (authentic Free Fire / PUBG Mobile jump glyph)
+      return (
+        <svg viewBox="0 0 32 32" className={className} fill="currentColor" aria-hidden="true">
+          <circle cx="18.2" cy="6.2" r="2.7" />
+          <path d="M10.5 11.4l5.4-1.5c1.1-.3 2.3.1 3 1l4.8 4.4c.7.6.6 1.7-.1 2.2-.6.5-1.5.4-2.1-.1l-3.1-2.5-1.8 4.2 4.1 2.7c.7.5 1 1.4.6 2.2l-2.3 4.3c-.4.8-1.4 1.1-2.2.6-.7-.4-1-1.3-.6-2.1l1.5-2.9-4.7-2.8-2.9 4c-.5.7-1.5.9-2.2.4-.7-.5-.9-1.5-.4-2.2l3.4-4.9 1.6-4.1-3.1.9c-.8.2-1.7-.2-1.9-1.1-.2-.8.2-1.6 1-1.9z" />
+          <path d="M6.5 27.5h18" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" opacity="0.45" />
+        </svg>
+      );
+    case 'crouch':
+      // Low kneeling tactical operator silhouette (authentic Free Fire / PUBG Mobile crouch glyph)
+      return (
+        <svg viewBox="0 0 32 32" className={className} fill="currentColor" aria-hidden="true">
+          <circle cx="18.5" cy="9.2" r="2.8" />
+          <path d="M14.2 12.8c1.6-.6 3.5.1 4.3 1.6l2 3.8 4.2.5c.8.1 1.4.8 1.3 1.7-.1.8-.8 1.4-1.6 1.3l-5.3-.5c-.6-.1-1.1-.4-1.4-1l-.9-1.7-3.4 2.8 4.4 2.1c.7.3 1.1 1.1.9 1.9l-.9 3.2c-.2.8-1.1 1.3-1.9 1-.8-.2-1.2-1.1-1-1.9l.5-1.6-5.2-2.2c-1-.4-1.4-1.6-.8-2.6l2.8-5.1-3.2 1.2c-.8.3-1.6-.1-1.9-.9-.3-.8.1-1.6.9-1.9l6.2-2.7z" />
+          <path d="M7.5 26.8h4.5" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" />
+        </svg>
+      );
+    case 'prone':
+      // Horizontal flat prone soldier silhouette (authentic PUBG / Free Fire prone glyph)
+      return (
+        <svg viewBox="0 0 32 32" className={className} fill="currentColor" aria-hidden="true">
+          <circle cx="24.2" cy="18.8" r="2.5" />
+          <path d="M21 20.3l-7.2-1.2-7.8 2.8c-.9.3-1.4 1.3-1 2.2.3.8 1.2 1.2 2 .9l6.9-2.2 5.4.8 2.6 2.1c.6.5 1.5.4 2-.2.5-.6.4-1.5-.2-2l-2.7-3.2z" />
+          <path d="M26 20.5h4.2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+          <path d="M4.5 26.2h23" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" opacity="0.55" />
+        </svg>
+      );
+    case 'reload':
+      // Dual circular tactical reload arrows around magazine
+      return (
+        <svg viewBox="0 0 32 32" className={className} fill="none" aria-hidden="true">
+          <path d="M23.5 13a8.2 8.2 0 0 0-14-3.2" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" />
+          <path d="M8.5 19a8.2 8.2 0 0 0 14 3.2" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" />
+          <polygon points="24.6,8 24.8,14.2 19,13.1" fill="currentColor" />
+          <polygon points="7.4,24 7.2,17.8 13,18.9" fill="currentColor" />
+          <path d="M14.2 12.2h3.8l-.6 7.8h-3.6l.4-7.8z" fill="currentColor" opacity="0.9" />
+        </svg>
+      );
+    case 'gloo':
+      // Curved crystalline Gloo Wall tactical barrier
+      return (
+        <svg viewBox="0 0 32 32" className={className} fill="none" aria-hidden="true">
+          <path
+            d="M4.5 22.5V13c0-3.2 5.2-6 11.5-6s11.5 2.8 11.5 6v9.5c-3.8-1.6-7.6-2.4-11.5-2.4s-7.7.8-11.5 2.4z"
+            fill="currentColor"
+            fillOpacity="0.32"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinejoin="round"
+          />
+          <line x1="16" y1="7" x2="16" y2="20.1" stroke="currentColor" strokeWidth="1.6" opacity="0.85" />
+          <line x1="10" y1="8.6" x2="10" y2="20.7" stroke="currentColor" strokeWidth="1.3" opacity="0.6" />
+          <line x1="22" y1="8.6" x2="22" y2="20.7" stroke="currentColor" strokeWidth="1.3" opacity="0.6" />
+          <path d="M6.5 25.5h19" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" opacity="0.7" />
+        </svg>
+      );
+    case 'frag':
+      // Pineapple fragmentation grenade with pin ring
+      return (
+        <svg viewBox="0 0 32 32" className={className} fill="none" aria-hidden="true">
+          <rect x="13" y="6.5" width="6" height="4" rx="1" fill="currentColor" />
+          <path d="M19 8.5c2.2 0 3.6 1.4 3.6 3.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+          <circle cx="11.5" cy="8.2" r="2.1" stroke="currentColor" strokeWidth="1.6" />
+          <ellipse cx="16" cy="18.6" rx="7" ry="8.4" fill="currentColor" fillOpacity="0.88" />
+          <path d="M10.2 15.6h11.6M9.6 19.6h12.8M11.2 23.4h9.6M16 10.6v16" stroke="#0c1016" strokeWidth="1.3" opacity="0.65" />
+        </svg>
+      );
+    case 'smoke':
+      // Tactical smoke canister with rising cloud plumes
+      return (
+        <svg viewBox="0 0 32 32" className={className} fill="none" aria-hidden="true">
+          <path
+            d="M11 11.2c-2.2 0-3.8-1.4-3.8-3.2 0-1.5 1.1-2.8 2.6-3.1.8-1.4 2.4-2.2 4.1-1.9 1.6.2 2.9 1.2 3.5 2.6 1.7-.3 3.4.8 3.6 2.5.2 1.8-1.2 3.3-3.1 3.3"
+            fill="currentColor"
+            opacity="0.72"
+          />
+          <rect x="11" y="13.5" width="10" height="14" rx="2" fill="currentColor" />
+          <rect x="12.5" y="11" width="7" height="2.6" rx="0.8" fill="currentColor" opacity="0.85" />
+          <rect x="12.5" y="17.5" width="7" height="2.5" fill="#0c1016" opacity="0.45" />
+        </svg>
+      );
+    case 'medkit':
+      // Tactical first-aid kit case with bold cross
+      return (
+        <svg viewBox="0 0 32 32" className={className} fill="none" aria-hidden="true">
+          <path d="M12 9.5V7.8c0-1 .8-1.8 1.8-1.8h4.4c1 0 1.8.8 1.8 1.8v1.7" stroke="currentColor" strokeWidth="2.1" />
+          <rect x="5.5" y="9.5" width="21" height="16.5" rx="2.5" fill="currentColor" fillOpacity="0.22" stroke="currentColor" strokeWidth="2.1" />
+          <path d="M16 13.2v9.2M11.4 17.8h9.2" stroke="currentColor" strokeWidth="3.1" strokeLinecap="round" />
+        </svg>
+      );
+    case 'skill':
+      // Kinetic operator lightning crest
+      return (
+        <svg viewBox="0 0 32 32" className={className} fill="currentColor" aria-hidden="true">
+          <polygon points="18.5,3 7.5,17.8 15.2,17.8 13.2,29 24.5,13.8 16.8,13.8" />
+        </svg>
+      );
+    case 'sprint':
+      // Forward sprint lock runner silhouette
+      return (
+        <svg viewBox="0 0 32 32" className={className} fill="currentColor" aria-hidden="true">
+          <circle cx="20.5" cy="6.8" r="2.6" />
+          <path d="M12.5 11.8l5-1.6c1.2-.4 2.6.2 3.1 1.4l1.1 2.4 3.5.9c.7.2 1.2.9 1 1.7-.2.7-.9 1.1-1.6 1l-4.4-1.1-1.1-2-1.8 4.4 3.6 3.5c.4.4.5 1.1.3 1.7l-1.9 4.2c-.3.8-1.2 1.1-2 .7-.7-.3-1.1-1.2-.7-1.9l1.4-3-3.9-3.6-2.8 4.2c-.4.7-1.3.9-2 .5-.7-.4-.9-1.3-.5-2l3.4-5.4 1.6-4.1-2.5.8c-.7.2-1.5-.2-1.7-.9-.2-.7.1-1.5.9-1.8z" />
+        </svg>
+      );
+    case 'bag':
+      return (
+        <svg viewBox="0 0 32 32" className={className} fill="none" aria-hidden="true">
+          <path d="M12.5 8V6.2c0-.9.8-1.7 1.8-1.7h3.4c1 0 1.8.8 1.8 1.7V8" stroke="currentColor" strokeWidth="2.1" />
+          <rect x="7" y="8.5" width="18" height="18.5" rx="4" fill="currentColor" fillOpacity="0.22" stroke="currentColor" strokeWidth="2.1" />
+          <rect x="10.5" y="16" width="11" height="7" rx="1.5" stroke="currentColor" strokeWidth="1.7" />
+        </svg>
+      );
+  }
+}

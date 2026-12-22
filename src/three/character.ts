@@ -44,6 +44,7 @@ export interface CharacterAnimParams {
   speed: number; // 0 idle, 0..1 walk/run
   sprinting?: boolean;
   crouching?: boolean;
+  prone?: boolean;
   airborne?: boolean;
   aiming?: boolean;
   recoil?: number; // 0..1
@@ -380,6 +381,7 @@ export function createCharacterRig(initialLook: CharacterLook = DEFAULT_LOOK, is
   // Smooth damped pose state
   let walkPhase = 0;
   let smoothCrouch = 0;
+  let smoothProne = 0;
   let smoothAim = 0;
   let smoothSpeed = 0;
 
@@ -391,7 +393,8 @@ export function createCharacterRig(initialLook: CharacterLook = DEFAULT_LOOK, is
     const hasWp = p.hasWeapon ?? Boolean(currentWeaponMesh);
 
     smoothSpeed = damp(smoothSpeed, p.speed, 10, dt);
-    smoothCrouch = damp(smoothCrouch, p.crouching ? 1 : 0, 11, dt);
+    smoothCrouch = damp(smoothCrouch, p.crouching && !p.prone ? 1 : 0, 11, dt);
+    smoothProne = damp(smoothProne, p.prone ? 1 : 0, 10, dt);
     smoothAim = damp(smoothAim, p.aiming ? 1 : 0, 14, dt);
 
     const breathe = Math.sin(t * 2.2);
@@ -581,8 +584,25 @@ export function createCharacterRig(initialLook: CharacterLook = DEFAULT_LOOK, is
       if (currentWeaponMesh) currentWeaponMesh.visible = true;
     }
 
+    // Prone lying override (PUBG / Free Fire tactical crawl)
+    let hipsRotX = 0;
+    if (smoothProne > 0.02) {
+      const crawl = smoothSpeed > 0.05 ? Math.sin(t * 7.5) : 0;
+      hipsY = THREE.MathUtils.lerp(hipsY, 0.22, smoothProne);
+      hipsRotX = THREE.MathUtils.lerp(0, 1.38, smoothProne);
+      torsoRotX = THREE.MathUtils.lerp(torsoRotX, -0.18, smoothProne);
+      headRotX = THREE.MathUtils.lerp(headRotX, -1.05, smoothProne);
+      lArmX = THREE.MathUtils.lerp(lArmX, -1.45 + crawl * 0.25, smoothProne);
+      rArmX = THREE.MathUtils.lerp(rArmX, -1.45 - crawl * 0.25, smoothProne);
+      lLegX = THREE.MathUtils.lerp(lLegX, 0.08 + crawl * 0.14, smoothProne);
+      rLegX = THREE.MathUtils.lerp(rLegX, 0.08 - crawl * 0.14, smoothProne);
+      lShinX = THREE.MathUtils.lerp(lShinX, 0.15, smoothProne);
+      rShinX = THREE.MathUtils.lerp(rShinX, 0.15, smoothProne);
+    }
+
     // Apply silky smooth damping
     hips.position.y = damp(hips.position.y, hipsY, 14, dt);
+    hips.rotation.x = damp(hips.rotation.x, hipsRotX, 12, dt);
     hips.rotation.y = damp(hips.rotation.y, hipsRotY, 14, dt);
     torso.rotation.x = damp(torso.rotation.x, torsoRotX, 12, dt);
     torso.rotation.z = damp(torso.rotation.z, torsoRotZ, 12, dt);

@@ -185,8 +185,35 @@ export interface CsBuyItem {
   inhaler?: number;
 }
 
+export type HudControlId =
+  | 'joystick'
+  | 'fire'
+  | 'leftFire'
+  | 'ads'
+  | 'jump'
+  | 'crouch'
+  | 'prone'
+  | 'reload'
+  | 'gloo'
+  | 'frag'
+  | 'smoke'
+  | 'medkit'
+  | 'skill';
+
+export type HudPresetId = 'thumb' | 'claw3' | 'claw4' | 'custom';
+
+export interface HudControlConfig {
+  x: number; // % of viewport width (4..96)
+  y: number; // % of viewport height (6..96)
+  size: number; // scale multiplier (0.55..1.65)
+  opacity: number; // 0.15..1
+  hidden?: boolean;
+}
+
+export type HudLayoutConfig = Record<HudControlId, HudControlConfig>;
+
 export interface GameSettings {
-  sensitivity: number; // 0.4 - 2.2
+  sensitivity: number; // 0.4 - 2.4
   adsSensitivity: number; // 0.3 - 2.0
   sfxVolume: number; // 0 - 1
   graphics: 'low' | 'medium' | 'high' | 'max';
@@ -195,8 +222,12 @@ export interface GameSettings {
   autoResolution: boolean;
   autoLoot: boolean;
   aimAssist: boolean;
+  autoSprint: boolean;
+  leftFireButton: boolean;
   crosshairColor: '#ffffff' | '#22c55e' | '#f5c400' | '#38bdf8' | '#ff3b3b';
   showFps: boolean;
+  hudPreset: HudPresetId;
+  hudLayout: HudLayoutConfig;
 }
 
 export type PetId = 'falco' | 'waggor' | 'ottero' | 'fox' | 'rocky';
@@ -564,6 +595,7 @@ export interface MatchHudState {
   ads: boolean;
   activeScope: ScopeLevel;
   crouching: boolean;
+  prone: boolean;
   sliding: boolean;
   sprinting: boolean;
   pointerLocked: boolean;

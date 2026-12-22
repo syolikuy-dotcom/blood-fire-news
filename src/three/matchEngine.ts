@@ -399,6 +399,7 @@ export class MatchEngine3D {
   private healDuration = 2.5;
   private ads = false;
   private crouching = false;
+  private prone = false;
   private sprinting = false;
   private hitmarker: MatchHudState['hitmarker'] = 'none';
   private hitmarkerTimer = 0;
@@ -1570,8 +1571,19 @@ export class MatchEngine3D {
       this.spawnParticles(this.px, this.py + 0.15, this.pz, 'dust', 9);
       return;
     }
+    this.prone = false;
     this.crouching = !this.crouching;
     audio.click(480);
+  }
+
+  public toggleProne() {
+    if (this.activeVehicle || this.phase !== 'combat' || this.finished || this.paused) return;
+    if (!this.grounded) return;
+    this.sliding = false;
+    this.crouching = false;
+    this.sprinting = false;
+    this.prone = !this.prone;
+    audio.click(this.prone ? 340 : 520);
   }
 
   public triggerJump() {
@@ -1580,6 +1592,11 @@ export class MatchEngine3D {
       return;
     }
     if (this.activeVehicle) return;
+    if (this.prone) {
+      this.prone = false;
+      audio.click(520);
+      return;
+    }
     if (this.grounded && !this.finished && !this.paused) {
       this.pvy = 8.4;
       this.grounded = false;
@@ -1650,6 +1667,7 @@ export class MatchEngine3D {
     } else if (code === 'KeyV') this.activateOperatorSkill();
     else if (code === 'KeyM') this.useMedkit();
     else if (code === 'KeyC') this.toggleCrouch();
+    else if (code === 'KeyZ') this.toggleProne();
     else if (code === 'KeyQ') this.toggleAds();
     else if (code === 'KeyF') {
       if (this.pendingLootNearby) this.pickupNearbyLoot();
@@ -2091,12 +2109,31 @@ export class MatchEngine3D {
         moveZ = cosY * nf + sinY * nr;
       }
 
-      const wantSprint = (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')) && fwdInput > 0.2 && !this.ads && !this.crouching;
+      const touchAutoSprint = this.settings.autoSprint && this.touchMoveY < -0.82 && Math.abs(this.touchMoveX) < 0.65;
+      const wantSprint =
+        ((this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')) || touchAutoSprint) &&
+        fwdInput > 0.2 &&
+        !this.ads &&
+        !this.crouching &&
+        !this.prone;
       this.sprinting = wantSprint;
 
       const kiraBoost = this.operator.id === 'kira' && this.skillActiveLeft > 0 ? 1.32 : 1.0;
       const mobMult = (WEAPONS[this.slots[this.activeSlot].weapon].stats.mobility / 100) * 0.18 + 0.88;
-      const speed = (this.crouching ? 4.2 : this.ads ? 4.5 : this.healing && this.healKind !== 'inhaler' ? 3.5 : wantSprint ? 10.6 : 7.4) * mobMult * kiraBoost;
+      const speed =
+        (this.prone
+          ? 2.2
+          : this.crouching
+            ? 4.2
+            : this.ads
+              ? 4.5
+              : this.healing && this.healKind !== 'inhaler'
+                ? 3.5
+                : wantSprint
+                  ? 10.6
+                  : 7.4) *
+        mobMult *
+        kiraBoost;
       moveX *= speed;
       moveZ *= speed;
     }
@@ -2146,6 +2183,7 @@ export class MatchEngine3D {
       speed: curSpeed / 10,
       sprinting: this.sprinting,
       crouching: this.crouching || this.sliding,
+      prone: this.prone,
       aiming: this.ads || this.firingHeld,
       airborne: !this.grounded,
       recoil: this.recoilAmt,
@@ -2255,7 +2293,8 @@ export class MatchEngine3D {
     const baseDirZ = aimPoint.z - origin.z;
     const len = Math.max(Math.hypot(baseDirX, baseDirY, baseDirZ), 0.001);
 
-    const spread = (this.ads ? def.adsSpread : def.spread) * gripMult;
+    const stanceMult = this.prone ? 0.62 : this.crouching ? 0.82 : 1.0;
+    const spread = (this.ads ? def.adsSpread : def.spread) * gripMult * stanceMult;
 
     for (let i = 0; i < def.pellets; i++) {
       const sx = baseDirX / len + (Math.random() - 0.5) * spread * 2;
@@ -2612,7 +2651,7 @@ export class MatchEngine3D {
           const dx = b.x - this.px;
           const dz = b.z - this.pz;
           const dy = b.y - this.py;
-          const maxH = this.crouching || this.sliding ? 1.45 : 2.1;
+          const maxH = this.prone ? 0.72 : this.crouching || this.sliding ? 1.45 : 2.1;
           if (Math.hypot(dx, dz) < 0.6 && dy >= 0 && dy <= maxH) {
             const shooter = this.bots.find((x) => x.id === b.ownerId);
             const fromAngle = shooter ? Math.atan2(shooter.x - this.px, shooter.z - this.pz) : undefined;
@@ -3113,7 +3152,7 @@ export class MatchEngine3D {
     } else {
       const shoulder = this.ads ? 0.36 : 0.85;
       const dist = this.ads ? (scope >= 4 ? 0.15 : 2.15) : this.sprinting ? 5.9 : 5.1;
-      const height = this.crouching || this.sliding ? 1.45 : this.ads ? 1.72 : 2.42;
+      const height = this.prone ? 0.78 : this.crouching || this.sliding ? 1.45 : this.ads ? 1.72 : 2.42;
 
       const sinY = Math.sin(this.yaw);
       const cosY = Math.cos(this.yaw);
@@ -3131,7 +3170,7 @@ export class MatchEngine3D {
 
       targetLook = _v2.set(
         this.px + sinY * 26,
-        this.py + (this.crouching || this.sliding ? 1.05 : 1.5) - Math.sin(this.pitch) * 20,
+        this.py + (this.prone ? 0.48 : this.crouching || this.sliding ? 1.05 : 1.5) - Math.sin(this.pitch) * 20,
         this.pz + cosY * 26,
       );
 
@@ -3329,6 +3368,7 @@ export class MatchEngine3D {
       ads: this.ads,
       activeScope: activeSlot.attachments.scope,
       crouching: this.crouching,
+      prone: this.prone,
       sliding: this.sliding,
       sprinting: this.sprinting,
       pointerLocked: this.pointerLocked,

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AuthChoiceBundle } from './AuthBundle';
+import { CustomHudEditor } from './components/CustomHudEditor';
 import { FreeFireHubs } from './components/FreeFireHubs';
 import { HubModals } from './components/HubModals';
 import { LobbyHUD } from './components/LobbyHUD';
@@ -86,6 +87,7 @@ export default function App() {
   const [selectedModeId, setSelectedModeId] = useState<GameModeId>('br-ranked');
   const [soundOn, setSoundOn] = useState<boolean>(audio.enabled);
   const [settings, setSettings] = useState<GameSettings>(() => loadSettings());
+  const [hudEditorOpen, setHudEditorOpen] = useState(false);
 
   // Armory preview selection
   const [armoryWeapon, setArmoryWeapon] = useState<WeaponId>('m4a1');
@@ -929,6 +931,10 @@ export default function App() {
           onUpdateLook={handleUpdateLook}
           onLogout={handleLogout}
           onOpenAdmin={() => setActiveModal('admin')}
+          onOpenHudEditor={() => {
+            setActiveModal(null);
+            setHudEditorOpen(true);
+          }}
         />
       )}
 
@@ -961,6 +967,7 @@ export default function App() {
           onFire={(active) => matchCtrlRef.current?.setFiring(active)}
           onToggleAds={() => matchCtrlRef.current?.toggleAds()}
           onToggleCrouch={() => matchCtrlRef.current?.toggleCrouch()}
+          onToggleProne={() => matchCtrlRef.current?.toggleProne()}
           onJump={() => matchCtrlRef.current?.triggerJump()}
           onReload={() => matchCtrlRef.current?.startReload()}
           onGlooWall={() => matchCtrlRef.current?.deployGlooWall()}
@@ -983,6 +990,19 @@ export default function App() {
           onReplay={() => startMatch()}
           onExit={() => setPage('lobby')}
           onRequestLock={() => matchCtrlRef.current?.requestLock()}
+          onOpenHudEditor={() => setHudEditorOpen(true)}
+        />
+      )}
+
+      {/* Full-Screen Custom HUD Editor */}
+      {hudEditorOpen && (
+        <CustomHudEditor
+          settings={settings}
+          onSave={(patch) => {
+            handleUpdateSettings(patch);
+            pushToast('Tata letak Custom HUD disimpan!', 'success', 1800);
+          }}
+          onClose={() => setHudEditorOpen(false)}
         />
       )}
 

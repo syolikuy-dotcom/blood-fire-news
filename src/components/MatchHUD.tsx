@@ -2,30 +2,22 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Pause,
   Play,
-  Crosshair,
-  Shield,
   Heart,
-  RotateCw,
   LogOut,
   Trophy,
   Skull,
-  ArrowUp,
-  Eye,
   Volume2,
   VolumeX,
-  Backpack,
   Map as MapIcon,
-  Bomb,
-  Cloud,
-  Zap,
   Car,
   X,
   Wind,
   Wrench,
+  SlidersHorizontal,
 } from 'lucide-react';
-import { CS_BUY_ITEMS } from '../data/catalog';
+import { CS_BUY_ITEMS, DEFAULT_HUD_PRESETS } from '../data/catalog';
 import type { GameSettings, MatchHudState } from '../types/game';
-import { WeaponSilhouette } from './Icons';
+import { TacticalIcon, WeaponSilhouette } from './Icons';
 
 interface MatchHUDProps {
   hud: MatchHudState;
@@ -38,6 +30,7 @@ interface MatchHUDProps {
   onFire: (active: boolean) => void;
   onToggleAds: () => void;
   onToggleCrouch: () => void;
+  onToggleProne: () => void;
   onJump: () => void;
   onReload: () => void;
   onGlooWall: () => void;
@@ -58,6 +51,7 @@ interface MatchHUDProps {
   onReplay: () => void;
   onExit: () => void;
   onRequestLock: () => void;
+  onOpenHudEditor: () => void;
 }
 
 const COMPASS_LABELS: Array<{ deg: number; label: string }> = [
@@ -82,6 +76,7 @@ export function MatchHUD({
   onFire,
   onToggleAds,
   onToggleCrouch,
+  onToggleProne,
   onJump,
   onReload,
   onGlooWall,
@@ -102,12 +97,15 @@ export function MatchHUD({
   onReplay,
   onExit,
   onRequestLock,
+  onOpenHudEditor,
 }: MatchHUDProps) {
   const joyRef = useRef<HTMLDivElement>(null);
   const knobRef = useRef<HTMLDivElement>(null);
   const joyOrigin = useRef<{ x: number; y: number } | null>(null);
   const aimTouch = useRef<{ id: number; x: number; y: number } | null>(null);
+  const fireDrag = useRef<{ id: number; x: number; y: number } | null>(null);
 
+  const [sprintLocked, setSprintLocked] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
   const [bagOpen, setBagOpen] = useState(false);
   const [isTouch, setIsTouch] = useState<boolean>(() =>
@@ -145,6 +143,9 @@ export function MatchHUD({
     return () => window.removeEventListener('keydown', onKey);
   }, [hud.finished]);
 
+  const hudLayout = settings.hudLayout || DEFAULT_HUD_PRESETS.thumb;
+  const joyScale = hudLayout.joystick.size || 1;
+
   const handleJoyStart = (e: React.PointerEvent) => {
     e.stopPropagation();
     const el = joyRef.current;
@@ -162,6 +163,7 @@ export function MatchHUD({
   const handleJoyEnd = (e: React.PointerEvent) => {
     e.stopPropagation();
     joyOrigin.current = null;
+    setSprintLocked(false);
     if (knobRef.current) knobRef.current.style.transform = 'translate(-50%, -50%)';
     onMoveInput(0, 0);
   };
@@ -169,7 +171,8 @@ export function MatchHUD({
     const o = joyOrigin.current;
     const el = joyRef.current;
     if (!o || !el) return;
-    const maxR = Math.max(28, el.clientWidth * 0.36);
+    const rect = el.getBoundingClientRect();
+    const maxR = Math.max(28, rect.width * 0.36);
     let dx = cx - o.x;
     let dy = cy - o.y;
     const dist = Math.hypot(dx, dy);
@@ -177,10 +180,33 @@ export function MatchHUD({
       dx = (dx / dist) * maxR;
       dy = (dy / dist) * maxR;
     }
+    const nx = dx / maxR;
+    const ny = dy / maxR;
     if (knobRef.current) {
-      knobRef.current.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+      // Compensate for CSS transform: scale(joyScale) on parent container
+      knobRef.current.style.transform = `translate(calc(-50% + ${dx / joyScale}px), calc(-50% + ${dy / joyScale}px))`;
     }
-    onMoveInput(dx / maxR, dy / maxR);
+    setSprintLocked(settings.autoSprint && ny < -0.82 && Math.abs(nx) < 0.65);
+    onMoveInput(nx, ny);
+  };
+
+  const handleMainFireDown = (e: React.PointerEvent) => {
+    e.stopPropagation();
+    fireDrag.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    onFire(true);
+  };
+  const handleMainFireMove = (e: React.PointerEvent) => {
+    if (!fireDrag.current || fireDrag.current.id !== e.pointerId) return;
+    e.stopPropagation();
+    onAimDelta(e.clientX - fireDrag.current.x, e.clientY - fireDrag.current.y);
+    fireDrag.current.x = e.clientX;
+    fireDrag.current.y = e.clientY;
+  };
+  const handleMainFireUp = (e: React.PointerEvent) => {
+    e.stopPropagation();
+    if (fireDrag.current?.id === e.pointerId) fireDrag.current = null;
+    onFire(false);
   };
 
   const handleAimStart = (e: React.PointerEvent) => {
@@ -611,10 +637,10 @@ export function MatchHUD({
         <button
           onClick={() => { setBagOpen((v) => !v); setMapOpen(false); }}
           aria-label="Tas"
-          className="w-8 h-8 sm:w-9 sm:h-9 short:w-7 short:h-7 bg-[#0c1016]/90 border border-white/15 hover:border-[#f5c400] flex items-center justify-center"
+          className="w-8 h-8 sm:w-9 sm:h-9 short:w-7 short:h-7 bg-[#0c1016]/90 border border-white/15 hover:border-[#f5c400] flex items-center justify-center text-white"
           title="Tas & Attachment (B)"
         >
-          <Backpack className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+          <TacticalIcon id="bag" className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
         </button>
         <button
           onClick={onToggleSound}
@@ -646,21 +672,40 @@ export function MatchHUD({
         onPointerCancel={handleAimEnd}
       />
 
-      {/* Left Virtual Joystick */}
+      {/* Virtual Analog Joystick (Custom HUD Positioned + Sprint Lock) */}
       <div
         ref={joyRef}
         onPointerDown={handleJoyStart}
         onPointerMove={handleJoyMove}
         onPointerUp={handleJoyEnd}
         onPointerCancel={handleJoyEnd}
-        className={`absolute left-3 bottom-24 short:left-3 short:bottom-2.5 w-24 h-24 sm:w-28 sm:h-28 short:w-[92px] short:h-[92px] rounded-full bg-white/12 border-2 border-white/30 pointer-events-auto transition-opacity touch-none ${
-          isTouch ? 'opacity-85' : 'opacity-40 hover:opacity-95'
+        className={`absolute rounded-full bg-white/10 border-2 pointer-events-auto touch-none transition-colors ${
+          sprintLocked ? 'border-[#f5c400]' : 'border-white/35'
         }`}
+        style={{
+          left: `${hudLayout.joystick.x}%`,
+          top: `${hudLayout.joystick.y}%`,
+          width: '92px',
+          height: '92px',
+          opacity: hudLayout.joystick.opacity,
+          transform: `translate(-50%, -50%) scale(${hudLayout.joystick.size})`,
+        }}
       >
         <div
           ref={knobRef}
-          className="w-10 h-10 sm:w-12 sm:h-12 short:w-9 short:h-9 rounded-full bg-[#f5c400]/85 border-2 border-white absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none"
+          className={`w-9 h-9 rounded-full border-2 border-white absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none ${
+            sprintLocked ? 'bg-[#f5c400]' : 'bg-white/65'
+          }`}
         />
+        {settings.autoSprint && (
+          <div
+            className={`absolute -top-2.5 left-1/2 -translate-x-1/2 w-5 h-5 rounded-full border flex items-center justify-center pointer-events-none ${
+              sprintLocked ? 'bg-[#f5c400] border-white text-[#111]' : 'bg-[#0d1118]/85 border-white/35 text-white/75'
+            }`}
+          >
+            <TacticalIcon id="sprint" className="w-3 h-3" />
+          </div>
+        )}
       </div>
 
       {/* Vehicle HUD when driving */}
@@ -693,113 +738,279 @@ export function MatchHUD({
         </div>
       )}
 
-      {/* Right Ergonomic Combat Controls (Free Fire Mobile Arc) */}
+      {/* Custom HUD Positioned Combat Controls (Authentic Free Fire / PUBG Mobile Silhouettes) */}
       {!hud.vehicle && (
-        <div className="absolute right-2.5 sm:right-4 bottom-24 short:right-2.5 short:bottom-2 flex flex-col items-end gap-1.5 short:gap-1 pointer-events-auto">
-          <div className="flex items-center gap-1.5 short:gap-1">
-            <button
-              onClick={onActivateSkill}
-              disabled={!skillReady}
-              className="h-9 sm:h-10 short:h-7 px-2 short:px-1.5 border flex items-center gap-1 text-[9px] sm:text-[10px] font-black tabular-nums transition-colors whitespace-nowrap"
-              style={{
-                backgroundColor: skillReady ? 'rgba(14,17,24,0.92)' : 'rgba(14,17,24,0.65)',
-                borderColor: skillReady ? hud.operatorSkill.color : 'rgba(255,255,255,0.2)',
-                color: skillReady ? hud.operatorSkill.color : 'rgba(255,255,255,0.45)',
-              }}
-              title={`${hud.operatorSkill.skillName} (V)`}
-            >
-              <Zap className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-              <span>{skillReady ? (isTouch ? hud.operatorSkill.name.toUpperCase() : `${hud.operatorSkill.name.toUpperCase()} (V)`) : `${hud.operatorSkill.cooldownLeft}s`}</span>
-            </button>
-            <button
-              onClick={onToggleAds}
-              className={`w-10 h-10 sm:w-11 sm:h-11 short:w-8 short:h-8 rounded-full border-2 flex items-center justify-center transition-colors ${
-                hud.ads ? 'bg-[#f5c400] border-white text-[#111]' : 'bg-[#0e1118]/85 border-white/30 text-white'
-              }`}
-              title="Scope (Q / Klik Kanan)"
-            >
-              <Eye className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-            </button>
-            <button
-              onClick={onJump}
-              className="w-10 h-10 sm:w-11 sm:h-11 short:w-8 short:h-8 rounded-full bg-[#0e1118]/85 border-2 border-white/30 text-white flex items-center justify-center active:bg-white/20"
-              title="Lompat / Terjun (Space)"
-            >
-              <ArrowUp className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-            </button>
-          </div>
+        <>
+          {/* Main Right Fire Button (drag up to headshot while firing!) */}
+          <button
+            type="button"
+            onPointerDown={handleMainFireDown}
+            onPointerMove={handleMainFireMove}
+            onPointerUp={handleMainFireUp}
+            onPointerCancel={handleMainFireUp}
+            className="absolute rounded-full bg-[#e0202a]/90 active:bg-[#ff3b3b] active:scale-95 border-[3px] border-[#f5c400] text-white flex items-center justify-center shadow-xl pointer-events-auto touch-none"
+            style={{
+              left: `${hudLayout.fire.x}%`,
+              top: `${hudLayout.fire.y}%`,
+              width: '66px',
+              height: '66px',
+              opacity: hudLayout.fire.opacity,
+              transform: `translate(-50%, -50%) scale(${hudLayout.fire.size})`,
+            }}
+            title="Tembak (Geser ke atas saat menembak untuk headshot)"
+            aria-label="Tembak"
+          >
+            <TacticalIcon id="fire" className="w-8 h-8" />
+          </button>
 
-          <div className="flex items-center gap-2 short:gap-1.5">
+          {/* Optional Left Fire Button (3/4-Finger Claw) */}
+          {(settings.leftFireButton || !hudLayout.leftFire.hidden) && (
             <button
-              onClick={onReload}
-              className="w-10 h-10 sm:w-11 sm:h-11 short:w-9 short:h-9 rounded-full bg-[#0e1118]/85 border-2 border-white/30 text-white flex items-center justify-center active:bg-white/20"
-              title="Reload (R)"
-            >
-              <RotateCw className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-            </button>
-            <button
+              type="button"
               onPointerDown={(e) => {
                 e.stopPropagation();
+                (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
                 onFire(true);
               }}
               onPointerUp={(e) => {
                 e.stopPropagation();
                 onFire(false);
               }}
-              onPointerLeave={() => onFire(false)}
               onPointerCancel={() => onFire(false)}
-              className="w-16 h-16 sm:w-20 sm:h-20 short:w-14 short:h-14 rounded-full bg-[#e0202a]/92 active:bg-[#ff3b3b] border-[3px] border-[#f5c400] text-white flex flex-col items-center justify-center shadow-xl touch-none"
-              title="Tembak (Klik Kiri / F)"
+              className="absolute rounded-full bg-[#e0202a]/78 active:bg-[#ff3b3b] border-2 border-[#f5c400] text-white flex items-center justify-center shadow-lg pointer-events-auto touch-none"
+              style={{
+                left: `${hudLayout.leftFire.x}%`,
+                top: `${hudLayout.leftFire.y}%`,
+                width: '50px',
+                height: '50px',
+                opacity: hudLayout.leftFire.opacity,
+                transform: `translate(-50%, -50%) scale(${hudLayout.leftFire.size})`,
+              }}
+              title="Tembak Kiri"
+              aria-label="Tembak Kiri"
             >
-              <Crosshair className="w-6 h-6 sm:w-8 sm:h-8 short:w-5 short:h-5" />
-              <span className="text-[8px] sm:text-[9px] short:text-[7.5px] font-black leading-none mt-0.5">TEMBAK</span>
+              <TacticalIcon id="leftFire" className="w-6 h-6" />
             </button>
-          </div>
+          )}
 
-          <div className="flex items-center gap-1">
+          {/* ADS / Scope */}
+          <button
+            type="button"
+            onClick={onToggleAds}
+            className={`absolute rounded-full border-2 flex items-center justify-center pointer-events-auto active:scale-95 transition-colors ${
+              hud.ads ? 'bg-[#f5c400] border-white text-[#111]' : 'bg-[#0d1118]/82 border-white/40 text-white'
+            }`}
+            style={{
+              left: `${hudLayout.ads.x}%`,
+              top: `${hudLayout.ads.y}%`,
+              width: '40px',
+              height: '40px',
+              opacity: hudLayout.ads.opacity,
+              transform: `translate(-50%, -50%) scale(${hudLayout.ads.size})`,
+            }}
+            title="Scope (Q / Klik Kanan)"
+            aria-label="Scope"
+          >
+            <TacticalIcon id="scope" className="w-5 h-5" />
+          </button>
+
+          {/* Jump / Parachute */}
+          <button
+            type="button"
+            onClick={onJump}
+            className="absolute rounded-full bg-[#0d1118]/82 active:bg-white/25 border-2 border-white/40 text-white flex items-center justify-center pointer-events-auto"
+            style={{
+              left: `${hudLayout.jump.x}%`,
+              top: `${hudLayout.jump.y}%`,
+              width: '40px',
+              height: '40px',
+              opacity: hudLayout.jump.opacity,
+              transform: `translate(-50%, -50%) scale(${hudLayout.jump.size})`,
+            }}
+            title="Lompat / Terjun (Space)"
+            aria-label="Lompat"
+          >
+            <TacticalIcon id="jump" className="w-5 h-5" />
+          </button>
+
+          {/* Crouch / Slide */}
+          <button
+            type="button"
+            onClick={onToggleCrouch}
+            className={`absolute rounded-full border-2 flex items-center justify-center pointer-events-auto transition-colors ${
+              hud.crouching || hud.sliding ? 'bg-[#f5c400] border-white text-[#111]' : 'bg-[#0d1118]/82 border-white/40 text-white'
+            }`}
+            style={{
+              left: `${hudLayout.crouch.x}%`,
+              top: `${hudLayout.crouch.y}%`,
+              width: '40px',
+              height: '40px',
+              opacity: hudLayout.crouch.opacity,
+              transform: `translate(-50%, -50%) scale(${hudLayout.crouch.size})`,
+            }}
+            title="Jongkok / Slide (C)"
+            aria-label="Jongkok"
+          >
+            <TacticalIcon id="crouch" className="w-5 h-5" />
+          </button>
+
+          {/* Prone / Tiarap */}
+          {!hudLayout.prone.hidden && (
             <button
-              onClick={onToggleCrouch}
-              className={`h-7 sm:h-8 short:h-7 px-2 short:px-1.5 text-[9px] sm:text-[10px] font-black border whitespace-nowrap ${
-                hud.crouching || hud.sliding ? 'bg-[#f5c400] text-[#111] border-white' : 'bg-[#0e1118]/85 text-white border-white/25'
+              type="button"
+              onClick={onToggleProne}
+              className={`absolute rounded-full border-2 flex items-center justify-center pointer-events-auto transition-colors ${
+                hud.prone ? 'bg-[#f5c400] border-white text-[#111]' : 'bg-[#0d1118]/82 border-white/40 text-white'
               }`}
-              title="Jongkok / Slide (C)"
+              style={{
+                left: `${hudLayout.prone.x}%`,
+                top: `${hudLayout.prone.y}%`,
+                width: '40px',
+                height: '40px',
+                opacity: hudLayout.prone.opacity,
+                transform: `translate(-50%, -50%) scale(${hudLayout.prone.size})`,
+              }}
+              title="Tiarap / Prone (Z)"
+              aria-label="Tiarap"
             >
-              {hud.sliding ? 'SLIDE' : hud.crouching ? 'DIRI' : 'JGK'}
+              <TacticalIcon id="prone" className="w-5 h-5" />
             </button>
-            <button
-              onClick={onFrag}
-              className="h-7 sm:h-8 short:h-7 px-1.5 bg-[#0e1118]/90 border border-[#f97316]/70 text-[#fdba74] text-[9px] sm:text-[10px] font-black flex items-center gap-0.5 tabular-nums"
-              title="Frag Grenade (4)"
-            >
-              <Bomb className="w-3 h-3" />
-              <span>{hud.frags}</span>
-            </button>
-            <button
-              onClick={onSmoke}
-              className="h-7 sm:h-8 short:h-7 px-1.5 bg-[#0e1118]/90 border border-white/45 text-white text-[9px] sm:text-[10px] font-black flex items-center gap-0.5 tabular-nums"
-              title="Smoke Grenade (5)"
-            >
-              <Cloud className="w-3 h-3" />
-              <span>{hud.smokes}</span>
-            </button>
-            <button
-              onClick={onGlooWall}
-              className="h-7 sm:h-8 short:h-7 px-1.5 bg-[#0e1118]/90 border border-[#22d3ee]/70 text-[#67e8f9] text-[9px] sm:text-[10px] font-black flex items-center gap-0.5 tabular-nums"
-              title="Gloo Wall (G)"
-            >
-              <Shield className="w-3 h-3" />
-              <span>{hud.glooWalls}</span>
-            </button>
-            <button
-              onClick={onMedkit}
-              className="h-7 sm:h-8 short:h-7 px-1.5 bg-[#0e1118]/90 border border-[#22c55e]/70 text-[#86efac] text-[9px] sm:text-[10px] font-black flex items-center gap-0.5 tabular-nums"
-              title="Medkit (M)"
-            >
-              <Heart className="w-3 h-3" />
-              <span>{hud.medkits}</span>
-            </button>
-          </div>
-        </div>
+          )}
+
+          {/* Reload */}
+          <button
+            type="button"
+            onClick={onReload}
+            className="absolute rounded-full bg-[#0d1118]/82 active:bg-white/25 border-2 border-white/40 text-white flex items-center justify-center pointer-events-auto"
+            style={{
+              left: `${hudLayout.reload.x}%`,
+              top: `${hudLayout.reload.y}%`,
+              width: '40px',
+              height: '40px',
+              opacity: hudLayout.reload.opacity,
+              transform: `translate(-50%, -50%) scale(${hudLayout.reload.size})`,
+            }}
+            title="Reload (R)"
+            aria-label="Reload"
+          >
+            <TacticalIcon id="reload" className="w-5 h-5" />
+          </button>
+
+          {/* Operator Active Skill */}
+          <button
+            type="button"
+            onClick={onActivateSkill}
+            disabled={!skillReady}
+            className="absolute rounded-full border-2 flex items-center justify-center pointer-events-auto transition-colors"
+            style={{
+              left: `${hudLayout.skill.x}%`,
+              top: `${hudLayout.skill.y}%`,
+              width: '40px',
+              height: '40px',
+              opacity: skillReady ? hudLayout.skill.opacity : hudLayout.skill.opacity * 0.6,
+              transform: `translate(-50%, -50%) scale(${hudLayout.skill.size})`,
+              backgroundColor: skillReady ? 'rgba(13,17,24,0.9)' : 'rgba(13,17,24,0.65)',
+              borderColor: skillReady ? hud.operatorSkill.color : 'rgba(255,255,255,0.22)',
+              color: skillReady ? hud.operatorSkill.color : 'rgba(255,255,255,0.5)',
+            }}
+            title={`${hud.operatorSkill.skillName} (V)`}
+            aria-label="Skill Operator"
+          >
+            {skillReady ? (
+              <TacticalIcon id="skill" className="w-5 h-5" />
+            ) : (
+              <span className="text-[10px] font-mono font-black tabular-nums">{hud.operatorSkill.cooldownLeft}</span>
+            )}
+          </button>
+
+          {/* Gloo Wall */}
+          <button
+            type="button"
+            onClick={onGlooWall}
+            className="absolute rounded-full bg-[#0d1118]/85 active:bg-[#22d3ee]/30 border-2 border-[#22d3ee]/80 text-[#67e8f9] flex items-center justify-center pointer-events-auto"
+            style={{
+              left: `${hudLayout.gloo.x}%`,
+              top: `${hudLayout.gloo.y}%`,
+              width: '40px',
+              height: '40px',
+              opacity: hudLayout.gloo.opacity,
+              transform: `translate(-50%, -50%) scale(${hudLayout.gloo.size})`,
+            }}
+            title="Gloo Wall (G)"
+            aria-label="Gloo Wall"
+          >
+            <TacticalIcon id="gloo" className="w-5 h-5" />
+            <span className="absolute -bottom-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#0c1016] border border-[#22d3ee]/80 text-[8.5px] font-mono font-black text-white flex items-center justify-center tabular-nums">
+              {hud.glooWalls}
+            </span>
+          </button>
+
+          {/* Frag Grenade */}
+          <button
+            type="button"
+            onClick={onFrag}
+            className="absolute rounded-full bg-[#0d1118]/85 active:bg-[#f97316]/30 border-2 border-[#f97316]/80 text-[#fdba74] flex items-center justify-center pointer-events-auto"
+            style={{
+              left: `${hudLayout.frag.x}%`,
+              top: `${hudLayout.frag.y}%`,
+              width: '40px',
+              height: '40px',
+              opacity: hudLayout.frag.opacity,
+              transform: `translate(-50%, -50%) scale(${hudLayout.frag.size})`,
+            }}
+            title="Frag Grenade (4)"
+            aria-label="Frag Grenade"
+          >
+            <TacticalIcon id="frag" className="w-5 h-5" />
+            <span className="absolute -bottom-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#0c1016] border border-[#f97316]/80 text-[8.5px] font-mono font-black text-white flex items-center justify-center tabular-nums">
+              {hud.frags}
+            </span>
+          </button>
+
+          {/* Smoke Grenade */}
+          <button
+            type="button"
+            onClick={onSmoke}
+            className="absolute rounded-full bg-[#0d1118]/85 active:bg-white/25 border-2 border-white/55 text-white flex items-center justify-center pointer-events-auto"
+            style={{
+              left: `${hudLayout.smoke.x}%`,
+              top: `${hudLayout.smoke.y}%`,
+              width: '40px',
+              height: '40px',
+              opacity: hudLayout.smoke.opacity,
+              transform: `translate(-50%, -50%) scale(${hudLayout.smoke.size})`,
+            }}
+            title="Smoke Grenade (5)"
+            aria-label="Smoke Grenade"
+          >
+            <TacticalIcon id="smoke" className="w-5 h-5" />
+            <span className="absolute -bottom-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#0c1016] border border-white/55 text-[8.5px] font-mono font-black text-white flex items-center justify-center tabular-nums">
+              {hud.smokes}
+            </span>
+          </button>
+
+          {/* Medkit */}
+          <button
+            type="button"
+            onClick={onMedkit}
+            className="absolute rounded-full bg-[#0d1118]/85 active:bg-[#22c55e]/30 border-2 border-[#22c55e]/80 text-[#86efac] flex items-center justify-center pointer-events-auto"
+            style={{
+              left: `${hudLayout.medkit.x}%`,
+              top: `${hudLayout.medkit.y}%`,
+              width: '40px',
+              height: '40px',
+              opacity: hudLayout.medkit.opacity,
+              transform: `translate(-50%, -50%) scale(${hudLayout.medkit.size})`,
+            }}
+            title="Medkit (M)"
+            aria-label="Medkit"
+          >
+            <TacticalIcon id="medkit" className="w-5 h-5" />
+            <span className="absolute -bottom-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#0c1016] border border-[#22c55e]/80 text-[8.5px] font-mono font-black text-white flex items-center justify-center tabular-nums">
+              {hud.medkits}
+            </span>
+          </button>
+        </>
       )}
 
       {/* Bottom-Center Health, EP, Armor & Weapon Slots (STRICTLY bounded center lane on Android landscape) */}
@@ -857,6 +1068,7 @@ export function MatchHUD({
               <span>WASD Gerak</span>
               <span>Shift Lari</span>
               <span>C Slide</span>
+              <span>Z Prone</span>
               <span>4 Frag</span>
               <span>5 Smoke</span>
               <span>G Gloo</span>
@@ -1153,7 +1365,34 @@ export function MatchHUD({
                   {settings.autoLoot ? 'AKTIF' : 'MATI'}
                 </button>
               </div>
-              <div className="flex items-center justify-between short:col-span-2">
+              <div className="flex items-center justify-between">
+                <span className="text-white/70">Auto-Sprint</span>
+                <button
+                  onClick={() => onUpdateSettings({ autoSprint: !settings.autoSprint })}
+                  className={`px-2.5 py-1 text-[10px] font-black ${settings.autoSprint ? 'bg-[#f5c400] text-[#111]' : 'bg-white/10 text-white/60'}`}
+                >
+                  {settings.autoSprint ? 'AKTIF' : 'MATI'}
+                </button>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-white/70">Tembak Kiri</span>
+                <button
+                  onClick={() => {
+                    const nextShow = !settings.leftFireButton;
+                    onUpdateSettings({
+                      leftFireButton: nextShow,
+                      hudLayout: {
+                        ...settings.hudLayout,
+                        leftFire: { ...settings.hudLayout.leftFire, hidden: !nextShow },
+                      },
+                    });
+                  }}
+                  className={`px-2.5 py-1 text-[10px] font-black ${settings.leftFireButton ? 'bg-[#e0202a] text-white' : 'bg-white/10 text-white/60'}`}
+                >
+                  {settings.leftFireButton ? 'AKTIF' : 'MATI'}
+                </button>
+              </div>
+              <div className="flex items-center justify-between">
                 <span className="text-white/70">Tampilkan FPS</span>
                 <button
                   onClick={() => onUpdateSettings({ showFps: !settings.showFps })}
@@ -1162,6 +1401,13 @@ export function MatchHUD({
                   {settings.showFps ? 'AKTIF' : 'MATI'}
                 </button>
               </div>
+              <button
+                onClick={onOpenHudEditor}
+                className="short:col-span-2 h-8 bg-[#182030] border border-[#f5c400]/75 hover:bg-[#f5c400] hover:text-[#111] text-[#f5c400] text-[10px] font-black flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <span>CUSTOM HUD (POSISI & UKURAN TOMBOL)</span>
+              </button>
             </div>
 
             <div className="flex flex-col short:flex-row gap-2">
