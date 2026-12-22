@@ -27,8 +27,12 @@ import {
   Maximize2,
   X,
   Zap,
+  Mail,
+  Shield,
+  PawPrint,
+  Package,
 } from 'lucide-react';
-import { EMOTES, GAME_MODES } from '../data/catalog';
+import { EMOTES, GAME_MODES, LOADOUT_PERKS, getRankInfo } from '../data/catalog';
 import { audio } from '../services/audio';
 import type {
   ChatMessage,
@@ -51,6 +55,7 @@ interface LobbyHUDProps {
   invites: InviteItem[];
   chatMessages: ChatMessage[];
   emoteWheelOpen: boolean;
+  unclaimedMailCount: number;
   onCloseEmoteWheel: () => void;
   onPlayEmote: (id: number) => void;
   onOpenProfile: () => void;
@@ -80,6 +85,7 @@ export function LobbyHUD({
   invites,
   chatMessages,
   emoteWheelOpen,
+  unclaimedMailCount,
   onCloseEmoteWheel,
   onPlayEmote,
   onOpenProfile,
@@ -107,6 +113,8 @@ export function LobbyHUD({
   const [chatInput, setChatInput] = useState('');
 
   const modeDef = GAME_MODES.find((m) => m.id === selectedModeId) || GAME_MODES[0];
+  const rankInfo = getRankInfo(profile.rankPoints);
+  const activeLoadout = LOADOUT_PERKS.find((l) => l.id === (profile.equippedLoadout || 'armor-crate')) || LOADOUT_PERKS[0];
   const expPct = Math.min(100, (profile.exp / Math.max(100, profile.level * 100)) * 100);
   const lastChat = chatMessages[chatMessages.length - 1];
 
@@ -166,8 +174,18 @@ export function LobbyHUD({
             </div>
           </div>
         </button>
-        <div className="text-[11px] text-white/70 font-mono tabular-nums pl-1">
-          ID: {profile.playerId} · {profile.rank}
+        <div className="flex items-center gap-1.5 text-[11px] font-mono tabular-nums pl-1">
+          <span className="text-white/65">ID: {profile.playerId}</span>
+          <span className="text-white/30">·</span>
+          <span className="font-bold" style={{ color: rankInfo.tier.color }}>
+            {profile.rank}
+          </span>
+          {profile.guild && (
+            <>
+              <span className="text-white/30">·</span>
+              <span className="text-[#f5c400] font-bold">[{profile.guild.tag}]</span>
+            </>
+          )}
         </div>
       </div>
 
@@ -198,7 +216,34 @@ export function LobbyHUD({
       </div>
 
       {/* Top-Right Utility Bar */}
-      <div className="absolute top-3 right-3 sm:top-4 sm:right-4 pointer-events-auto flex items-center bg-[#14161c]/95 border-t-2 border-[#e0202a] px-3 sm:px-4 h-9 gap-3 sm:gap-4 skew-tab-r">
+      <div className="absolute top-3 right-3 sm:top-4 sm:right-4 pointer-events-auto flex items-center bg-[#14161c]/95 border-t-2 border-[#e0202a] px-2.5 sm:px-4 h-9 gap-2.5 sm:gap-3.5 skew-tab-r">
+        <button
+          onClick={() => {
+            audio.click();
+            onOpenModal('mail');
+          }}
+          aria-label="Kotak Pesan"
+          className="relative text-white/85 hover:text-[#f5c400] transition-colors"
+          title="Kotak Pesan"
+        >
+          <Mail className="w-4 h-4" />
+          {unclaimedMailCount > 0 && (
+            <span className="absolute -top-1.5 -right-2 min-w-[14px] h-[14px] px-0.5 bg-[#e0202a] text-white text-[9px] font-black leading-[14px] text-center tabular-nums">
+              {unclaimedMailCount}
+            </span>
+          )}
+        </button>
+        <button
+          onClick={() => {
+            audio.click();
+            onOpenModal('leaderboard');
+          }}
+          aria-label="Leaderboard"
+          className="text-white/85 hover:text-[#f5c400] transition-colors"
+          title="Leaderboard"
+        >
+          <Trophy className="w-4 h-4" />
+        </button>
         <button
           onClick={() => {
             audio.click();
@@ -254,6 +299,7 @@ export function LobbyHUD({
           { label: 'LUCK ROYALE', icon: Sparkles, gold: true, action: () => onOpenModal('luckRoyale') },
           { label: 'EVENT', icon: Calendar, gold: false, action: () => onOpenModal('event') },
           { label: 'MISI', icon: ListChecks, gold: false, action: () => onOpenModal('misi') },
+          { label: 'GUILD', icon: Shield, gold: false, action: () => onOpenModal('guild') },
           { label: 'REDEEM', icon: Ticket, gold: true, action: onOpenRedeem },
           { label: 'RANKED', icon: Trophy, gold: true, action: () => onOpenModal('modes') },
         ].map((btn) => {
@@ -315,7 +361,7 @@ export function LobbyHUD({
       </div>
 
       {/* Bottom-Left Chat Line & Main Navigation */}
-      <div className="absolute bottom-3 left-3 sm:bottom-4 sm:left-4 pointer-events-auto flex flex-col gap-2 w-[calc(100%-220px)] max-w-[420px]">
+      <div className="absolute bottom-3 left-3 sm:bottom-4 sm:left-4 pointer-events-auto flex flex-col gap-2 w-[calc(100%-218px)] sm:w-[calc(100%-270px)] max-w-[490px]">
         <button
           onClick={() => {
             audio.click();
@@ -329,64 +375,93 @@ export function LobbyHUD({
           </span>
         </button>
 
-        <div className="flex items-center h-11 bg-[#14161c]/95 border-r-4 border-[#e0202a] skew-tab divide-x divide-white/15">
+        <div className="flex items-center h-11 bg-[#14161c]/95 border-r-4 border-[#e0202a] skew-tab divide-x divide-white/15 overflow-hidden">
           <button
             onClick={() => {
               audio.click();
               onOpenVault();
             }}
-            className="flex-1 h-full flex items-center justify-center gap-1.5 hover:bg-white/10 transition-colors px-2"
+            className="flex-1 h-full flex items-center justify-center gap-1 hover:bg-white/10 transition-colors px-1.5 min-w-0"
+            title="Vault"
           >
-            <Shirt className="w-4 h-4 text-white" />
-            <span className="text-xs font-black italic tracking-wide whitespace-nowrap">VAULT</span>
+            <Shirt className="w-4 h-4 text-white shrink-0" />
+            <span className="hidden sm:inline text-[11px] font-black italic tracking-wide whitespace-nowrap">VAULT</span>
           </button>
           <button
             onClick={() => {
               audio.click();
               onOpenQuickLook();
             }}
-            className="flex-1 h-full flex items-center justify-center gap-1.5 hover:bg-white/10 transition-colors px-2"
+            className="flex-1 h-full flex items-center justify-center gap-1 hover:bg-white/10 transition-colors px-1.5 min-w-0"
+            title="Karakter"
           >
-            <User className="w-4 h-4 text-white" />
-            <span className="text-xs font-black italic tracking-wide whitespace-nowrap">KARAKTER</span>
+            <User className="w-4 h-4 text-white shrink-0" />
+            <span className="hidden md:inline text-[11px] font-black italic tracking-wide whitespace-nowrap">KARAKTER</span>
+          </button>
+          <button
+            onClick={() => {
+              audio.click();
+              onOpenModal('pet');
+            }}
+            className="flex-1 h-full flex items-center justify-center gap-1 hover:bg-white/10 transition-colors px-1.5 min-w-0"
+            title="Pet Companion"
+          >
+            <PawPrint className="w-4 h-4 text-[#f5c400] shrink-0" />
+            <span className="hidden sm:inline text-[11px] font-black italic tracking-wide whitespace-nowrap">PET</span>
           </button>
           <button
             onClick={() => {
               audio.click();
               onOpenArmory();
             }}
-            className="flex-1 h-full flex items-center justify-center gap-1.5 hover:bg-white/10 transition-colors px-2"
+            className="flex-1 h-full flex items-center justify-center gap-1 hover:bg-white/10 transition-colors px-1.5 min-w-0"
+            title="Senjata"
           >
-            <Crosshair className="w-4 h-4 text-white" />
-            <span className="text-xs font-black italic tracking-wide whitespace-nowrap">SENJATA</span>
+            <Crosshair className="w-4 h-4 text-white shrink-0" />
+            <span className="hidden sm:inline text-[11px] font-black italic tracking-wide whitespace-nowrap">SENJATA</span>
           </button>
           <button
             onClick={() => {
               audio.click();
               onOpenModal('operators');
             }}
-            className="flex-1 h-full flex items-center justify-center gap-1.5 hover:bg-white/10 transition-colors px-2"
+            className="flex-1 h-full flex items-center justify-center gap-1 hover:bg-white/10 transition-colors px-1.5 min-w-0"
+            title="Skill Operator"
           >
-            <Zap className="w-4 h-4 text-[#f5c400]" />
-            <span className="text-xs font-black italic tracking-wide whitespace-nowrap">SKILL</span>
+            <Zap className="w-4 h-4 text-[#f5c400] shrink-0" />
+            <span className="hidden sm:inline text-[11px] font-black italic tracking-wide whitespace-nowrap">SKILL</span>
           </button>
         </div>
       </div>
 
       {/* Bottom-Right Mode Selector & MULAI CTA */}
-      <div className="absolute bottom-3 right-3 sm:bottom-4 sm:right-4 pointer-events-auto flex flex-col gap-2 w-[196px] sm:w-[238px]">
-        {teamSize > 1 && (
+      <div className="absolute bottom-3 right-3 sm:bottom-4 sm:right-4 pointer-events-auto flex flex-col gap-1.5 w-[196px] sm:w-[242px]">
+        <div className="flex items-center justify-end gap-1.5">
           <button
             onClick={() => {
               audio.click();
-              onLeaveTeam();
+              onOpenModal('loadout');
             }}
-            className="self-end h-7 px-3 bg-[#14161c]/95 border border-white/20 hover:border-[#e0202a] flex items-center gap-1.5 text-[11px] font-bold text-white/80 hover:text-white"
+            className="h-7 px-2.5 bg-[#14161c]/95 border border-white/15 hover:border-[#f5c400] flex items-center gap-1.5 text-[10px] font-black tracking-wide transition-colors"
+            title="Pilih Loadout Taktis"
           >
-            <LogOut className="w-3 h-3" />
-            <span>KELUAR TIM ({teamMembers.length + 1}/{teamSize})</span>
+            <Package className="w-3.5 h-3.5 shrink-0" style={{ color: activeLoadout.color }} />
+            <span className="text-white/70">LOADOUT:</span>
+            <span style={{ color: activeLoadout.color }}>{activeLoadout.shortTag}</span>
           </button>
-        )}
+          {teamSize > 1 && (
+            <button
+              onClick={() => {
+                audio.click();
+                onLeaveTeam();
+              }}
+              className="h-7 px-2.5 bg-[#14161c]/95 border border-white/20 hover:border-[#e0202a] flex items-center gap-1 text-[10px] font-bold text-white/80 hover:text-white shrink-0"
+            >
+              <LogOut className="w-3 h-3" />
+              <span>{teamMembers.length + 1}/{teamSize}</span>
+            </button>
+          )}
+        </div>
 
         <div className="relative">
           {teamPickerOpen && (

@@ -4,7 +4,7 @@ import type { AvatarId, CharacterLook, WeaponId, WeaponSkinId } from '../types/g
 
 export function AvatarGlyph({ avatar, look, className = 'w-full h-full' }: { avatar: AvatarId; look?: CharacterLook; className?: string }) {
   if (avatar === 'none') {
-    return <div className={`${className} bg-[#0e1015] flex items-center justify-center text-white/30 text-xs font-bold`}>BF</div>;
+    return <div className={`${className} bg-[#0e1015] flex items-center justify-center text-white/30 text-xs font-bold`}>SP</div>;
   }
   if (avatar === 'face') {
     const hair = look?.hair || '#111218';

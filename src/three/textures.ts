@@ -18,101 +18,125 @@ function configureTexture(canvas: HTMLCanvasElement, repeatX: number, repeatY: n
   return tex;
 }
 
-export function createTerrainTexture(theme: 'pulau-api' | 'lembah-merah' | 'factory', repeat = 18): THREE.CanvasTexture {
-  const [c, ctx] = makeCanvas(512, 512);
+const _terrainCache = new Map<string, THREE.CanvasTexture>();
+
+export function createTerrainTexture(theme: 'pulau-api' | 'lembah-merah' | 'factory' | 'iron-cage', repeat = 18): THREE.CanvasTexture {
+  const key = `${theme}:${repeat}`;
+  const cached = _terrainCache.get(key);
+  if (cached) return cached;
+
+  const [c, ctx] = makeCanvas(256, 256);
   if (theme === 'pulau-api') {
     ctx.fillStyle = '#3f5a33';
-    ctx.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 6500; i++) {
-      const x = Math.random() * 512;
-      const y = Math.random() * 512;
-      const r = 1 + Math.random() * 5;
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 850; i++) {
       const tone = Math.random();
-      ctx.fillStyle = tone < 0.4 ? 'rgba(82, 114, 58, 0.35)' : tone < 0.78 ? 'rgba(46, 68, 36, 0.4)' : 'rgba(130, 120, 82, 0.22)';
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.fillStyle = tone < 0.4 ? 'rgba(82, 114, 58, 0.36)' : tone < 0.78 ? 'rgba(46, 68, 36, 0.38)' : 'rgba(130, 120, 82, 0.24)';
+      const s = 2 + Math.random() * 6;
+      ctx.fillRect(Math.random() * 256, Math.random() * 256, s, s);
     }
-    // subtle dirt speckles
-    for (let i = 0; i < 180; i++) {
-      ctx.fillStyle = 'rgba(116, 98, 66, 0.25)';
-      ctx.fillRect(Math.random() * 512, Math.random() * 512, 6 + Math.random() * 14, 3 + Math.random() * 8);
+    for (let i = 0; i < 55; i++) {
+      ctx.fillStyle = 'rgba(116, 98, 66, 0.22)';
+      ctx.fillRect(Math.random() * 256, Math.random() * 256, 6 + Math.random() * 12, 3 + Math.random() * 6);
     }
   } else if (theme === 'lembah-merah') {
     ctx.fillStyle = '#6c3e32';
-    ctx.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 6500; i++) {
-      const x = Math.random() * 512;
-      const y = Math.random() * 512;
-      const r = 1 + Math.random() * 5.5;
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 850; i++) {
       const tone = Math.random();
-      ctx.fillStyle = tone < 0.45 ? 'rgba(138, 72, 54, 0.32)' : tone < 0.8 ? 'rgba(80, 42, 34, 0.38)' : 'rgba(168, 112, 74, 0.22)';
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.fillStyle = tone < 0.45 ? 'rgba(138, 72, 54, 0.34)' : tone < 0.8 ? 'rgba(80, 42, 34, 0.38)' : 'rgba(168, 112, 74, 0.24)';
+      const s = 2 + Math.random() * 6;
+      ctx.fillRect(Math.random() * 256, Math.random() * 256, s, s);
     }
-    ctx.strokeStyle = 'rgba(54, 24, 20, 0.22)';
-    ctx.lineWidth = 2;
-    for (let i = 0; i < 36; i++) {
-      const x = Math.random() * 512;
-      const y = Math.random() * 512;
+    ctx.strokeStyle = 'rgba(54, 24, 20, 0.24)';
+    ctx.lineWidth = 1.5;
+    for (let i = 0; i < 18; i++) {
+      const x = Math.random() * 256;
+      const y = Math.random() * 256;
       ctx.beginPath();
       ctx.moveTo(x, y);
-      ctx.lineTo(x + (Math.random() - 0.5) * 60, y + (Math.random() - 0.5) * 35);
+      ctx.lineTo(x + (Math.random() - 0.5) * 40, y + (Math.random() - 0.5) * 24);
       ctx.stroke();
     }
-  } else {
-    // Factory concrete asphalt grid
-    ctx.fillStyle = '#333840';
-    ctx.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 5500; i++) {
-      ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.08)';
-      ctx.fillRect(Math.random() * 512, Math.random() * 512, 3, 3);
+  } else if (theme === 'iron-cage') {
+    ctx.fillStyle = '#202630';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 650; i++) {
+      ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.1)';
+      ctx.fillRect(Math.random() * 256, Math.random() * 256, 3, 3);
     }
-    ctx.strokeStyle = 'rgba(18, 20, 26, 0.65)';
-    ctx.lineWidth = 4;
-    for (let p = 0; p <= 512; p += 128) {
+    ctx.strokeStyle = 'rgba(10, 12, 16, 0.8)';
+    ctx.lineWidth = 3;
+    for (let p = 0; p <= 256; p += 64) {
       ctx.beginPath();
       ctx.moveTo(p, 0);
-      ctx.lineTo(p, 512);
+      ctx.lineTo(p, 256);
       ctx.stroke();
       ctx.beginPath();
       ctx.moveTo(0, p);
-      ctx.lineTo(512, p);
+      ctx.lineTo(256, p);
       ctx.stroke();
     }
-    // subtle hazard strip
-    ctx.fillStyle = 'rgba(245, 196, 0, 0.14)';
-    for (let x = 0; x < 512; x += 32) {
-      ctx.fillRect(x, 248, 16, 10);
+    ctx.strokeStyle = 'rgba(224, 32, 42, 0.3)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(4, 4, 248, 248);
+    ctx.fillStyle = 'rgba(245, 196, 0, 0.18)';
+    for (let x = 0; x < 256; x += 24) {
+      ctx.fillRect(x, 125, 10, 5);
+    }
+  } else {
+    ctx.fillStyle = '#333840';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 700; i++) {
+      ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.09)';
+      ctx.fillRect(Math.random() * 256, Math.random() * 256, 3, 3);
+    }
+    ctx.strokeStyle = 'rgba(18, 20, 26, 0.65)';
+    ctx.lineWidth = 3;
+    for (let p = 0; p <= 256; p += 64) {
+      ctx.beginPath();
+      ctx.moveTo(p, 0);
+      ctx.lineTo(p, 256);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, p);
+      ctx.lineTo(256, p);
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(245, 196, 0, 0.16)';
+    for (let x = 0; x < 256; x += 24) {
+      ctx.fillRect(x, 124, 10, 6);
     }
   }
-  return configureTexture(c, repeat, repeat, true);
+  const tex = configureTexture(c, repeat, repeat, true);
+  _terrainCache.set(key, tex);
+  return tex;
 }
 
+let _lobbyFloorCache: THREE.CanvasTexture | null = null;
 export function createLobbyFloorTexture(): THREE.CanvasTexture {
-  const [c, ctx] = makeCanvas(512, 512);
+  if (_lobbyFloorCache) return _lobbyFloorCache;
+  const [c, ctx] = makeCanvas(256, 256);
   ctx.fillStyle = '#151a22';
-  ctx.fillRect(0, 0, 512, 512);
-
-  // Subtle brushed hexagonal / panel pattern
-  ctx.strokeStyle = 'rgba(120, 145, 175, 0.14)';
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.strokeStyle = 'rgba(120, 145, 175, 0.16)';
   ctx.lineWidth = 2;
-  for (let i = 0; i <= 512; i += 64) {
+  for (let i = 0; i <= 256; i += 32) {
     ctx.beginPath();
     ctx.moveTo(i, 0);
-    ctx.lineTo(i, 512);
+    ctx.lineTo(i, 256);
     ctx.stroke();
     ctx.beginPath();
     ctx.moveTo(0, i);
-    ctx.lineTo(512, i);
+    ctx.lineTo(256, i);
     ctx.stroke();
   }
-  for (let i = 0; i < 4000; i++) {
+  for (let i = 0; i < 650; i++) {
     ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.025)' : 'rgba(0,0,0,0.06)';
-    ctx.fillRect(Math.random() * 512, Math.random() * 512, 4, 2);
+    ctx.fillRect(Math.random() * 256, Math.random() * 256, 3, 2);
   }
-  return configureTexture(c, 8, 8, true);
+  _lobbyFloorCache = configureTexture(c, 8, 8, true);
+  return _lobbyFloorCache;
 }
 
 export function createCrateTexture(): THREE.CanvasTexture {
@@ -172,9 +196,9 @@ export function createContainerTexture(baseColor: string): THREE.CanvasTexture {
   ctx.strokeStyle = 'rgba(0,0,0,0.35)';
   ctx.lineWidth = 10;
   ctx.strokeRect(5, 5, 246, 246);
-  ctx.fillStyle = 'rgba(255,255,255,0.7)';
+  ctx.fillStyle = 'rgba(255,255,255,0.72)';
   ctx.font = 'bold 28px Arial';
-  ctx.fillText('BF-01', 26, 62);
+  ctx.fillText('SP-01', 26, 62);
   return configureTexture(c, 1, 1, true);
 }
 
@@ -210,32 +234,15 @@ export function detectSoftwareWebGL(): boolean {
     const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
     if (!gl) return true;
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
-    const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
-    const gpu = String(gl.getParameter(param) || '');
+    if (!ext) return false; // Masked renderer != software GPU; never cap to 10 FPS!
+    const gpu = String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '');
     gl.getExtension('WEBGL_lose_context')?.loseContext();
-    return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+    return /SwiftShader|llvmpipe|softpipe/i.test(gpu);
   } catch {
-    return true;
+    return false;
   }
 }
 
-export function afterDraw(renderer: THREE.WebGLRenderer, cb: () => void): number {
-  const gl = renderer.getContext() as WebGL2RenderingContext;
-  if (typeof gl.fenceSync !== 'function') {
-    return window.setTimeout(cb, 80);
-  }
-  const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-  gl.flush();
-  let timer = 0;
-  const poll = () => {
-    const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
-    if (state === gl.UNSIGNALED) {
-      timer = window.setTimeout(poll, 6);
-    } else {
-      if (sync) gl.deleteSync(sync);
-      timer = window.setTimeout(cb, 70);
-    }
-  };
-  timer = window.setTimeout(poll, 6);
-  return timer;
+export function afterDraw(_renderer: THREE.WebGLRenderer, cb: () => void): number {
+  return window.requestAnimationFrame(cb);
 }

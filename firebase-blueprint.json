@@ -1,0 +1,323 @@
+{
+  "entities": {
+    "Player": {
+      "title": "Player",
+      "description": "Private player account state, currencies, stats, and RBAC metadata.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "playerId": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 16,
+          "pattern": "^[0-9]+$"
+        },
+        "nickname": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 24
+        },
+        "accountType": {
+          "type": "string",
+          "enum": ["email", "guest"]
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["player", "admin"]
+        },
+        "gold": {
+          "type": "integer"
+        },
+        "ruby": {
+          "type": "integer"
+        },
+        "level": {
+          "type": "integer"
+        },
+        "exp": {
+          "type": "integer"
+        },
+        "rank": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32
+        },
+        "rankPoints": {
+          "type": "integer"
+        },
+        "wins": {
+          "type": "integer"
+        },
+        "matches": {
+          "type": "integer"
+        },
+        "totalKills": {
+          "type": "integer"
+        },
+        "lastRedeem": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "lastLogin": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "playerId", "nickname", "accountType", "role", "gold", "ruby", "level", "exp", "rank", "createdAt", "lastLogin"]
+    },
+    "Profile": {
+      "title": "Profile",
+      "description": "Public non-PII player card used for friend lookup and lobby display.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "playerId": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 16,
+          "pattern": "^[0-9]+$"
+        },
+        "nickname": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 24
+        },
+        "level": {
+          "type": "integer"
+        },
+        "rank": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32
+        },
+        "av": {
+          "type": "string",
+          "enum": ["none", "face", "flame", "shield", "gem", "trophy", "person", "wheel"]
+        },
+        "wp": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "look": {
+          "type": "object"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "playerId", "nickname", "level", "rank", "av", "wp", "look", "updatedAt"]
+    },
+    "GlobalChatMessage": {
+      "title": "GlobalChatMessage",
+      "description": "Immutable global lobby chat message.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "av": {
+          "type": "string",
+          "enum": ["none", "face", "flame", "shield", "gem", "trophy", "person", "wheel"]
+        },
+        "look": {
+          "type": "object"
+        },
+        "msg": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "t": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "name", "av", "msg", "t"]
+    },
+    "RedeemClaim": {
+      "title": "RedeemClaim",
+      "description": "Immutable one-time redeem code claim record bound atomically to player update.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "code": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "t": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "code", "t"]
+    },
+    "FriendRequest": {
+      "title": "FriendRequest",
+      "description": "Friend request edge between two existing player profiles.",
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fromName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "fromPid": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 16,
+          "pattern": "^[0-9]+$"
+        },
+        "to": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "toName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "toPid": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 16,
+          "pattern": "^[0-9]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted", "declined"]
+        },
+        "t": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["from", "fromName", "fromPid", "to", "toName", "toPid", "status", "t"]
+    },
+    "TeamInvite": {
+      "title": "TeamInvite",
+      "description": "Lobby team invitation edge between two existing player profiles.",
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fromName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "to": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "toName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "size": {
+          "type": "integer"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted", "declined", "left"]
+        },
+        "t": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["from", "fromName", "to", "toName", "size", "status", "t"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Server/Console-managed admin marker document.",
+      "type": "object",
+      "properties": {
+        "active": {
+          "type": "boolean"
+        }
+      },
+      "required": ["active"]
+    }
+  },
+  "firestore": {
+    "/players/{uid}": {
+      "schema": { "$ref": "#/entities/Player" },
+      "description": "Private player document containing PII (email), role, balances, and progress."
+    },
+    "/profiles/{uid}": {
+      "schema": { "$ref": "#/entities/Profile" },
+      "description": "Public non-PII profile card for friend search and lobby visuals."
+    },
+    "/globalChat/{msgId}": {
+      "schema": { "$ref": "#/entities/GlobalChatMessage" },
+      "description": "Global lobby chat stream (immutable messages)."
+    },
+    "/redeems/{redeemId}": {
+      "schema": { "$ref": "#/entities/RedeemClaim" },
+      "description": "One-time redeem claim ledger keyed by {uid}_{code}."
+    },
+    "/friendReqs/{reqId}": {
+      "schema": { "$ref": "#/entities/FriendRequest" },
+      "description": "Friend request documents scoped strictly to sender and recipient."
+    },
+    "/invites/{inviteId}": {
+      "schema": { "$ref": "#/entities/TeamInvite" },
+      "description": "Squad/team invitations scoped strictly to sender and recipient."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted admin allowlist (no client writes allowed)."
+    }
+  }
+}

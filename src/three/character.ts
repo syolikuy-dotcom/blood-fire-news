@@ -27,7 +27,7 @@ export interface CharacterRig {
     scarf: THREE.MeshStandardMaterial;
     pants: THREE.MeshStandardMaterial;
     boots: THREE.MeshStandardMaterial;
-    glasses: THREE.MeshPhysicalMaterial;
+    glasses: THREE.MeshStandardMaterial;
     vest: THREE.MeshStandardMaterial;
     skin: THREE.MeshStandardMaterial;
   };
@@ -63,11 +63,10 @@ export function createCharacterRig(initialLook: CharacterLook = DEFAULT_LOOK, is
     scarf: new THREE.MeshStandardMaterial({ color: initialLook.scarf, roughness: 0.78, metalness: 0.04 }),
     pants: new THREE.MeshStandardMaterial({ color: initialLook.pants, roughness: 0.8, metalness: 0.05 }),
     boots: new THREE.MeshStandardMaterial({ color: initialLook.boots, roughness: 0.45, metalness: 0.2 }),
-    glasses: new THREE.MeshPhysicalMaterial({
+    glasses: new THREE.MeshStandardMaterial({
       color: initialLook.glasses === 'none' ? '#111418' : initialLook.glasses,
-      metalness: 0.35,
-      roughness: 0.08,
-      clearcoat: 1,
+      metalness: 0.55,
+      roughness: 0.14,
       transparent: true,
       opacity: 0.85,
     }),
@@ -145,10 +144,9 @@ export function createCharacterRig(initialLook: CharacterLook = DEFAULT_LOOK, is
   torso.add(packTrim);
 
   // Collar scarf + animated scarf tail
-  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.046, 10, 20), mats.scarf);
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.046, 8, 14), mats.scarf);
   collar.rotation.x = Math.PI / 2;
   collar.position.set(0, 0.45, 0);
-  collar.castShadow = true;
   torso.add(collar);
 
   const scarfTail = new THREE.Group();
@@ -157,7 +155,6 @@ export function createCharacterRig(initialLook: CharacterLook = DEFAULT_LOOK, is
   const tail1 = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.26, 0.028), mats.scarf);
   tail1.position.set(0.02, -0.13, -0.04);
   tail1.rotation.x = 0.24;
-  tail1.castShadow = true;
   scarfTail.add(tail1);
   const tail2 = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.18, 0.024), mats.scarf);
   tail2.position.set(0.04, -0.32, -0.09);

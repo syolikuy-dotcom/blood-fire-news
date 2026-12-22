@@ -1,16 +1,25 @@
 import type {
   AvatarId,
+  CareerMissionDef,
   CharacterLook,
   CsBuyItem,
   EmoteDef,
   GameModeDef,
   GameSettings,
+  LeaderboardEntry,
+  LoadoutPerkDef,
+  LoginDayReward,
+  MailItem,
   MapId,
   MissionDef,
   OperatorDef,
+  PetDef,
   PoiDef,
+  RankTierDef,
+  RoyaleBannerId,
   RoyalePrize,
   ShopItem,
+  StrikePassTier,
   WeaponCategory,
   WeaponDef,
   WeaponId,
@@ -29,9 +38,14 @@ export const DEFAULT_LOOK: CharacterLook = {
 
 export const DEFAULT_SETTINGS: GameSettings = {
   sensitivity: 1.0,
+  adsSensitivity: 0.85,
   sfxVolume: 0.78,
-  graphics: 'high',
+  graphics: 'medium',
+  highFps: 'high',
+  shadows: true,
+  autoResolution: true,
   autoLoot: true,
+  aimAssist: true,
   crosshairColor: '#ffffff',
   showFps: false,
 };
@@ -367,7 +381,7 @@ export const WEAPON_CATEGORIES: Array<{ id: WeaponCategory; label: string }> = [
 
 export const MAP_POIS: Record<MapId, PoiDef[]> = {
   'pulau-api': [
-    { name: 'Kawah Api', x: 0, z: 0, tier: 'high' },
+    { name: 'Kawah Solara', x: 0, z: 0, tier: 'high' },
     { name: 'Pabrik Timur', x: 54, z: -26, tier: 'high' },
     { name: 'Menara Utara', x: -16, z: -62, tier: 'mid' },
     { name: 'Kota Tua', x: -58, z: 12, tier: 'high' },
@@ -376,7 +390,7 @@ export const MAP_POIS: Record<MapId, PoiDef[]> = {
     { name: 'Gudang Barat', x: 58, z: 32, tier: 'mid' },
   ],
   'lembah-merah': [
-    { name: 'Benteng Tengah', x: 0, z: 0, tier: 'high' },
+    { name: 'Benteng Merah', x: 0, z: 0, tier: 'high' },
     { name: 'Bunker Utara', x: -24, z: -42, tier: 'mid' },
     { name: 'Depot Timur', x: 40, z: -12, tier: 'high' },
     { name: 'Kanyon Selatan', x: 14, z: 42, tier: 'mid' },
@@ -389,7 +403,22 @@ export const MAP_POIS: Record<MapId, PoiDef[]> = {
     { name: 'Hangar Utara', x: 18, z: -38, tier: 'high' },
     { name: 'Gerbang Selatan', x: -18, z: 38, tier: 'low' },
   ],
+  'iron-cage': [
+    { name: 'Core Platform', x: 0, z: 0, tier: 'high' },
+    { name: 'Sektor Utara', x: 0, z: -24, tier: 'mid' },
+    { name: 'Sektor Selatan', x: 0, z: 24, tier: 'mid' },
+    { name: 'Flank Barat', x: -20, z: 0, tier: 'low' },
+    { name: 'Flank Timur', x: 20, z: 0, tier: 'low' },
+  ],
 };
+
+export const LONE_WOLF_LOADOUTS: Array<[WeaponId, WeaponId]> = [
+  ['m1887', 'deagle'],
+  ['ak47', 'mp40'],
+  ['awm', 'deagle'],
+  ['scar', 'p90'],
+  ['kar98k', 'm1887'],
+];
 
 export const CS_BUY_ITEMS: CsBuyItem[] = [
   { id: 'cs-deagle', label: 'Desert Eagle', category: 'Senjata', cost: 400, weaponId: 'deagle' },
@@ -409,11 +438,110 @@ export const CS_BUY_ITEMS: CsBuyItem[] = [
   { id: 'cs-med', label: 'Medkit + Inhaler', category: 'Taktis', cost: 250, medkit: 1, inhaler: 1 },
 ];
 
+export const RANK_TIERS: RankTierDef[] = [
+  {
+    id: 'bronze',
+    name: 'BRONZE',
+    minPoints: 0,
+    maxPoints: 399,
+    divisions: ['I', 'II', 'III'],
+    color: '#cd7f32',
+    glow: 'rgba(205,127,50,0.35)',
+    rewardGold: 500,
+    rewardRuby: 10,
+    perk: 'Bonus EXP pemula +10%',
+  },
+  {
+    id: 'silver',
+    name: 'SILVER',
+    minPoints: 400,
+    maxPoints: 899,
+    divisions: ['I', 'II', 'III'],
+    color: '#cbd5e1',
+    glow: 'rgba(203,213,225,0.35)',
+    rewardGold: 800,
+    rewardRuby: 20,
+    perk: 'Proteksi RP kekalahan 1x/hari',
+  },
+  {
+    id: 'gold',
+    name: 'GOLD',
+    minPoints: 900,
+    maxPoints: 1399,
+    divisions: ['I', 'II', 'III', 'IV'],
+    color: '#f5c400',
+    glow: 'rgba(245,196,0,0.4)',
+    rewardGold: 1200,
+    rewardRuby: 35,
+    perk: 'Hadiah Skin Musiman Gold',
+  },
+  {
+    id: 'platinum',
+    name: 'PLATINUM',
+    minPoints: 1400,
+    maxPoints: 1999,
+    divisions: ['I', 'II', 'III', 'IV'],
+    color: '#38bdf8',
+    glow: 'rgba(56,189,248,0.4)',
+    rewardGold: 1800,
+    rewardRuby: 50,
+    perk: 'Border Profil Platinum',
+  },
+  {
+    id: 'diamond',
+    name: 'DIAMOND',
+    minPoints: 2000,
+    maxPoints: 2599,
+    divisions: ['I', 'II', 'III', 'IV'],
+    color: '#818cf8',
+    glow: 'rgba(129,140,248,0.45)',
+    rewardGold: 2600,
+    rewardRuby: 80,
+    perk: 'Voucher Weapon Royale x2',
+  },
+  {
+    id: 'heroic',
+    name: 'HEROIC',
+    minPoints: 2600,
+    maxPoints: 3199,
+    divisions: ['★', '★★', '★★★'],
+    color: '#f97316',
+    glow: 'rgba(249,115,22,0.45)',
+    rewardGold: 4000,
+    rewardRuby: 120,
+    perk: 'Jaket Eksklusif Heroic',
+  },
+  {
+    id: 'master',
+    name: 'MASTER',
+    minPoints: 3200,
+    maxPoints: 3999,
+    divisions: ['I', 'II', 'III'],
+    color: '#ec4899',
+    glow: 'rgba(236,72,153,0.45)',
+    rewardGold: 5500,
+    rewardRuby: 180,
+    perk: 'Aura Nama Master & Gelar',
+  },
+  {
+    id: 'grandmaster',
+    name: 'GRANDMASTER',
+    minPoints: 4000,
+    maxPoints: null,
+    divisions: ['TOP'],
+    color: '#ef4444',
+    glow: 'rgba(239,68,68,0.55)',
+    rewardGold: 10000,
+    rewardRuby: 300,
+    perk: 'Banner Regional Top 500',
+  },
+];
+
 export const GAME_MODES: GameModeDef[] = [
   {
     id: 'br-ranked',
     title: 'BR-RANKED',
-    subtitle: 'Pulau Api · Pesawat & Zona 5 Fase',
+    subtitle: 'Solara Island',
     mapId: 'pulau-api',
     botCount: 19,
     durationSec: 270,
@@ -421,23 +549,27 @@ export const GAME_MODES: GameModeDef[] = [
     zoneStartRadius: 122,
     zoneEndRadius: 8,
     hasDropPlane: true,
+    teamLabel: '20 Pemain · C-130 Drop',
+    badge: 'UTAMA',
   },
   {
     id: 'br-classic',
     title: 'BR CLASSIC',
-    subtitle: 'Pulau Api · Drop Bebas',
-    mapId: 'pulau-api',
+    subtitle: 'Red Canyon',
+    mapId: 'lembah-merah',
     botCount: 15,
     durationSec: 240,
     ranked: false,
-    zoneStartRadius: 122,
+    zoneStartRadius: 108,
     zoneEndRadius: 8,
     hasDropPlane: true,
+    teamLabel: '16 Pemain · Gurun Cepat',
+    badge: 'MAP BARU',
   },
   {
     id: 'cs-ranked',
     title: 'CS-RANKED',
-    subtitle: 'Clash Factory · First to 4',
+    subtitle: 'Iron Factory',
     mapId: 'factory',
     botCount: 7,
     durationSec: 95,
@@ -445,11 +577,13 @@ export const GAME_MODES: GameModeDef[] = [
     zoneStartRadius: 72,
     zoneEndRadius: 8,
     csRoundsToWin: 4,
+    teamLabel: '4v4 Taktis · First to 4',
+    badge: 'KOMPETITIF',
   },
   {
     id: 'cs',
-    title: 'CLASH SQUAD',
-    subtitle: 'Lembah Merah · First to 3',
+    title: 'SQUAD FIGHT',
+    subtitle: 'Red Canyon Outpost',
     mapId: 'lembah-merah',
     botCount: 7,
     durationSec: 95,
@@ -457,25 +591,42 @@ export const GAME_MODES: GameModeDef[] = [
     zoneStartRadius: 72,
     zoneEndRadius: 8,
     csRoundsToWin: 3,
+    teamLabel: '4v4 Cepat · First to 3',
+  },
+  {
+    id: 'lone-wolf',
+    title: 'LONE WOLF',
+    subtitle: 'Iron Cage',
+    mapId: 'iron-cage',
+    botCount: 1,
+    durationSec: 65,
+    ranked: false,
+    zoneStartRadius: 34,
+    zoneEndRadius: 5,
+    csRoundsToWin: 5,
+    teamLabel: '1v1 Duel · Rotasi Senjata',
+    badge: 'DUEL 1v1',
   },
   {
     id: 'training',
     title: 'TRAINING',
-    subtitle: 'Latihan Bebas & Target',
+    subtitle: 'Iron Factory Yard',
     mapId: 'factory',
     botCount: 6,
     durationSec: 999,
     ranked: false,
     zoneStartRadius: 90,
     zoneEndRadius: 90,
+    teamLabel: 'Bebas · Semua Senjata',
   },
 ];
 
-export const MAP_LABELS = {
-  'pulau-api': 'Pulau Api',
-  'lembah-merah': 'Lembah Merah',
-  factory: 'Clash Factory',
-} as const;
+export const MAP_LABELS: Record<MapId, string> = {
+  'pulau-api': 'Solara Island',
+  'lembah-merah': 'Red Canyon',
+  factory: 'Iron Factory',
+  'iron-cage': 'Iron Cage',
+};
 
 export const EMOTES: EmoteDef[] = [
   { id: 0, name: 'SALAM', duration: 3.0 },
@@ -501,11 +652,49 @@ export const AVATARS: Array<{ id: AvatarId; label: string; color: string }> = [
 
 export const SHOP_ITEMS: ShopItem[] = [
   {
+    id: 'shop-bundle-captain',
+    name: 'Crimson Captain Bundle',
+    category: 'Bundle',
+    rarity: 'legendary',
+    description: 'Set tempur komandan merah lengkap dengan syal emas dan kacamata taktis.',
+    priceRuby: 40,
+    originalPriceRuby: 65,
+    outfitUnlock: PRESET_OUTFITS[1].look,
+    badgeColor: '#f5c400',
+    accent: '#522026',
+    featured: true,
+  },
+  {
+    id: 'shop-groza-gold',
+    name: 'GROZA Emas Titan',
+    category: 'Senjata',
+    rarity: 'legendary',
+    description: 'Finish emas brushed untuk senapan serbu Airdrop paling mematikan di Solara Island.',
+    priceGold: 2200,
+    originalPriceGold: 2800,
+    weaponUnlock: { weapon: 'groza', skin: 1 },
+    badgeColor: '#f5c400',
+    accent: '#593e0c',
+  },
+  {
+    id: 'shop-awm-dragon',
+    name: 'AWM Void Dragon',
+    category: 'Senjata',
+    rarity: 'legendary',
+    description: 'Lapisan ungu metalik legendaris untuk sniper bolt-action satu tembakan.',
+    priceGold: 2500,
+    weaponUnlock: { weapon: 'awm', skin: 4 },
+    badgeColor: '#a855f7',
+    accent: '#2f144c',
+  },
+  {
     id: 'shop-scar-gold',
     name: 'SCAR Emas Titan',
     category: 'Senjata',
-    description: 'Lapisan logam emas berkilau untuk SCAR dengan nuansa eksklusif.',
+    rarity: 'epic',
+    description: 'Karabin seimbang berlapis emas anodized untuk akurasi jarak menengah.',
     priceGold: 1000,
+    originalPriceGold: 1400,
     weaponUnlock: { weapon: 'scar', skin: 1 },
     badgeColor: '#f5c400',
     accent: '#6b5314',
@@ -514,47 +703,30 @@ export const SHOP_ITEMS: ShopItem[] = [
     id: 'shop-mp40-red',
     name: 'MP40 Blood Red',
     category: 'Senjata',
-    description: 'Skin merah menyala yang langsung siap dipakai di Armory & arena.',
-    priceRuby: 50,
+    rarity: 'epic',
+    description: 'SMG super cepat dengan balutan merah crimson agresif.',
+    priceRuby: 45,
     weaponUnlock: { weapon: 'mp40', skin: 2 },
     badgeColor: '#e0202a',
     accent: '#4a1218',
   },
   {
-    id: 'shop-groza-gold',
-    name: 'GROZA Emas Titan',
-    category: 'Senjata',
-    description: 'Skin emas legendaris untuk senapan serbu Airdrop paling ditakuti.',
-    priceGold: 2200,
-    weaponUnlock: { weapon: 'groza', skin: 1 },
-    badgeColor: '#f5c400',
-    accent: '#593e0c',
-  },
-  {
     id: 'shop-p90-cobalt',
     name: 'P90 Frost Cobalt',
     category: 'Senjata',
-    description: 'Desain baja biru dingin untuk SMG 50 peluru P90.',
+    rarity: 'rare',
+    description: 'Desain baja biru dingin untuk SMG 50 peluru berkapasitas besar.',
     priceGold: 1400,
     weaponUnlock: { weapon: 'p90', skin: 3 },
     badgeColor: '#38bdf8',
     accent: '#0f304c',
   },
   {
-    id: 'shop-awm-dragon',
-    name: 'AWM Void Dragon',
-    category: 'Senjata',
-    description: 'Finish ungu metalik legendaris untuk sniper bolt-action AWM.',
-    priceGold: 2500,
-    weaponUnlock: { weapon: 'awm', skin: 4 },
-    badgeColor: '#a855f7',
-    accent: '#2f144c',
-  },
-  {
     id: 'shop-deagle-red',
-    name: 'Desert Eagle Blood',
+    name: 'Desert Eagle Crimson',
     category: 'Senjata',
-    description: 'Pistol .50 kaliber berat edisi crimson untuk finisher jarak jauh.',
+    rarity: 'epic',
+    description: 'Pistol .50 kaliber berat edisi khusus untuk duel Lone Wolf.',
     priceRuby: 30,
     weaponUnlock: { weapon: 'deagle', skin: 2 },
     badgeColor: '#ef4444',
@@ -564,40 +736,138 @@ export const SHOP_ITEMS: ShopItem[] = [
     id: 'shop-m1887-cobalt',
     name: 'M1887 Frost Cobalt',
     category: 'Senjata',
-    description: 'Lapisan baja biru es untuk shotgun jarak dekat M1887.',
+    rarity: 'rare',
+    description: 'Shotgun tuas ganda jarak dekat dengan lapisan es metalik.',
     priceRuby: 35,
     weaponUnlock: { weapon: 'm1887', skin: 3 },
     badgeColor: '#38bdf8',
     accent: '#103554',
   },
   {
-    id: 'shop-bundle-captain',
-    name: 'Bundle Blood Captain',
+    id: 'shop-bundle-arctic',
+    name: 'Arctic Ghost Bundle',
     category: 'Bundle',
-    description: 'Set pakaian lengkap kapten merah lengkap dengan kacamata tempur.',
-    priceRuby: 40,
-    outfitUnlock: PRESET_OUTFITS[1].look,
+    rarity: 'epic',
+    description: 'Seragam kamuflase salju putih-biru untuk operasi jarak jauh.',
+    priceGold: 1800,
+    outfitUnlock: PRESET_OUTFITS[3].look,
+    badgeColor: '#38bdf8',
+    accent: '#1f2d3d',
+  },
+  {
+    id: 'shop-bundle-viper',
+    name: 'Neon Viper Bundle',
+    category: 'Bundle',
+    rarity: 'epic',
+    description: 'Setelan tempur gelap aksen hijau neon untuk rusher lincah.',
+    priceGold: 1650,
+    outfitUnlock: PRESET_OUTFITS[5].look,
+    badgeColor: '#22c55e',
+    accent: '#10291c',
+  },
+  {
+    id: 'shop-supply-gold',
+    name: 'Peti Gold Taktis',
+    category: 'Supply',
+    rarity: 'rare',
+    description: 'Konversi instan Ruby ke +1.500 Gold untuk belanja senjata & spin.',
+    priceRuby: 20,
+    bonusGold: 1500,
     badgeColor: '#f5c400',
-    accent: '#522026',
+    accent: '#3d2f0c',
+  },
+  {
+    id: 'shop-supply-ruby',
+    name: 'Paket Ruby Harian',
+    category: 'Supply',
+    rarity: 'epic',
+    description: 'Tukar 2.000 Gold menjadi +40 Ruby untuk Diamond Royale.',
+    priceGold: 2000,
+    bonusRuby: 40,
+    badgeColor: '#c084fc',
+    accent: '#2c1747',
   },
 ];
 
-export const ROYALE_PRIZES: RoyalePrize[] = [
-  { id: 'r1', label: '500 Gold', shortLabel: '500G', color: '#42381c', gold: 500, rarity: 'common', weight: 28 },
-  { id: 'r2', label: 'M4A1 Emas Titan', shortLabel: 'M4A1', color: '#6b5314', weaponUnlock: { weapon: 'm4a1', skin: 1 }, rarity: 'epic', weight: 10 },
-  { id: 'r3', label: '25 Ruby', shortLabel: '25R', color: '#2b1b4a', ruby: 25, rarity: 'rare', weight: 18 },
-  { id: 'r4', label: '200 Gold', shortLabel: '200G', color: '#2a2d34', gold: 200, rarity: 'common', weight: 32 },
-  { id: 'r5', label: 'GROZA Void Dragon', shortLabel: 'GROZA', color: '#4c1d6e', weaponUnlock: { weapon: 'groza', skin: 4 }, rarity: 'legendary', weight: 6 },
-  { id: 'r6', label: '50 Ruby', shortLabel: '50R', color: '#1b3a58', ruby: 50, rarity: 'epic', weight: 10 },
-  { id: 'r7', label: '1000 Gold', shortLabel: '1000G', color: '#5e4312', gold: 1000, rarity: 'rare', weight: 14 },
-  { id: 'r8', label: 'KAR98K Blood Red', shortLabel: 'KAR98', color: '#5e141c', weaponUnlock: { weapon: 'kar98k', skin: 2 }, rarity: 'legendary', weight: 6 },
-];
+export const ROYALE_BANNERS: Record<
+  RoyaleBannerId,
+  {
+    id: RoyaleBannerId;
+    title: string;
+    subtitle: string;
+    currency: 'gold' | 'ruby';
+    costSingle: number;
+    costTen: number;
+    accent: string;
+    prizes: RoyalePrize[];
+  }
+> = {
+  gold: {
+    id: 'gold',
+    title: 'GOLD ROYALE',
+    subtitle: 'Hadiah harian Gold, Ruby & Skin M4A1 Titan',
+    currency: 'gold',
+    costSingle: 150,
+    costTen: 1350,
+    accent: '#f5c400',
+    prizes: [
+      { id: 'g1', label: '300 Gold', shortLabel: '300G', color: '#3b331b', gold: 300, rarity: 'common', weight: 32 },
+      { id: 'g2', label: 'M4A1 Emas Titan', shortLabel: 'M4A1', color: '#6b5314', weaponUnlock: { weapon: 'm4a1', skin: 1 }, rarity: 'epic', weight: 9 },
+      { id: 'g3', label: '15 Ruby', shortLabel: '15R', color: '#2b1b4a', ruby: 15, rarity: 'rare', weight: 16 },
+      { id: 'g4', label: '150 Gold', shortLabel: '150G', color: '#262a33', gold: 150, rarity: 'common', weight: 34 },
+      { id: 'g5', label: 'SCAR Frost Cobalt', shortLabel: 'SCAR', color: '#14446a', weaponUnlock: { weapon: 'scar', skin: 3 }, rarity: 'epic', weight: 8 },
+      { id: 'g6', label: '1.000 Gold', shortLabel: '1000G', color: '#5e4312', gold: 1000, rarity: 'rare', weight: 13 },
+      { id: 'g7', label: 'P90 Blood Red', shortLabel: 'P90', color: '#5a141a', weaponUnlock: { weapon: 'p90', skin: 2 }, rarity: 'epic', weight: 6 },
+      { id: 'g8', label: 'GROZA Void Dragon', shortLabel: 'GROZA', color: '#4c1d6e', weaponUnlock: { weapon: 'groza', skin: 4 }, rarity: 'legendary', weight: 3 },
+    ],
+  },
+  diamond: {
+    id: 'diamond',
+    title: 'RUBY ROYALE',
+    subtitle: 'Peluang tinggi skin Legendary GROZA & KAR98K',
+    currency: 'ruby',
+    costSingle: 15,
+    costTen: 135,
+    accent: '#c084fc',
+    prizes: [
+      { id: 'd1', label: '500 Gold', shortLabel: '500G', color: '#3b331b', gold: 500, rarity: 'common', weight: 24 },
+      { id: 'd2', label: 'GROZA Void Dragon', shortLabel: 'GROZA', color: '#4c1d6e', weaponUnlock: { weapon: 'groza', skin: 4 }, rarity: 'legendary', weight: 10 },
+      { id: 'd3', label: '35 Ruby', shortLabel: '35R', color: '#2a1a52', ruby: 35, rarity: 'rare', weight: 20 },
+      { id: 'd4', label: 'AK47 Blood Red', shortLabel: 'AK47', color: '#61161e', weaponUnlock: { weapon: 'ak47', skin: 2 }, rarity: 'epic', weight: 14 },
+      { id: 'd5', label: 'KAR98K Blood Red', shortLabel: 'KAR98', color: '#781420', weaponUnlock: { weapon: 'kar98k', skin: 2 }, rarity: 'legendary', weight: 9 },
+      { id: 'd6', label: '60 Ruby', shortLabel: '60R', color: '#1b3a58', ruby: 60, rarity: 'epic', weight: 11 },
+      { id: 'd7', label: 'AWM Emas Titan', shortLabel: 'AWM', color: '#6e5210', weaponUnlock: { weapon: 'awm', skin: 1 }, rarity: 'legendary', weight: 7 },
+      { id: 'd8', label: '1.500 Gold', shortLabel: '1500G', color: '#4d3a12', gold: 1500, rarity: 'rare', weight: 15 },
+    ],
+  },
+  weapon: {
+    id: 'weapon',
+    title: 'WEAPON ROYALE',
+    subtitle: 'Fokus penuh koleksi skin senjata taktis',
+    currency: 'gold',
+    costSingle: 220,
+    costTen: 1980,
+    accent: '#ef4444',
+    prizes: [
+      { id: 'w1', label: 'DEAGLE Emas', shortLabel: 'DEAG', color: '#6e5210', weaponUnlock: { weapon: 'deagle', skin: 1 }, rarity: 'rare', weight: 18 },
+      { id: 'w2', label: '400 Gold', shortLabel: '400G', color: '#282c36', gold: 400, rarity: 'common', weight: 30 },
+      { id: 'w3', label: 'MP40 Frost Cobalt', shortLabel: 'MP40', color: '#123e61', weaponUnlock: { weapon: 'mp40', skin: 3 }, rarity: 'epic', weight: 12 },
+      { id: 'w4', label: 'M1887 Void Dragon', shortLabel: 'M1887', color: '#4a1d6b', weaponUnlock: { weapon: 'm1887', skin: 4 }, rarity: 'legendary', weight: 7 },
+      { id: 'w5', label: '25 Ruby', shortLabel: '25R', color: '#2b1b4a', ruby: 25, rarity: 'rare', weight: 16 },
+      { id: 'w6', label: 'KAR98K Frost', shortLabel: 'KAR98', color: '#154d73', weaponUnlock: { weapon: 'kar98k', skin: 3 }, rarity: 'epic', weight: 10 },
+      { id: 'w7', label: 'AK47 Emas Titan', shortLabel: 'AK47', color: '#785811', weaponUnlock: { weapon: 'ak47', skin: 1 }, rarity: 'legendary', weight: 6 },
+      { id: 'w8', label: '300 Gold', shortLabel: '300G', color: '#3b331b', gold: 300, rarity: 'common', weight: 28 },
+    ],
+  },
+};
+
+export const ROYALE_PRIZES: RoyalePrize[] = ROYALE_BANNERS.gold.prizes;
 
 export const DAILY_MISSIONS: MissionDef[] = [
   {
     id: 'm-login',
     title: 'Login Harian',
-    description: 'Masuk ke lobi Blood Fire hari ini.',
+    description: 'Masuk ke lobi STRIKEPOINT hari ini.',
     goal: 1,
     progressKey: 'loginDone',
     rewardGold: 250,
@@ -606,8 +876,8 @@ export const DAILY_MISSIONS: MissionDef[] = [
   },
   {
     id: 'm-play1',
-    title: 'Main 1 Pertandingan',
-    description: 'Selesaikan satu laga di mode apa saja.',
+    title: 'Pemanasan Arena',
+    description: 'Selesaikan 1 pertandingan di mode apa saja.',
     goal: 1,
     progressKey: 'matchesPlayed',
     rewardGold: 500,
@@ -615,9 +885,19 @@ export const DAILY_MISSIONS: MissionDef[] = [
     rewardExp: 80,
   },
   {
+    id: 'm-play3',
+    title: 'Veteran Hari Ini',
+    description: 'Selesaikan total 3 pertandingan.',
+    goal: 3,
+    progressKey: 'matchesPlayed',
+    rewardGold: 900,
+    rewardRuby: 25,
+    rewardExp: 140,
+  },
+  {
     id: 'm-kill3',
-    title: 'Eliminasi 3 Lawan',
-    description: 'Raih total 3 kill di arena tempur.',
+    title: 'Pemburu Taktis',
+    description: 'Raih total 3 eliminasi di arena tempur.',
     goal: 3,
     progressKey: 'killsToday',
     rewardGold: 750,
@@ -625,18 +905,102 @@ export const DAILY_MISSIONS: MissionDef[] = [
     rewardExp: 120,
   },
   {
+    id: 'm-kill8',
+    title: 'Dominasi Tempur',
+    description: 'Raih total 8 eliminasi di arena tempur.',
+    goal: 8,
+    progressKey: 'killsToday',
+    rewardGold: 1300,
+    rewardRuby: 35,
+    rewardExp: 180,
+  },
+  {
     id: 'm-booyah',
-    title: 'Raih Booyah!',
-    description: 'Menangkan 1 pertandingan sebagai penyintas terakhir.',
+    title: 'Raih Kemenangan!',
+    description: 'Menangkan 1 laga sebagai penyintas terakhir.',
     goal: 1,
     progressKey: 'winsToday',
     rewardGold: 1200,
     rewardRuby: 40,
-    rewardExp: 180,
+    rewardExp: 200,
   },
 ];
 
-// Preserves original Blood Fire redeem hashes exactly!
+export const CAREER_MISSIONS: CareerMissionDef[] = [
+  {
+    id: 'c-kills-15',
+    title: 'Penembak Jitu I',
+    description: 'Capai 15 total eliminasi karier.',
+    goal: 15,
+    statKey: 'totalKills',
+    rewardGold: 1500,
+    rewardRuby: 30,
+    rewardExp: 200,
+  },
+  {
+    id: 'c-wins-3',
+    title: 'Penguasa Arena',
+    description: 'Raih 3 kemenangan Booyah / CS / Lone Wolf.',
+    goal: 3,
+    statKey: 'wins',
+    rewardGold: 2000,
+    rewardRuby: 50,
+    rewardExp: 250,
+  },
+  {
+    id: 'c-matches-5',
+    title: 'Prajurit Tangguh',
+    description: 'Mainkan 5 total pertandingan.',
+    goal: 5,
+    statKey: 'matches',
+    rewardGold: 1000,
+    rewardRuby: 25,
+    rewardExp: 160,
+  },
+  {
+    id: 'c-rank-gold',
+    title: 'Menuju Gold',
+    description: 'Capai 900 Rank Points (Tier Gold).',
+    goal: 900,
+    statKey: 'rankPoints',
+    rewardGold: 2500,
+    rewardRuby: 60,
+    rewardExp: 300,
+  },
+  {
+    id: 'c-skins-14',
+    title: 'Kolektor Armory',
+    description: 'Miliki total 14 skin senjata terbuka.',
+    goal: 14,
+    statKey: 'unlockedSkins',
+    rewardGold: 2200,
+    rewardRuby: 55,
+    rewardExp: 260,
+  },
+];
+
+export const STRIKE_PASS_TIERS: StrikePassTier[] = [
+  { level: 1, id: 'sp-1', label: 'Suplai Awal', rewardGold: 300, rewardRuby: 10 },
+  { level: 2, id: 'sp-2', label: 'Bonus Amunisi', rewardGold: 450, rewardRuby: 15 },
+  { level: 3, id: 'sp-3', label: 'Peti Taktis', rewardGold: 600, rewardRuby: 20 },
+  { level: 4, id: 'sp-4', label: 'Dana Operasi', rewardGold: 800, rewardRuby: 25 },
+  { level: 5, id: 'sp-5', label: 'Milestone Elite', rewardGold: 1200, rewardRuby: 40, premiumLabel: 'ELITE' },
+  { level: 6, id: 'sp-6', label: 'Suplai Veteran', rewardGold: 1000, rewardRuby: 30 },
+  { level: 8, id: 'sp-8', label: 'Brankas Gold', rewardGold: 1600, rewardRuby: 50 },
+  { level: 10, id: 'sp-10', label: 'Hadiah Grand', rewardGold: 2500, rewardRuby: 80, premiumLabel: 'MAX' },
+];
+
+export const LOGIN_STREAK_REWARDS: LoginDayReward[] = [
+  { day: 1, id: 'login-d1', label: 'Hari 1', gold: 300, ruby: 10, exp: 40 },
+  { day: 2, id: 'login-d2', label: 'Hari 2', gold: 450, ruby: 15, exp: 50 },
+  { day: 3, id: 'login-d3', label: 'Hari 3', gold: 600, ruby: 20, exp: 60 },
+  { day: 4, id: 'login-d4', label: 'Hari 4', gold: 800, ruby: 25, exp: 80 },
+  { day: 5, id: 'login-d5', label: 'Hari 5', gold: 1000, ruby: 35, exp: 100 },
+  { day: 6, id: 'login-d6', label: 'Hari 6', gold: 1250, ruby: 45, exp: 120 },
+  { day: 7, id: 'login-d7', label: 'Hari 7', gold: 2500, ruby: 100, exp: 200 },
+];
+
+// Preserves original redeem hashes exactly for full compatibility!
 export const REDEEM_REWARDS: Record<string, [number, number]> = {
   t3bzkvtn7i: [500, 50],
   '255cztpntp9': [50000, 5],
@@ -658,14 +1022,43 @@ export function hashRedeemCode(str: string): string {
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
 }
 
+export function getRankInfo(rankPoints: number): {
+  tier: RankTierDef;
+  nextTier: RankTierDef | null;
+  division: string;
+  label: string;
+  progressPct: number;
+  pointsIntoTier: number;
+  pointsNeeded: number;
+} {
+  let idx = 0;
+  for (let i = RANK_TIERS.length - 1; i >= 0; i--) {
+    if (rankPoints >= RANK_TIERS[i].minPoints) {
+      idx = i;
+      break;
+    }
+  }
+  const tier = RANK_TIERS[idx];
+  const nextTier = RANK_TIERS[idx + 1] || null;
+  const span = tier.maxPoints !== null ? tier.maxPoints - tier.minPoints + 1 : 500;
+  const into = Math.max(0, rankPoints - tier.minPoints);
+  const divIdx = Math.min(tier.divisions.length - 1, Math.floor((into / span) * tier.divisions.length));
+  const division = tier.divisions[divIdx];
+  const label = tier.id === 'grandmaster' ? 'GRANDMASTER' : `${tier.name} ${division}`;
+  const progressPct = nextTier ? Math.min(100, Math.round((into / span) * 100)) : 100;
+  return {
+    tier,
+    nextTier,
+    division,
+    label,
+    progressPct,
+    pointsIntoTier: into,
+    pointsNeeded: nextTier ? Math.max(0, nextTier.minPoints - rankPoints) : 0,
+  };
+}
+
 export function getRankLabel(rankPoints: number): string {
-  if (rankPoints >= 3200) return 'GRANDMASTER';
-  if (rankPoints >= 2600) return 'HEROIC';
-  if (rankPoints >= 2000) return 'DIAMOND ' + (rankPoints >= 2400 ? 'III' : rankPoints >= 2200 ? 'II' : 'I');
-  if (rankPoints >= 1400) return 'PLATINUM ' + (rankPoints >= 1800 ? 'III' : rankPoints >= 1600 ? 'II' : 'I');
-  if (rankPoints >= 900) return 'GOLD ' + (rankPoints >= 1200 ? 'III' : rankPoints >= 1050 ? 'II' : 'I');
-  if (rankPoints >= 400) return 'SILVER ' + (rankPoints >= 700 ? 'III' : rankPoints >= 550 ? 'II' : 'I');
-  return 'BRONZE ' + (rankPoints >= 250 ? 'III' : rankPoints >= 120 ? 'II' : 'I');
+  return getRankInfo(rankPoints).label;
 }
 
 export const BOT_NAMES = [
@@ -675,3 +1068,151 @@ export const BOT_NAMES = [
   'BlazeOne', 'NagaHitam', 'FangZero', 'FrostByte', 'ZeroKill',
   'SuryaX', 'Kestrel', 'DeltaID', 'Tora99',
 ];
+
+export const PETS: PetDef[] = [
+  {
+    id: 'falco',
+    name: 'Skywing',
+    title: 'Elang Taktis',
+    skillName: 'Skyline Spree',
+    description: 'Kecepatan terjun bebas & melayang parasut +35% lebih cepat untuk mendarat duluan.',
+    color: '#38bdf8',
+    accent: '#0c4a6e',
+  },
+  {
+    id: 'waggor',
+    name: 'Frosty',
+    title: 'Penguin Kriogenik',
+    skillName: 'Smooth Gloo',
+    description: 'Membuat +1 Gloo Wall otomatis tiap 28 detik saat bertempur (hingga 4 cadangan).',
+    color: '#22d3ee',
+    accent: '#083344',
+  },
+  {
+    id: 'ottero',
+    name: 'Aqua',
+    title: 'Berang-Berang Medis',
+    skillName: 'Double Blubber',
+    description: 'Saat memakai Medkit atau Inhaler, otomatis memulihkan +25 EP tambahan.',
+    color: '#34d399',
+    accent: '#064e3b',
+  },
+  {
+    id: 'fox',
+    name: 'Ember',
+    title: 'Rubah Api',
+    skillName: 'Well Fed',
+    description: 'Setiap pemakaian Medkit memulihkan +25 HP ekstra di luar nilai standar.',
+    color: '#f97316',
+    accent: '#431407',
+  },
+  {
+    id: 'rocky',
+    name: 'Bolt',
+    title: 'Rakun Kinetik',
+    skillName: 'Stay Chill',
+    description: 'Memangkas cooldown Skill Aktif Operator sebesar 18% di semua mode.',
+    color: '#c084fc',
+    accent: '#3b0764',
+  },
+];
+
+export const LOADOUT_PERKS: LoadoutPerkDef[] = [
+  {
+    id: 'armor-crate',
+    name: 'Armor Crate',
+    category: 'Survival',
+    description: 'Mulai laga dengan Vest Lv.2 & Helm Lv.2 langsung terpasang penuh.',
+    shortTag: 'VEST 2',
+    color: '#38bdf8',
+  },
+  {
+    id: 'bonfire',
+    name: 'Bonfire Pack',
+    category: 'Survival',
+    description: 'Mulai laga dengan +1 Medkit, +1 Inhaler, dan +30 EP awal.',
+    shortTag: 'HEAL+',
+    color: '#22c55e',
+  },
+  {
+    id: 'gloo-pack',
+    name: 'Gloo Supply',
+    category: 'Taktis',
+    description: 'Tambahan +2 Gloo Wall ekstra sejak detik pertama pertandingan.',
+    shortTag: 'GLOO+2',
+    color: '#22d3ee',
+  },
+  {
+    id: 'ammo-belt',
+    name: 'Ammo Belt',
+    category: 'Taktis',
+    description: 'Cadangan peluru semua senjata bertambah +35% lebih besar.',
+    shortTag: 'AMMO+',
+    color: '#f5c400',
+  },
+  {
+    id: 'bounty',
+    name: 'Bounty Token',
+    category: 'Taktis',
+    description: 'Bonus +50% Gold & +200 CS Cash setiap berhasil mengeliminasi lawan.',
+    shortTag: 'GOLD+',
+    color: '#f97316',
+  },
+  {
+    id: 'supply-map',
+    name: 'Supply Scanner',
+    category: 'Survival',
+    description: 'Menurunkan Airdrop pertama lebih cepat & memberi 1 Repair Kit ekstra.',
+    shortTag: 'SCAN',
+    color: '#c084fc',
+  },
+];
+
+export const SYSTEM_MAILS: MailItem[] = [
+  {
+    id: 'mail-welcome-sp',
+    category: 'Sistem',
+    title: 'Selamat Datang di STRIKEPOINT!',
+    sender: 'Markas Komando',
+    date: 'Hari ini',
+    body: 'Terima kasih telah bergabung! Gunakan paket modal awal ini untuk melengkapi skin senjata, Pet, dan spin Luck Royale pertamamu.',
+    rewardGold: 1200,
+    rewardRuby: 40,
+    rewardExp: 100,
+  },
+  {
+    id: 'mail-perf-patch',
+    category: 'Update',
+    title: 'Patch Performa 60/120 FPS & Fitur Baru',
+    sender: 'Tim Dev STRIKEPOINT',
+    date: 'Baru saja',
+    body: 'Optimasi penuh rendering 3D untuk 60Hz & 120Hz tanpa lag, plus fitur Pet Companion, Loadout Pre-Match, Guild, Leaderboard, dan Kotak Pesan.',
+    rewardGold: 600,
+    rewardRuby: 25,
+  },
+  {
+    id: 'mail-season-push',
+    category: 'Event',
+    title: 'Bonus Push Rank Musim 1',
+    sender: 'Panitia Ranked',
+    date: 'Musim 1',
+    body: 'Capai tier Heroic & Grandmaster di BR-Ranked Solara Island atau CS-Ranked Iron Factory untuk hadiah musiman eksklusif!',
+    rewardGold: 500,
+    rewardRuby: 15,
+    rewardExp: 80,
+  },
+];
+
+export const SEED_LEADERBOARD: LeaderboardEntry[] = [
+  { uid: 'lb-1', name: 'GARUDA_PRO', rankPoints: 3420, csPoints: 2980, kills: 412, wins: 68, guildTag: 'GRD' },
+  { uid: 'lb-2', name: 'ViperIDN', rankPoints: 3180, csPoints: 3120, kills: 389, wins: 61, guildTag: 'VPR' },
+  { uid: 'lb-3', name: 'KiraMain', rankPoints: 2950, csPoints: 2740, kills: 356, wins: 54, guildTag: 'STR' },
+  { uid: 'lb-4', name: 'RajaSolara', rankPoints: 2680, csPoints: 2510, kills: 318, wins: 49, guildTag: 'SLR' },
+  { uid: 'lb-5', name: 'SniperWolf99', rankPoints: 2420, csPoints: 2290, kills: 294, wins: 42, guildTag: 'WLF' },
+  { uid: 'lb-6', name: 'FrostByte', rankPoints: 2150, csPoints: 2440, kills: 261, wins: 37, guildTag: 'ICE' },
+  { uid: 'lb-7', name: 'PhantomZ', rankPoints: 1840, csPoints: 1920, kills: 218, wins: 29, guildTag: 'PHN' },
+  { uid: 'lb-8', name: 'BaraMerah', rankPoints: 1520, csPoints: 1680, kills: 184, wins: 24, guildTag: 'BRM' },
+  { uid: 'lb-9', name: 'NagaHitam', rankPoints: 1210, csPoints: 1320, kills: 146, wins: 18, guildTag: 'NGH' },
+  { uid: 'lb-10', name: 'Tora99', rankPoints: 940, csPoints: 1050, kills: 112, wins: 12, guildTag: 'TOR' },
+];
+

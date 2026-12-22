@@ -32,9 +32,9 @@ export function LoadingScreen({ onDone }: { onDone: () => void }) {
           className="text-6xl sm:text-7xl font-black italic tracking-wider text-white"
           style={{ fontFamily: 'var(--font-display)', textShadow: '0 4px 0 #8a0c14, 0 0 28px rgba(224,32,42,0.55)' }}
         >
-          BLOOD FIRE
+          STRIKEPOINT
         </h1>
-        <p className="mt-2 text-xs sm:text-sm tracking-[0.26em] text-white/60 uppercase">
+        <p className="mt-2 text-xs sm:text-sm tracking-[0.26em] text-white/65">
           Battle Royale 3D
         </p>
       </div>
@@ -71,7 +71,7 @@ export function ChoiceScreen({
           className="text-6xl sm:text-7xl font-black italic tracking-wider leading-none text-white"
           style={{ fontFamily: 'var(--font-display)', textShadow: '0 4px 0 #8c0c14, 0 0 26px rgba(224,32,42,0.55)' }}
         >
-          BLOOD FIRE
+          STRIKEPOINT
         </h1>
         <p className="mt-2 mb-6 text-sm text-white/70 max-w-xs">
           Geser layar untuk memutar karakter 3D. Pilih mode masuk untuk mulai bertarung.
@@ -87,7 +87,7 @@ export function ChoiceScreen({
             className="flex-1 h-12 flex items-center justify-center gap-2 bg-[#12141a]/95 border border-white/25 hover:border-[#e0202a] text-white font-bold tracking-wide text-sm transition-colors skew-tab"
           >
             <LogIn className="w-4 h-4 text-[#e0202a]" />
-            <span className="whitespace-nowrap">LOGIN BF</span>
+            <span className="whitespace-nowrap">MASUK AKUN</span>
           </button>
 
           <button
@@ -170,7 +170,7 @@ export function LoginScreen({
             <ArrowLeft className="w-4 h-4" />
             <span>Kembali</span>
           </button>
-          <span className="text-xs font-bold tracking-widest text-[#f5c400]">AKUN BF</span>
+          <span className="text-xs font-bold tracking-widest text-[#f5c400]">AKUN SP</span>
         </div>
 
         <div className="flex border-b border-white/15 mb-5">
@@ -296,7 +296,7 @@ export function GuestScreen({
           HALO, <span className="text-[#f5c400]">GUEST!</span>
         </h2>
         <p className="mt-1.5 mb-5 text-sm text-white/70">
-          Masukkan nickname kamu untuk langsung terjun ke arena Blood Fire.
+          Masukkan nickname kamu untuk langsung terjun ke arena STRIKEPOINT.
         </p>
 
         <input

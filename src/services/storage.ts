@@ -16,6 +16,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocFromServer,
   getDocs,
   getFirestore,
   increment,
@@ -29,33 +30,128 @@ import {
   where,
   writeBatch,
   type Firestore,
+  type Timestamp,
   type Unsubscribe,
 } from 'firebase/firestore';
+import firebaseConfig from '../../firebase-applet-config.json';
 import { DEFAULT_LOOK, getRankLabel } from '../data/catalog';
 import type { AvatarId, CharacterLook, ChatMessage, FriendItem, InviteItem, PlayerProfile } from '../types/game';
 
-const FIREBASE_CONFIG = {
-  apiKey: 'AIzaSyARzWwf8bWc2SgCO7CY4qe07DZ5YKlq4As',
-  authDomain: 'blood-of-fire-353fb.firebaseapp.com',
-  projectId: 'blood-of-fire-353fb',
-  storageBucket: 'blood-of-fire-353fb.firebasestorage.app',
-  messagingSenderId: '263315751386',
-  appId: '1:263315751386:web:a782d84d7f2bfbf9eb40e3',
-};
-
 const STORAGE_KEY = 'bf_player_v2';
 const CHAT_STORAGE_KEY = 'bf_chat_v2';
+
+export enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write',
+}
+
+export interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId?: string | null;
+    email?: string | null;
+    emailVerified?: boolean | null;
+    isAnonymous?: boolean | null;
+    tenantId?: string | null;
+    providerInfo?: {
+      providerId?: string | null;
+      email?: string | null;
+    }[];
+  };
+}
 
 let app: FirebaseApp | null = null;
 let auth: Auth | null = null;
 let db: Firestore | null = null;
 
 try {
-  app = initializeApp(FIREBASE_CONFIG);
+  app = initializeApp(firebaseConfig);
   auth = getAuth(app);
-  db = getFirestore(app);
+  db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 } catch (err) {
   console.warn('Firebase init fallback to local:', err);
+}
+
+export function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null): never {
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: auth?.currentUser?.uid,
+      email: auth?.currentUser?.email,
+      emailVerified: auth?.currentUser?.emailVerified,
+      isAnonymous: auth?.currentUser?.isAnonymous,
+      tenantId: auth?.currentUser?.tenantId,
+      providerInfo:
+        auth?.currentUser?.providerData?.map((provider) => ({
+          providerId: provider.providerId,
+          email: provider.email,
+        })) || [],
+    },
+    operationType,
+    path,
+  };
+  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
+}
+
+function logFirestoreWarning(error: unknown, operationType: OperationType, path: string | null) {
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: auth?.currentUser?.uid,
+      email: auth?.currentUser?.email,
+      emailVerified: auth?.currentUser?.emailVerified,
+      isAnonymous: auth?.currentUser?.isAnonymous,
+      tenantId: auth?.currentUser?.tenantId,
+    },
+    operationType,
+    path,
+  };
+  console.warn('Firestore Warning: ', JSON.stringify(errInfo));
+}
+
+async function testConnection() {
+  if (!db) return;
+  try {
+    await getDocFromServer(doc(db, 'test', 'connection'));
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('the client is offline')) {
+      console.error('Please check your Firebase configuration.');
+    }
+  }
+}
+void testConnection();
+
+function toMillis(val: unknown): number {
+  if (val && typeof val === 'object' && 'toMillis' in val && typeof (val as Timestamp).toMillis === 'function') {
+    return (val as Timestamp).toMillis();
+  }
+  return typeof val === 'number' && Number.isFinite(val) ? val : Date.now();
+}
+
+function sanitizeNick(raw: string): string {
+  const cleaned = raw.trim().slice(0, 24);
+  return cleaned.length >= 2 ? cleaned : 'Pejuang';
+}
+
+function sanitizePid(raw?: string): string {
+  const digits = String(raw || '').replace(/[^0-9]/g, '').slice(0, 16);
+  return digits.length >= 6 ? digits : String(Math.floor(1e7 + Math.random() * 9e7));
+}
+
+function sanitizeCode(raw: string): string {
+  return raw.trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+}
+
+function clampInt(val: number, min: number, max: number): number {
+  if (!Number.isFinite(val)) return min;
+  return Math.max(min, Math.min(max, Math.round(val)));
 }
 
 export function withTimeout<T>(promise: Promise<T>, ms = 6500): Promise<T> {
@@ -94,13 +190,18 @@ export function cleanLook(raw?: Partial<CharacterLook> | null): CharacterLook {
   return out;
 }
 
+function cleanAvatar(av?: unknown): AvatarId {
+  const allowed: AvatarId[] = ['none', 'face', 'flame', 'shield', 'gem', 'trophy', 'person', 'wheel'];
+  return typeof av === 'string' && allowed.includes(av as AvatarId) ? (av as AvatarId) : 'face';
+}
+
 export function createLocalProfile(nickname: string, accountType: 'email' | 'guest' | 'local' = 'local', uid?: string, email?: string): PlayerProfile {
   const saved = loadLocalProfile();
-  const basePid = String(Math.floor(1e7 + Math.random() * 9e7));
+  const basePid = sanitizePid(saved?.playerId);
   const profile: PlayerProfile = {
     uid: uid || 'local-' + basePid,
-    playerId: saved?.playerId || basePid,
-    nickname: nickname || 'Pejuang',
+    playerId: basePid,
+    nickname: sanitizeNick(nickname),
     email,
     accountType,
     role: 'player',
@@ -169,41 +270,50 @@ export function saveLocalProfile(profile: PlayerProfile) {
 
 export async function syncRemoteProfile(profile: PlayerProfile) {
   if (!db || !auth?.currentUser || profile.accountType === 'local') return;
+  const uid = auth.currentUser.uid;
+  const playerPath = `players/${uid}`;
+  const profilePath = `profiles/${uid}`;
+  const cleanName = sanitizeNick(profile.nickname);
+  const cleanRank = String(profile.rank || 'BRONZE I').slice(0, 32);
+  const cleanWp = profile.equippedWeapon ? `${profile.equippedWeapon.weapon}:${profile.equippedWeapon.skin}`.slice(0, 24) : '';
+  const look = cleanLook(profile.look);
+
   try {
-    const uid = auth.currentUser.uid;
-    await setDoc(
-      doc(db, 'players', uid),
-      {
-        nickname: profile.nickname,
-        gold: profile.gold,
-        ruby: profile.ruby,
-        level: profile.level,
-        exp: profile.exp,
-        rank: profile.rank,
-        rankPoints: profile.rankPoints,
-        wins: profile.wins,
-        matches: profile.matches,
-        totalKills: profile.totalKills,
-        lastLogin: serverTimestamp(),
-      },
-      { merge: true },
-    );
+    await updateDoc(doc(db, 'players', uid), {
+      nickname: cleanName,
+      gold: clampInt(profile.gold, 0, 2000000),
+      ruby: clampInt(profile.ruby, 0, 200000),
+      level: clampInt(profile.level, 1, 200),
+      exp: clampInt(profile.exp, 0, 100000),
+      rank: cleanRank,
+      rankPoints: clampInt(profile.rankPoints, 0, 50000),
+      wins: clampInt(profile.wins, 0, 100000),
+      matches: clampInt(profile.matches, 0, 200000),
+      totalKills: clampInt(profile.totalKills, 0, 500000),
+      lastLogin: serverTimestamp(),
+    });
+  } catch (err) {
+    logFirestoreWarning(err, OperationType.UPDATE, playerPath);
+  }
+
+  try {
     await setDoc(
       doc(db, 'profiles', uid),
       {
         uid,
-        nickname: profile.nickname,
-        playerId: profile.playerId,
-        level: profile.level,
-        rank: profile.rank,
-        av: profile.avatar,
-        wp: profile.equippedWeapon ? `${profile.equippedWeapon.weapon}:${profile.equippedWeapon.skin}` : '',
-        look: profile.look,
+        playerId: sanitizePid(profile.playerId),
+        nickname: cleanName,
+        level: clampInt(profile.level, 1, 200),
+        rank: cleanRank,
+        av: cleanAvatar(profile.avatar),
+        wp: cleanWp,
+        look,
+        updatedAt: serverTimestamp(),
       },
       { merge: true },
     );
-  } catch {
-    // keep local silently
+  } catch (err) {
+    logFirestoreWarning(err, OperationType.WRITE, profilePath);
   }
 }
 
@@ -217,44 +327,70 @@ export function watchAuth(cb: (user: User | null) => void): () => void {
 
 export async function ensureRemotePlayer(user: User, nick: string, type: 'email' | 'guest', email?: string): Promise<PlayerProfile> {
   const local = loadLocalProfile();
-  const base = createLocalProfile(nick, type, user.uid, email || user.email || undefined);
+  const safeNick = sanitizeNick(nick);
+  const base = createLocalProfile(safeNick, type, user.uid, email || user.email || undefined);
   if (local && local.uid === user.uid) {
-    Object.assign(base, local, { nickname: nick || local.nickname });
+    Object.assign(base, local, { nickname: safeNick });
   }
   if (!db) return base;
+  const playerPath = `players/${user.uid}`;
+  const profilePath = `profiles/${user.uid}`;
   try {
     const ref = doc(db, 'players', user.uid);
     const snap = await withTimeout(getDoc(ref), 5000);
     if (!snap.exists()) {
+      const pid = sanitizePid(base.playerId);
+      const emailStr = String(base.email || '').slice(0, 120);
       await setDoc(ref, {
         uid: user.uid,
-        playerId: base.playerId,
-        nickname: base.nickname,
+        playerId: pid,
+        nickname: safeNick,
         accountType: type,
-        email: base.email || '',
-        gold: base.gold,
-        ruby: base.ruby,
-        level: base.level,
-        exp: base.exp,
-        rank: base.rank,
+        email: emailStr,
+        role: 'player',
+        gold: clampInt(base.gold, 0, 5000),
+        ruby: clampInt(base.ruby, 0, 250),
+        level: 1,
+        exp: 0,
+        rank: 'BRONZE I',
+        rankPoints: 0,
+        wins: 0,
+        matches: 0,
+        totalKills: 0,
         createdAt: serverTimestamp(),
         lastLogin: serverTimestamp(),
-      }).catch(() => {});
+      });
+      await setDoc(doc(db, 'profiles', user.uid), {
+        uid: user.uid,
+        playerId: pid,
+        nickname: safeNick,
+        level: 1,
+        rank: 'BRONZE I',
+        av: cleanAvatar(base.avatar),
+        wp: base.equippedWeapon ? `${base.equippedWeapon.weapon}:${base.equippedWeapon.skin}`.slice(0, 24) : '',
+        look: cleanLook(base.look),
+        updatedAt: serverTimestamp(),
+      });
       return base;
     }
     const d = snap.data();
     return {
       ...base,
       playerId: String(d.playerId || base.playerId),
-      nickname: type === 'guest' ? nick : String(d.nickname || nick),
+      nickname: type === 'guest' ? safeNick : String(d.nickname || safeNick),
       gold: typeof d.gold === 'number' ? d.gold : base.gold,
       ruby: typeof d.ruby === 'number' ? d.ruby : base.ruby,
       level: typeof d.level === 'number' ? d.level : base.level,
       exp: typeof d.exp === 'number' ? d.exp : base.exp,
       role: d.role === 'admin' ? 'admin' : 'player',
       rank: typeof d.rank === 'string' ? d.rank : base.rank,
+      rankPoints: typeof d.rankPoints === 'number' ? d.rankPoints : base.rankPoints,
+      wins: typeof d.wins === 'number' ? d.wins : base.wins,
+      matches: typeof d.matches === 'number' ? d.matches : base.matches,
+      totalKills: typeof d.totalKills === 'number' ? d.totalKills : base.totalKills,
     };
-  } catch {
+  } catch (err) {
+    logFirestoreWarning(err, OperationType.GET, `${playerPath} | ${profilePath}`);
     return base;
   }
 }
@@ -270,27 +406,28 @@ export async function signInEmail(email: string, password: string): Promise<Play
 
 export async function registerEmail(nickname: string, email: string, password: string): Promise<PlayerProfile> {
   if (!auth) throw { code: 'auth/network-request-failed', message: 'Layanan daftar tidak tersedia.' };
+  const safeNick = sanitizeNick(nickname);
   const cred = await withTimeout(createUserWithEmailAndPassword(auth, email, password), 9000);
-  updateProfile(cred.user, { displayName: nickname }).catch(() => {});
-  const prof = await ensureRemotePlayer(cred.user, nickname, 'email', email);
+  updateProfile(cred.user, { displayName: safeNick }).catch(() => {});
+  const prof = await ensureRemotePlayer(cred.user, safeNick, 'email', email);
   saveLocalProfile(prof);
   return prof;
 }
 
 export async function signInGuest(nickname: string): Promise<PlayerProfile> {
+  const safeNick = sanitizeNick(nickname);
   if (!auth) {
-    const prof = createLocalProfile(nickname, 'guest');
+    const prof = createLocalProfile(safeNick, 'guest');
     saveLocalProfile(prof);
     return prof;
   }
   try {
     const user = auth.currentUser?.isAnonymous ? auth.currentUser : (await withTimeout(signInAnonymously(auth), 6500)).user;
-    const prof = await ensureRemotePlayer(user, nickname, 'guest');
+    const prof = await ensureRemotePlayer(user, safeNick, 'guest');
     saveLocalProfile(prof);
     return prof;
   } catch {
-    // Graceful local guest fallback so players can always enter!
-    const prof = createLocalProfile(nickname, 'guest');
+    const prof = createLocalProfile(safeNick, 'guest');
     saveLocalProfile(prof);
     return prof;
   }
@@ -310,9 +447,9 @@ export function loadLocalChat(): ChatMessage[] {
         {
           id: 'sys-1',
           uid: 'system',
-          name: 'Komando BF',
+          name: 'Komando SP',
           avatar: 'shield',
-          msg: 'Selamat datang di Blood Fire! Siapkan loadout di Armory lalu tekan MULAI.',
+          msg: 'Selamat datang di STRIKEPOINT! Siapkan loadout di Armory lalu tekan MULAI.',
           timestamp: Date.now() - 60000,
         },
         {
@@ -320,7 +457,7 @@ export function loadLocalChat(): ChatMessage[] {
           uid: 'bot-v',
           name: 'ViperX',
           avatar: 'flame',
-          msg: 'Ayo mabar BR-Ranked Pulau Api, squad kurang 1!',
+          msg: 'Ayo mabar BR-Ranked Solara Island, squad kurang 1!',
           timestamp: Date.now() - 30000,
         },
       ];
@@ -343,7 +480,7 @@ export function subscribeGlobalChat(
   isOnlineAccount: boolean,
   onMessages: (msgs: ChatMessage[]) => void,
 ): Unsubscribe {
-  if (!db || !isOnlineAccount) {
+  if (!db || !auth?.currentUser || !isOnlineAccount) {
     onMessages(loadLocalChat());
     return () => {};
   }
@@ -358,45 +495,49 @@ export function subscribeGlobalChat(
             id: d.id,
             uid: String(data.uid || ''),
             name: String(data.name || 'Pemain'),
-            avatar: (data.av || 'none') as AvatarId,
+            avatar: cleanAvatar(data.av),
             look: data.look ? cleanLook(data.look) : undefined,
             msg: String(data.msg || ''),
-            timestamp: Number(data.t || Date.now()),
+            timestamp: toMillis(data.t),
           };
         })
         .reverse();
       onMessages(msgs.length ? msgs : loadLocalChat());
     },
-    () => {
+    (error) => {
+      logFirestoreWarning(error, OperationType.LIST, 'globalChat');
       onMessages(loadLocalChat());
     },
   );
 }
 
 export async function postGlobalChat(profile: PlayerProfile, text: string): Promise<ChatMessage> {
+  const safeText = text.trim().slice(0, 140);
+  const safeName = sanitizeNick(profile.nickname);
   const msg: ChatMessage = {
     id: 'msg-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
     uid: profile.uid,
-    name: profile.nickname,
-    avatar: profile.avatar,
-    look: profile.avatar === 'face' ? profile.look : undefined,
-    msg: text.slice(0, 140),
+    name: safeName,
+    avatar: cleanAvatar(profile.avatar),
+    look: profile.avatar === 'face' ? cleanLook(profile.look) : undefined,
+    msg: safeText,
     timestamp: Date.now(),
   };
+  if (!safeText) return msg;
   const cached = [...loadLocalChat(), msg].slice(-40);
   saveLocalChat(cached);
   if (db && auth?.currentUser && profile.accountType !== 'local') {
     try {
       await addDoc(collection(db, 'globalChat'), {
         uid: auth.currentUser.uid,
-        name: profile.nickname,
-        av: profile.avatar,
-        look: profile.avatar === 'face' ? profile.look : null,
-        msg: msg.msg,
-        t: msg.timestamp,
+        name: safeName,
+        av: cleanAvatar(profile.avatar),
+        look: profile.avatar === 'face' ? cleanLook(profile.look) : null,
+        msg: safeText,
+        t: serverTimestamp(),
       });
-    } catch {
-      // keep local
+    } catch (err) {
+      logFirestoreWarning(err, OperationType.CREATE, 'globalChat');
     }
   }
   return msg;
@@ -404,21 +545,25 @@ export async function postGlobalChat(profile: PlayerProfile, text: string): Prom
 
 export async function claimRemoteRedeem(profile: PlayerProfile, code: string, gold: number, ruby: number): Promise<boolean> {
   if (!db || !auth?.currentUser || profile.accountType === 'local') return true;
+  const safeCode = sanitizeCode(code);
+  if (safeCode.length < 3) return false;
+  const uid = auth.currentUser.uid;
+  const redeemPath = `redeems/${uid}_${safeCode}`;
   try {
-    const uid = auth.currentUser.uid;
-    const ref = doc(db, 'redeems', `${uid}_${code}`);
+    const ref = doc(db, 'redeems', `${uid}_${safeCode}`);
     const snap = await withTimeout(getDoc(ref), 5000);
     if (snap.exists()) return false;
     const batch = writeBatch(db);
-    batch.set(ref, { uid, code, t: Date.now() });
+    batch.set(ref, { uid, code: safeCode, t: serverTimestamp() });
     batch.update(doc(db, 'players', uid), {
-      gold: increment(gold),
-      ruby: increment(ruby),
-      lastRedeem: code,
+      gold: increment(clampInt(gold, 0, 50000)),
+      ruby: increment(clampInt(ruby, 0, 5000)),
+      lastRedeem: safeCode,
     });
     await withTimeout(batch.commit(), 8000);
     return true;
-  } catch {
+  } catch (err) {
+    logFirestoreWarning(err, OperationType.WRITE, redeemPath);
     return true;
   }
 }
@@ -482,7 +627,7 @@ export function subscribeSocial(
   };
 
   const u1 = onSnapshot(
-    query(collection(db, 'friendReqs'), where('to', '==', me)),
+    query(collection(db, 'friendReqs'), where('to', '==', me), limit(30)),
     (snap) => {
       reqIn = snap.docs.map((d) => {
         const v = d.data();
@@ -502,11 +647,14 @@ export function subscribeSocial(
       });
       emitFriends();
     },
-    () => emitFriends(),
+    (error) => {
+      logFirestoreWarning(error, OperationType.LIST, 'friendReqs');
+      emitFriends();
+    },
   );
 
   const u2 = onSnapshot(
-    query(collection(db, 'friendReqs'), where('from', '==', me)),
+    query(collection(db, 'friendReqs'), where('from', '==', me), limit(30)),
     (snap) => {
       reqOut = snap.docs.map((d) => {
         const v = d.data();
@@ -521,11 +669,14 @@ export function subscribeSocial(
       });
       emitFriends();
     },
-    () => emitFriends(),
+    (error) => {
+      logFirestoreWarning(error, OperationType.LIST, 'friendReqs');
+      emitFriends();
+    },
   );
 
   const u3 = onSnapshot(
-    query(collection(db, 'invites'), where('to', '==', me)),
+    query(collection(db, 'invites'), where('to', '==', me), limit(20)),
     (snap) => {
       invIn = snap.docs.map((d) => {
         const v = d.data();
@@ -537,7 +688,7 @@ export function subscribeSocial(
           toName: String(v.toName || ''),
           size: Number(v.size || 2),
           status: v.status || 'pending',
-          timestamp: Number(v.t || Date.now()),
+          timestamp: toMillis(v.t),
           direction: 'in',
         };
         if (inv.status === 'pending' && Date.now() - inv.timestamp < 120000 && !seen.has(d.id)) {
@@ -548,11 +699,11 @@ export function subscribeSocial(
       });
       emitInvites();
     },
-    () => {},
+    (error) => logFirestoreWarning(error, OperationType.LIST, 'invites'),
   );
 
   const u4 = onSnapshot(
-    query(collection(db, 'invites'), where('from', '==', me)),
+    query(collection(db, 'invites'), where('from', '==', me), limit(20)),
     (snap) => {
       invOut = snap.docs.map((d) => {
         const v = d.data();
@@ -564,13 +715,13 @@ export function subscribeSocial(
           toName: String(v.toName || ''),
           size: Number(v.size || 2),
           status: v.status || 'pending',
-          timestamp: Number(v.t || Date.now()),
+          timestamp: toMillis(v.t),
           direction: 'out',
         };
       });
       emitInvites();
     },
-    () => {},
+    (error) => logFirestoreWarning(error, OperationType.LIST, 'invites'),
   );
 
   emitFriends();
@@ -584,53 +735,77 @@ export function subscribeSocial(
 
 export async function sendFriendRequestById(profile: PlayerProfile, targetPlayerId: string): Promise<string> {
   if (!db || !auth?.currentUser || profile.accountType === 'local') {
-    throw new Error('Masuk dengan akun BF untuk menambah teman online.');
+    throw new Error('Masuk dengan akun SP untuk menambah teman online.');
   }
-  const snap = await withTimeout(
-    getDocs(query(collection(db, 'profiles'), where('playerId', '==', targetPlayerId), limit(1))),
-    6000,
-  );
-  if (snap.empty) throw new Error('ID Pemain tidak ditemukan.');
-  const target = snap.docs[0].data();
-  await addDoc(collection(db, 'friendReqs'), {
-    from: auth.currentUser.uid,
-    fromName: profile.nickname,
-    fromPid: profile.playerId,
-    to: target.uid,
-    toName: target.nickname,
-    toPid: target.playerId,
-    status: 'pending',
-    t: Date.now(),
-  });
-  return String(target.nickname || targetPlayerId);
+  const cleanPid = targetPlayerId.replace(/[^0-9]/g, '').slice(0, 16);
+  if (cleanPid.length < 6) throw new Error('Format ID Pemain tidak valid.');
+  try {
+    const snap = await withTimeout(
+      getDocs(query(collection(db, 'profiles'), where('playerId', '==', cleanPid), limit(1))),
+      6000,
+    );
+    if (snap.empty) throw new Error('ID Pemain tidak ditemukan.');
+    const target = snap.docs[0].data();
+    if (String(target.uid) === auth.currentUser.uid) throw new Error('Tidak bisa menambahkan dirimu sendiri.');
+    await addDoc(collection(db, 'friendReqs'), {
+      from: auth.currentUser.uid,
+      fromName: sanitizeNick(profile.nickname),
+      fromPid: sanitizePid(profile.playerId),
+      to: String(target.uid),
+      toName: sanitizeNick(String(target.nickname || 'Pemain')),
+      toPid: sanitizePid(String(target.playerId || cleanPid)),
+      status: 'pending',
+      t: serverTimestamp(),
+    });
+    return String(target.nickname || cleanPid);
+  } catch (err) {
+    if (err instanceof Error && (err.message.includes('tidak') || err.message.includes('Tidak'))) throw err;
+    handleFirestoreError(err, OperationType.CREATE, 'friendReqs');
+  }
 }
 
 export async function respondFriendReq(docId: string, status: 'accepted' | 'declined') {
   if (!db || !docId) return;
-  await updateDoc(doc(db, 'friendReqs', docId), { status }).catch(() => {});
+  try {
+    await updateDoc(doc(db, 'friendReqs', docId), { status });
+  } catch (err) {
+    logFirestoreWarning(err, OperationType.UPDATE, `friendReqs/${docId}`);
+  }
 }
 
 export async function sendTeamInvite(profile: PlayerProfile, friend: FriendItem, teamSize: number) {
   if (!db || !auth?.currentUser || profile.accountType === 'local' || friend.uid.startsWith('bot-')) {
     return;
   }
-  await addDoc(collection(db, 'invites'), {
-    from: auth.currentUser.uid,
-    fromName: profile.nickname,
-    to: friend.uid,
-    toName: friend.name,
-    size: teamSize,
-    status: 'pending',
-    t: Date.now(),
-  }).catch(() => {});
+  try {
+    await addDoc(collection(db, 'invites'), {
+      from: auth.currentUser.uid,
+      fromName: sanitizeNick(profile.nickname),
+      to: friend.uid,
+      toName: sanitizeNick(friend.name),
+      size: clampInt(teamSize, 2, 5),
+      status: 'pending',
+      t: serverTimestamp(),
+    });
+  } catch (err) {
+    logFirestoreWarning(err, OperationType.CREATE, 'invites');
+  }
 }
 
 export async function respondTeamInvite(inviteId: string, status: 'accepted' | 'declined' | 'left') {
   if (!db || !inviteId) return;
-  await updateDoc(doc(db, 'invites', inviteId), { status }).catch(() => {});
+  try {
+    await updateDoc(doc(db, 'invites', inviteId), { status });
+  } catch (err) {
+    logFirestoreWarning(err, OperationType.UPDATE, `invites/${inviteId}`);
+  }
 }
 
 export async function clearInvite(inviteId: string) {
   if (!db || !inviteId) return;
-  await deleteDoc(doc(db, 'invites', inviteId)).catch(() => {});
+  try {
+    await deleteDoc(doc(db, 'invites', inviteId));
+  } catch (err) {
+    logFirestoreWarning(err, OperationType.DELETE, `invites/${inviteId}`);
+  }
 }

@@ -24,7 +24,12 @@ export type ModalId =
   | 'charQuick'
   | 'friends'
   | 'chat'
-  | 'operators';
+  | 'operators'
+  | 'pet'
+  | 'loadout'
+  | 'guild'
+  | 'leaderboard'
+  | 'mail';
 
 export type WeaponId =
   | 'm4a1'
@@ -126,8 +131,21 @@ export interface CharacterLook {
   glasses: string;
 }
 
-export type GameModeId = 'br-ranked' | 'br-classic' | 'cs-ranked' | 'cs' | 'training';
-export type MapId = 'pulau-api' | 'lembah-merah' | 'factory';
+export type GameModeId = 'br-ranked' | 'br-classic' | 'cs-ranked' | 'cs' | 'lone-wolf' | 'training';
+export type MapId = 'pulau-api' | 'lembah-merah' | 'factory' | 'iron-cage';
+
+export interface RankTierDef {
+  id: string;
+  name: string;
+  minPoints: number;
+  maxPoints: number | null;
+  divisions: string[];
+  color: string;
+  glow: string;
+  rewardGold: number;
+  rewardRuby: number;
+  perk: string;
+}
 
 export interface GameModeDef {
   id: GameModeId;
@@ -141,6 +159,8 @@ export interface GameModeDef {
   zoneEndRadius: number;
   hasDropPlane?: boolean;
   csRoundsToWin?: number;
+  teamLabel?: string;
+  badge?: string;
 }
 
 export interface PoiDef {
@@ -167,11 +187,74 @@ export interface CsBuyItem {
 
 export interface GameSettings {
   sensitivity: number; // 0.4 - 2.2
+  adsSensitivity: number; // 0.3 - 2.0
   sfxVolume: number; // 0 - 1
-  graphics: 'high' | 'medium' | 'low';
+  graphics: 'low' | 'medium' | 'high' | 'max';
+  highFps: 'normal' | 'high'; // normal = 60Hz cap, high = native 120Hz+
+  shadows: boolean;
+  autoResolution: boolean;
   autoLoot: boolean;
+  aimAssist: boolean;
   crosshairColor: '#ffffff' | '#22c55e' | '#f5c400' | '#38bdf8' | '#ff3b3b';
   showFps: boolean;
+}
+
+export type PetId = 'falco' | 'waggor' | 'ottero' | 'fox' | 'rocky';
+
+export interface PetDef {
+  id: PetId;
+  name: string;
+  title: string;
+  skillName: string;
+  description: string;
+  color: string;
+  accent: string;
+  priceGold?: number;
+  priceRuby?: number;
+}
+
+export type LoadoutPerkId = 'armor-crate' | 'bonfire' | 'bounty' | 'gloo-pack' | 'ammo-belt' | 'supply-map';
+
+export interface LoadoutPerkDef {
+  id: LoadoutPerkId;
+  name: string;
+  category: 'Survival' | 'Taktis';
+  description: string;
+  shortTag: string;
+  color: string;
+}
+
+export interface MailItem {
+  id: string;
+  category: 'Sistem' | 'Event' | 'Update';
+  title: string;
+  sender: string;
+  date: string;
+  body: string;
+  rewardGold?: number;
+  rewardRuby?: number;
+  rewardExp?: number;
+}
+
+export interface GuildInfo {
+  name: string;
+  tag: string;
+  motto: string;
+  level: number;
+  dogTags: number;
+  weeklyClaimed: boolean;
+  members: Array<{ name: string; role: 'Leader' | 'Officer' | 'Member'; rank: string; online: boolean; contrib: number }>;
+}
+
+export interface LeaderboardEntry {
+  uid: string;
+  name: string;
+  rankPoints: number;
+  csPoints: number;
+  kills: number;
+  wins: number;
+  guildTag: string;
+  isPlayer?: boolean;
 }
 
 export type AvatarId = 'none' | 'face' | 'flame' | 'shield' | 'gem' | 'trophy' | 'person' | 'wheel';
@@ -217,6 +300,10 @@ export interface PlayerProfile {
   avatar: AvatarId;
   look: CharacterLook;
   operatorSkill?: OperatorSkillId;
+  equippedPet?: PetId;
+  equippedLoadout?: LoadoutPerkId;
+  claimedMailIds?: string[];
+  guild?: GuildInfo | null;
   equippedWeapon: EquippedWeapon | null;
   unlockedSkins: string[];
   ownedItems: string[];
@@ -293,14 +380,20 @@ export interface NotifItem {
 export interface ShopItem {
   id: string;
   name: string;
-  category: 'Senjata' | 'Item' | 'Bundle';
+  category: 'Senjata' | 'Item' | 'Bundle' | 'Supply';
+  rarity: 'common' | 'rare' | 'epic' | 'legendary';
   description: string;
   priceGold?: number;
   priceRuby?: number;
+  originalPriceGold?: number;
+  originalPriceRuby?: number;
   weaponUnlock?: { weapon: WeaponId; skin: WeaponSkinId };
   outfitUnlock?: CharacterLook;
+  bonusGold?: number;
+  bonusRuby?: number;
   badgeColor: string;
   accent: string;
+  featured?: boolean;
 }
 
 export interface MissionDef {
@@ -314,6 +407,35 @@ export interface MissionDef {
   rewardExp: number;
 }
 
+export interface CareerMissionDef {
+  id: string;
+  title: string;
+  description: string;
+  goal: number;
+  statKey: 'totalKills' | 'matches' | 'wins' | 'unlockedSkins' | 'level' | 'rankPoints';
+  rewardGold: number;
+  rewardRuby: number;
+  rewardExp: number;
+}
+
+export interface StrikePassTier {
+  level: number;
+  id: string;
+  label: string;
+  rewardGold: number;
+  rewardRuby: number;
+  premiumLabel?: string;
+}
+
+export interface LoginDayReward {
+  day: number;
+  id: string;
+  label: string;
+  gold: number;
+  ruby: number;
+  exp: number;
+}
+
 export interface RoyalePrize {
   id: string;
   label: string;
@@ -325,6 +447,8 @@ export interface RoyalePrize {
   rarity: 'common' | 'rare' | 'epic' | 'legendary';
   weight: number;
 }
+
+export type RoyaleBannerId = 'gold' | 'diamond' | 'weapon';
 
 export interface KillFeedEntry {
   id: number;

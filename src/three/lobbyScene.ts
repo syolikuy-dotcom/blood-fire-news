@@ -1,10 +1,9 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { DEFAULT_LOOK, EMOTES } from '../data/catalog';
-import type { CharacterLook, EquippedWeapon, TeamMember, WeaponId, WeaponSkinId } from '../types/game';
+import type { CharacterLook, EquippedWeapon, GameSettings, TeamMember, WeaponId, WeaponSkinId } from '../types/game';
 import { createCharacterRig, type CharacterRig } from './character';
 import {
-  afterDraw,
   createContactShadowTexture,
   createLobbyFloorTexture,
   createSkyGradientTexture,
@@ -75,27 +74,35 @@ export class LobbySceneController {
   private emoteTime = 0;
   private emoteDuration = 0;
 
+  private keyLight: THREE.DirectionalLight;
+  private targetFpsCap = 0;
+  private frameAccum = 0;
+
   private onTapCharacter?: () => void;
   private raycaster = new THREE.Raycaster();
   private pointerNdc = new THREE.Vector2();
   private resizeObserver: ResizeObserver;
 
-  constructor(container: HTMLElement, onTapCharacter?: () => void) {
+  constructor(container: HTMLElement, onTapCharacter?: () => void, initialSettings?: GameSettings) {
     this.container = container;
     this.onTapCharacter = onTapCharacter;
     this.isSoftwareGl = detectSoftwareWebGL();
+    const gfx = initialSettings?.graphics || 'medium';
+    const wantShadows = !this.isSoftwareGl && gfx !== 'low' && (initialSettings?.shadows ?? true);
+    this.targetFpsCap = initialSettings?.highFps === 'normal' ? 1 / 61 : 0;
 
     this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isSoftwareGl,
+      antialias: !this.isSoftwareGl && gfx !== 'low',
       powerPreference: 'high-performance',
       alpha: false,
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.18;
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
-    this.renderer.shadowMap.enabled = !this.isSoftwareGl;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMappingExposure = 1.15;
+    const dprCap = gfx === 'max' ? 2 : gfx === 'high' ? 1.5 : gfx === 'medium' ? 1.25 : 1;
+    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, dprCap));
+    this.renderer.shadowMap.enabled = wantShadows;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.domElement.style.display = 'block';
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
@@ -114,19 +121,21 @@ export class LobbySceneController {
     this.camera.position.set(...CAMERA_PRESETS.choice.pos);
     this.camera.lookAt(...CAMERA_PRESETS.choice.look);
 
-    // Procedural Studio Environment Map for crisp metal reflections
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    pmrem.dispose();
+    if (!this.isSoftwareGl && gfx !== 'low') {
+      const pmrem = new THREE.PMREMGenerator(this.renderer);
+      this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      pmrem.dispose();
+    }
 
     // 3-Point Warm/Cool Tactical Lighting
-    const hemi = new THREE.HemisphereLight('#9ec5eb', '#3b181b', 0.85);
+    const hemi = new THREE.HemisphereLight('#9ec5eb', '#3b181b', gfx === 'low' ? 1.25 : 0.9);
     this.scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight('#fff0d8', 2.4);
+    const keyLight = new THREE.DirectionalLight('#fff0d8', 2.35);
     keyLight.position.set(3.5, 6.2, 4.5);
-    keyLight.castShadow = !this.isSoftwareGl;
-    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.castShadow = wantShadows;
+    const shSize = gfx === 'max' || gfx === 'high' ? 1024 : 512;
+    keyLight.shadow.mapSize.set(shSize, shSize);
     keyLight.shadow.camera.near = 0.5;
     keyLight.shadow.camera.far = 20;
     const d = 4.5;
@@ -136,25 +145,26 @@ export class LobbySceneController {
     keyLight.shadow.camera.bottom = -d;
     keyLight.shadow.bias = -0.0005;
     keyLight.shadow.normalBias = 0.02;
+    this.keyLight = keyLight;
     this.scene.add(keyLight);
 
-    const rimRed = new THREE.DirectionalLight('#ff3b3b', 1.75);
+    const rimRed = new THREE.DirectionalLight('#ff3b3b', 1.65);
     rimRed.position.set(-4.2, 3.2, -3.5);
     this.scene.add(rimRed);
 
-    const rimCool = new THREE.DirectionalLight('#5aaeff', 0.9);
+    const rimCool = new THREE.DirectionalLight('#5aaeff', 0.85);
     rimCool.position.set(4.5, 2.5, -3.8);
     this.scene.add(rimCool);
 
     // Floor & glowing tactical pedestal
     const floorTex = createLobbyFloorTexture();
-    floorTex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+    floorTex.anisotropy = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
     const floor = new THREE.Mesh(
-      new THREE.CircleGeometry(28, 48),
+      new THREE.CircleGeometry(28, 36),
       new THREE.MeshStandardMaterial({
         map: floorTex,
         roughness: 0.48,
-        metalness: 0.45,
+        metalness: 0.42,
       }),
     );
     floor.rotation.x = -Math.PI / 2;
@@ -200,8 +210,8 @@ export class LobbySceneController {
     // Architectural tactical backdrop arches & mountain silhouettes
     this.buildBackdrop();
 
-    // Rising fire ember particles
-    const emberCount = 85;
+    // Rising fire ember particles (lightweight pool)
+    const emberCount = 36;
     const positions = new Float32Array(emberCount * 3);
     this.emberSpeeds = new Float32Array(emberCount);
     for (let i = 0; i < emberCount; i++) {
@@ -307,6 +317,16 @@ export class LobbySceneController {
     } else if (mode === 'lobby') {
       this.targetAngle = 0;
     }
+  }
+
+  public applySettings(settings: GameSettings) {
+    const dprCap = settings.graphics === 'max' ? 2 : settings.graphics === 'high' ? 1.5 : settings.graphics === 'medium' ? 1.25 : 1;
+    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, dprCap));
+    const wantShadows = !this.isSoftwareGl && settings.graphics !== 'low' && settings.shadows;
+    this.renderer.shadowMap.enabled = wantShadows;
+    this.keyLight.castShadow = wantShadows;
+    this.renderer.shadowMap.needsUpdate = true;
+    this.targetFpsCap = settings.highFps === 'normal' ? 1 / 61 : 0;
   }
 
   public setHeroLook(look: CharacterLook) {
@@ -453,7 +473,16 @@ export class LobbySceneController {
   private startLoop() {
     const tick = () => {
       if (this.disposed) return;
-      const dt = Math.min(this.clock.getDelta(), 0.05);
+      const rawDt = this.clock.getDelta();
+      if (this.targetFpsCap > 0) {
+        this.frameAccum += rawDt;
+        if (this.frameAccum < this.targetFpsCap) {
+          this.frameId = requestAnimationFrame(tick);
+          return;
+        }
+      }
+      const dt = Math.min(this.targetFpsCap > 0 ? this.frameAccum : rawDt, 0.05);
+      this.frameAccum = 0;
       this.elapsed += dt;
 
       // Inertial rotation damping
@@ -471,19 +500,15 @@ export class LobbySceneController {
       this.curAngle = THREE.MathUtils.damp(this.curAngle, this.targetAngle, 10, dt);
       this.heroGroup.rotation.y = this.curAngle;
 
-      // Floating armory weapon motion
       if (this.weaponStageGroup.visible) {
         this.weaponStageGroup.rotation.y = this.weaponAngle;
         this.weaponStageGroup.rotation.x = THREE.MathUtils.damp(this.weaponStageGroup.rotation.x, this.weaponPitch, 8, dt);
         this.weaponStageGroup.position.y = 0.88 + Math.sin(this.elapsed * 1.8) * 0.035;
       }
 
-      // Emote progression
       if (this.activeEmoteId >= 0) {
         this.emoteTime += dt;
-        if (this.emoteTime >= this.emoteDuration) {
-          this.activeEmoteId = -1;
-        }
+        if (this.emoteTime >= this.emoteDuration) this.activeEmoteId = -1;
       }
 
       this.heroRig.updateAnimation({
@@ -496,19 +521,13 @@ export class LobbySceneController {
       });
 
       this.mateRigs.forEach((m, idx) => {
-        m.updateAnimation({
-          dt,
-          time: this.elapsed + idx * 1.3,
-          speed: 0,
-        });
+        m.updateAnimation({ dt, time: this.elapsed + idx * 1.3, speed: 0 });
       });
 
-      // Floor ring pulse
       this.ringInner.rotation.z = this.elapsed * 0.25;
       this.ringOuter.rotation.z = -this.elapsed * 0.12;
       (this.ringOuter.material as THREE.MeshBasicMaterial).opacity = 0.52 + Math.sin(this.elapsed * 2) * 0.16;
 
-      // Update ember particles
       const posAttr = this.emberPoints.geometry.getAttribute('position') as THREE.BufferAttribute;
       const arr = posAttr.array as Float32Array;
       for (let i = 0; i < this.emberSpeeds.length; i++) {
@@ -521,7 +540,6 @@ export class LobbySceneController {
       }
       posAttr.needsUpdate = true;
 
-      // Smooth damped camera preset transitions
       const preset = CAMERA_PRESETS[this.cameraMode];
       _vecTargetPos.set(...preset.pos);
       _vecTargetLook.set(...preset.look);
@@ -544,19 +562,10 @@ export class LobbySceneController {
       }
 
       this.renderer.render(this.scene, this.camera);
-
-      if (this.isSoftwareGl) {
-        this.frameId = afterDraw(this.renderer, tick);
-      } else {
-        this.frameId = requestAnimationFrame(tick);
-      }
+      this.frameId = requestAnimationFrame(tick);
     };
 
-    if (this.isSoftwareGl) {
-      this.frameId = afterDraw(this.renderer, tick);
-    } else {
-      this.frameId = requestAnimationFrame(tick);
-    }
+    this.frameId = requestAnimationFrame(tick);
   }
 
   public dispose() {

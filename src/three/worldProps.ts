@@ -20,7 +20,7 @@ export function buildTransportPlane(): TransportPlaneRig {
   const hullMat = new THREE.MeshStandardMaterial({ color: '#3b424c', metalness: 0.45, roughness: 0.52 });
   const darkMat = new THREE.MeshStandardMaterial({ color: '#1b1e24', metalness: 0.6, roughness: 0.4 });
   const stripeMat = new THREE.MeshStandardMaterial({ color: '#d61e2a', metalness: 0.3, roughness: 0.55 });
-  const glassMat = new THREE.MeshPhysicalMaterial({ color: '#0f2842', metalness: 0.2, roughness: 0.08, clearcoat: 1 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: '#0f2842', metalness: 0.65, roughness: 0.14 });
   const propMat = new THREE.MeshBasicMaterial({ color: '#e2e8f0', transparent: true, opacity: 0.55 });
   const navRed = new THREE.MeshBasicMaterial({ color: '#ff2b2b' });
   const navGreen = new THREE.MeshBasicMaterial({ color: '#22c55e' });
@@ -113,7 +113,6 @@ export function buildParachuteCanopy(): THREE.Group {
     const cell = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.26, 2.2), i % 2 === 0 ? redMat : goldMat);
     cell.position.set(offset, archY, 0);
     cell.rotation.z = -(i - 2) * 0.14;
-    cell.castShadow = true;
     g.add(cell);
   }
 

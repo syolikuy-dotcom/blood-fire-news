@@ -1,9 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AuthChoiceBundle } from './AuthBundle';
+import { FreeFireHubs } from './components/FreeFireHubs';
+import { HubModals } from './components/HubModals';
 import { LobbyHUD } from './components/LobbyHUD';
 import { MatchHUD } from './components/MatchHUD';
-import { ArmoryOverlay, LobbyModals, ProfileOverlay, RedeemOverlay, VaultOverlay } from './components/Overlays';
-import { DEFAULT_LOOK, GAME_MODES, MAP_LABELS, OPERATORS, ROYALE_PRIZES, WEAPONS, getRankLabel } from './data/catalog';
+import { ArmoryOverlay, PageHeader, ProfileOverlay, VaultOverlay } from './components/Overlays';
+import { RedeemCenter } from './components/RedeemCenter';
+import {
+  DEFAULT_LOOK,
+  GAME_MODES,
+  LOADOUT_PERKS,
+  MAP_LABELS,
+  OPERATORS,
+  PETS,
+  ROYALE_BANNERS,
+  SYSTEM_MAILS,
+  WEAPONS,
+  getRankLabel,
+} from './data/catalog';
 import { audio } from './services/audio';
 import { loadSettings, saveSettings } from './services/settings';
 import {
@@ -37,12 +51,16 @@ import type {
   GameModeId,
   GameSettings,
   InviteItem,
+  LoadoutPerkId,
+  MailItem,
   MatchHudState,
   ModalId,
   NotifItem,
   OperatorSkillId,
   PageId,
+  PetId,
   PlayerProfile,
+  RoyaleBannerId,
   RoyalePrize,
   ShopItem,
   TeamMember,
@@ -125,10 +143,14 @@ export default function App() {
     }
     const el = lobbyMountRef.current;
     if (!el || lobbyCtrlRef.current) return;
-    const ctrl = new LobbySceneController(el, () => {
-      audio.click(780);
-      setEmoteWheelOpen((open) => !open);
-    });
+    const ctrl = new LobbySceneController(
+      el,
+      () => {
+        audio.click(780);
+        setEmoteWheelOpen((open) => !open);
+      },
+      settings,
+    );
     ctrl.setHeroLook(profileRef.current.look);
     ctrl.setHeroWeapon(profileRef.current.equippedWeapon);
     ctrl.setShowcaseWeapon(armoryWeapon, armorySkin);
@@ -189,6 +211,8 @@ export default function App() {
       playerNickname: profileRef.current.nickname,
       equippedWeapon: profileRef.current.equippedWeapon,
       operatorSkill: profileRef.current.operatorSkill || 'kira',
+      equippedPet: profileRef.current.equippedPet || 'falco',
+      equippedLoadout: profileRef.current.equippedLoadout || 'armor-crate',
       settings,
       onHudUpdate: (state) => setMatchHud(state),
       onMatchEnd: (res) => {
@@ -367,7 +391,7 @@ export default function App() {
       setProfile(prof);
       saveLocalProfile(prof);
       setPage('lobby');
-      pushToast('Akun Blood Fire berhasil dibuat!', 'success');
+      pushToast('Akun STRIKEPOINT berhasil dibuat!', 'success');
       return null;
     } catch (e) {
       return friendlyError(e);
@@ -415,6 +439,7 @@ export default function App() {
       const next = { ...prev, ...patch };
       saveSettings(next);
       audio.setVolume(next.sfxVolume);
+      lobbyCtrlRef.current?.applySettings(next);
       matchCtrlRef.current?.updateSettings(next);
       return next;
     });
@@ -424,6 +449,91 @@ export default function App() {
     const op = OPERATORS.find((x) => x.id === id);
     updateProfile((p) => ({ ...p, operatorSkill: id }));
     if (op) pushToast(`Operator ${op.name} (${op.skillName}) siap dipakai!`, 'success');
+  };
+
+  const handleSelectPet = (id: PetId) => {
+    const pet = PETS.find((x) => x.id === id);
+    updateProfile((p) => ({ ...p, equippedPet: id }));
+    if (pet) pushToast(`Pet ${pet.name} (${pet.skillName}) aktif!`, 'success');
+  };
+
+  const handleSelectLoadout = (id: LoadoutPerkId) => {
+    const lk = LOADOUT_PERKS.find((x) => x.id === id);
+    updateProfile((p) => ({ ...p, equippedLoadout: id }));
+    if (lk) pushToast(`Loadout ${lk.name} terpasang!`, 'success');
+  };
+
+  const handleClaimMail = (mail: MailItem) => {
+    const claimed = profile.claimedMailIds || [];
+    if (claimed.includes(mail.id)) return;
+    updateProfile((p) => {
+      const withExp = mail.rewardExp ? applyExpAndLevel(p, mail.rewardExp) : p;
+      return {
+        ...withExp,
+        gold: withExp.gold + (mail.rewardGold || 0),
+        ruby: withExp.ruby + (mail.rewardRuby || 0),
+        claimedMailIds: Array.from(new Set([...(withExp.claimedMailIds || []), mail.id])),
+      };
+    });
+    audio.victory();
+    pushToast(`Hadiah pesan "${mail.title}" diklaim!`, 'success');
+  };
+
+  const handleClaimAllMails = (mails: MailItem[]) => {
+    const claimed = profile.claimedMailIds || [];
+    const fresh = mails.filter((m) => !claimed.includes(m.id));
+    if (fresh.length === 0) return;
+    const totalGold = fresh.reduce((s, m) => s + (m.rewardGold || 0), 0);
+    const totalRuby = fresh.reduce((s, m) => s + (m.rewardRuby || 0), 0);
+    const totalExp = fresh.reduce((s, m) => s + (m.rewardExp || 0), 0);
+    updateProfile((p) => {
+      const withExp = totalExp ? applyExpAndLevel(p, totalExp) : p;
+      return {
+        ...withExp,
+        gold: withExp.gold + totalGold,
+        ruby: withExp.ruby + totalRuby,
+        claimedMailIds: Array.from(new Set([...(withExp.claimedMailIds || []), ...fresh.map((m) => m.id)])),
+      };
+    });
+    audio.victory();
+    pushToast(`${fresh.length} hadiah kotak pesan diklaim! +${totalGold.toLocaleString('id-ID')}G`, 'success');
+  };
+
+  const handleCreateGuild = (name: string, tag: string, motto: string) => {
+    const guild = {
+      name,
+      tag,
+      level: 3,
+      dogTags: 1240,
+      motto,
+      weeklyClaimed: false,
+      members: [
+        { name: profile.nickname, role: 'Leader' as const, rank: profile.rank, online: true, contrib: 420 },
+        { name: 'GarudaX', role: 'Officer' as const, rank: 'Heroic I', online: true, contrib: 360 },
+        { name: 'ViperID', role: 'Member' as const, rank: 'Diamond III', online: true, contrib: 280 },
+        { name: 'NusaPro', role: 'Member' as const, rank: 'Platinum II', online: false, contrib: 180 },
+      ],
+    };
+    updateProfile((p) => ({ ...p, guild }));
+    audio.victory();
+    pushToast(`Bergabung ke Guild [${tag}] ${name}!`, 'success');
+  };
+
+  const handleLeaveGuild = () => {
+    updateProfile((p) => ({ ...p, guild: null }));
+    pushToast('Kamu keluar dari Guild', 'info');
+  };
+
+  const handleClaimGuildWeekly = () => {
+    if (!profile.guild || profile.guild.weeklyClaimed) return;
+    updateProfile((p) => ({
+      ...p,
+      gold: p.gold + 800,
+      ruby: p.ruby + 25,
+      guild: p.guild ? { ...p.guild, weeklyClaimed: true } : null,
+    }));
+    audio.victory();
+    pushToast('Hadiah mingguan Guild diklaim! +800 Gold, +25 Ruby', 'success');
   };
 
   const handleToggleFullscreen = async () => {
@@ -484,50 +594,72 @@ export default function App() {
       pushToast('Ruby tidak cukup!', 'warning');
       return;
     }
+    const isSupply = item.category === 'Supply';
     updateProfile((p) => {
       const nextSkins = item.weaponUnlock
         ? Array.from(new Set([...p.unlockedSkins, `${item.weaponUnlock.weapon}:${item.weaponUnlock.skin}`]))
         : p.unlockedSkins;
       return {
         ...p,
-        gold: p.gold - (item.priceGold || 0),
-        ruby: p.ruby - (item.priceRuby || 0),
+        gold: p.gold - (item.priceGold || 0) + (item.bonusGold || 0),
+        ruby: p.ruby - (item.priceRuby || 0) + (item.bonusRuby || 0),
         unlockedSkins: nextSkins,
-        ownedItems: Array.from(new Set([...p.ownedItems, item.id])),
+        ownedItems: isSupply ? p.ownedItems : Array.from(new Set([...p.ownedItems, item.id])),
         equippedWeapon: item.weaponUnlock ? { weapon: item.weaponUnlock.weapon, skin: item.weaponUnlock.skin } : p.equippedWeapon,
         look: item.outfitUnlock ? { ...item.outfitUnlock } : p.look,
       };
     });
     audio.victory();
-    pushToast(`Berhasil membeli ${item.name}!`, 'success');
+    if (isSupply) {
+      const bonus = item.bonusGold
+        ? `+${item.bonusGold.toLocaleString('id-ID')} Gold`
+        : `+${(item.bonusRuby || 0).toLocaleString('id-ID')} Ruby`;
+      pushToast(`${item.name} dibuka: ${bonus}!`, 'success');
+    } else {
+      pushToast(`Berhasil membeli ${item.name}!`, 'success');
+    }
   };
 
-  const handleSpinRoyale = (currency: 'gold' | 'ruby'): RoyalePrize | null => {
-    const cost = currency === 'gold' ? 150 : 15;
-    if ((currency === 'gold' ? profile.gold : profile.ruby) < cost) {
-      pushToast(`${currency === 'gold' ? 'Gold' : 'Ruby'} tidak cukup!`, 'warning');
+  const handleSpinBanner = (banner: RoyaleBannerId, count: 1 | 10, forceEpic: boolean): RoyalePrize[] | null => {
+    const cfg = ROYALE_BANNERS[banner];
+    const cost = count === 10 ? cfg.costTen : cfg.costSingle;
+    const balance = cfg.currency === 'gold' ? profile.gold : profile.ruby;
+    if (balance < cost) {
+      pushToast(`${cfg.currency === 'gold' ? 'Gold' : 'Ruby'} tidak cukup!`, 'warning');
       return null;
     }
-    const totalW = ROYALE_PRIZES.reduce((sum, p) => sum + p.weight, 0);
-    let r = Math.random() * totalW;
-    let picked = ROYALE_PRIZES[0];
-    for (const pr of ROYALE_PRIZES) {
-      r -= pr.weight;
-      if (r <= 0) {
-        picked = pr;
-        break;
+
+    const pickOne = (pool: RoyalePrize[]): RoyalePrize => {
+      const totalW = pool.reduce((sum, pr) => sum + pr.weight, 0);
+      let r = Math.random() * totalW;
+      for (const pr of pool) {
+        r -= pr.weight;
+        if (r <= 0) return pr;
       }
+      return pool[0];
+    };
+
+    const epicPool = cfg.prizes.filter((pr) => pr.rarity === 'epic' || pr.rarity === 'legendary');
+    const results: RoyalePrize[] = [];
+    for (let i = 0; i < count; i++) {
+      const mustBeEpic = i === count - 1 && (forceEpic || (count === 10 && !results.some((x) => x.rarity === 'epic' || x.rarity === 'legendary')));
+      results.push(pickOne(mustBeEpic && epicPool.length > 0 ? epicPool : cfg.prizes));
     }
+
+    const goldWon = results.reduce((sum, pr) => sum + (pr.gold || 0), 0);
+    const rubyWon = results.reduce((sum, pr) => sum + (pr.ruby || 0), 0);
+    const unlockedNew = results
+      .filter((pr) => pr.weaponUnlock)
+      .map((pr) => `${pr.weaponUnlock!.weapon}:${pr.weaponUnlock!.skin}`);
+
     updateProfile((p) => ({
       ...p,
-      gold: (currency === 'gold' ? p.gold - cost : p.gold) + (picked.gold || 0),
-      ruby: (currency === 'ruby' ? p.ruby - cost : p.ruby) + (picked.ruby || 0),
-      unlockedSkins: picked.weaponUnlock
-        ? Array.from(new Set([...p.unlockedSkins, `${picked.weaponUnlock.weapon}:${picked.weaponUnlock.skin}`]))
-        : p.unlockedSkins,
+      gold: (cfg.currency === 'gold' ? p.gold - cost : p.gold) + goldWon,
+      ruby: (cfg.currency === 'ruby' ? p.ruby - cost : p.ruby) + rubyWon,
+      unlockedSkins: Array.from(new Set([...p.unlockedSkins, ...unlockedNew])),
     }));
     audio.click(940);
-    return picked;
+    return results;
   };
 
   const handleClaimMission = (id: string, gold: number, ruby: number, exp: number) => {
@@ -543,6 +675,25 @@ export default function App() {
     });
     audio.victory();
     pushToast(`Hadiah diklaim! +${gold} Gold, +${ruby} Ruby`, 'success');
+  };
+
+  const handleClaimAllMissions = (items: Array<{ id: string; gold: number; ruby: number; exp: number }>) => {
+    const fresh = items.filter((x) => !profile.claimedMissions.includes(x.id));
+    if (fresh.length === 0) return;
+    const totalGold = fresh.reduce((s, x) => s + x.gold, 0);
+    const totalRuby = fresh.reduce((s, x) => s + x.ruby, 0);
+    const totalExp = fresh.reduce((s, x) => s + x.exp, 0);
+    updateProfile((p) => {
+      const withExp = applyExpAndLevel(p, totalExp);
+      return {
+        ...withExp,
+        gold: withExp.gold + totalGold,
+        ruby: withExp.ruby + totalRuby,
+        claimedMissions: Array.from(new Set([...withExp.claimedMissions, ...fresh.map((x) => x.id)])),
+      };
+    });
+    audio.victory();
+    pushToast(`${fresh.length} hadiah diklaim! +${totalGold.toLocaleString('id-ID')}G, +${totalRuby}R`, 'success');
   };
 
   const handleClaimEvent = () => {
@@ -651,6 +802,7 @@ export default function App() {
           invites={invites}
           chatMessages={chatMessages}
           emoteWheelOpen={emoteWheelOpen}
+          unclaimedMailCount={SYSTEM_MAILS.filter((m) => !(profile.claimedMailIds || []).includes(m.id)).length}
           onCloseEmoteWheel={() => setEmoteWheelOpen(false)}
           onPlayEmote={(id) => {
             setEmoteWheelOpen(false);
@@ -729,18 +881,18 @@ export default function App() {
         />
       )}
 
-      {/* Redeem Page Overlay */}
+      {/* Redeem Center Overlay */}
       {page === 'redeem' && (
-        <RedeemOverlay
+        <RedeemCenter
           profile={profile}
+          header={<PageHeader profile={profile} title="REDEEM CENTER" onClose={() => setPage('lobby')} />}
           onRedeem={handleRedeem}
-          onClose={() => setPage('lobby')}
         />
       )}
 
       {/* Modals */}
       {page !== 'match' && (
-        <LobbyModals
+        <HubModals
           activeModal={activeModal}
           profile={profile}
           selectedModeId={selectedModeId}
@@ -755,8 +907,9 @@ export default function App() {
           }}
           onStartMode={(m) => startMatch(m)}
           onBuyShopItem={handleBuyShopItem}
-          onSpinRoyale={handleSpinRoyale}
+          onSpinBanner={handleSpinBanner}
           onClaimMission={handleClaimMission}
+          onClaimAllMissions={handleClaimAllMissions}
           onClaimEvent={handleClaimEvent}
           onAddCurrency={(g, r) => {
             updateProfile((p) => ({ ...p, gold: p.gold + g, ruby: p.ruby + r }));
@@ -776,6 +929,22 @@ export default function App() {
           onUpdateLook={handleUpdateLook}
           onLogout={handleLogout}
           onOpenAdmin={() => setActiveModal('admin')}
+        />
+      )}
+
+      {/* Free Fire Feature Hubs (Pet, Loadout, Guild, Leaderboard, Mail) */}
+      {page !== 'match' && (
+        <FreeFireHubs
+          activeModal={activeModal}
+          profile={profile}
+          onClose={() => setActiveModal(null)}
+          onSelectPet={handleSelectPet}
+          onSelectLoadout={handleSelectLoadout}
+          onClaimMail={handleClaimMail}
+          onClaimAllMails={handleClaimAllMails}
+          onCreateGuild={handleCreateGuild}
+          onLeaveGuild={handleLeaveGuild}
+          onClaimGuildWeekly={handleClaimGuildWeekly}
         />
       )}
 

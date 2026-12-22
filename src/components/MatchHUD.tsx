@@ -193,7 +193,8 @@ export function MatchHUD({
   const hpPct = Math.max(0, Math.min(100, (hud.hp / hud.maxHp) * 100));
   const epPct = Math.max(0, Math.min(100, (hud.ep / hud.maxEp) * 100));
   const armorPct = Math.max(0, Math.min(100, (hud.armor / hud.maxArmor) * 100));
-  const headingDeg = (((-hud.playerYaw * 180) / Math.PI) % 360 + 360) % 360;
+  // -Z is North (0°), +X is East (90°), +Z is South (180°), -X is West (270°)
+  const headingDeg = (((180 - (hud.playerYaw * 180) / Math.PI) % 360) + 360) % 360;
 
   const formatTime = (s: number) => {
     if (hud.modeId === 'training') return 'BEBAS';
@@ -344,12 +345,18 @@ export function MatchHUD({
         </div>
       )}
 
-      {/* CS Round Scoreboard */}
+      {/* CS / Lone Wolf Round Scoreboard */}
       {hud.csState && !hud.finished && (
-        <div className="absolute top-16 left-1/2 -translate-x-1/2 bg-[#0c1016]/90 border border-white/20 px-4 py-1 flex items-center gap-4 text-xs font-black tabular-nums">
-          <span className="text-[#38bdf8]">TIM {hud.csState.playerWins}</span>
-          <span className="text-[#f5c400]">RONDE {hud.csState.round}</span>
-          <span className="text-[#ef4444]">{hud.csState.enemyWins} MUSUH</span>
+        <div className="absolute top-16 left-1/2 -translate-x-1/2 bg-[#0c1016]/90 border border-white/20 px-4 py-1 flex items-center gap-4 text-xs font-black tabular-nums whitespace-nowrap">
+          <span className="text-[#38bdf8]">
+            {hud.modeId === 'lone-wolf' ? 'KAMU' : 'TIM'} {hud.csState.playerWins}
+          </span>
+          <span className="text-[#f5c400]">
+            {hud.modeId === 'lone-wolf' ? `LONE WOLF R.${hud.csState.round}` : `RONDE ${hud.csState.round}`}
+          </span>
+          <span className="text-[#ef4444]">
+            {hud.csState.enemyWins} {hud.modeId === 'lone-wolf' ? 'LAWAN' : 'MUSUH'}
+          </span>
         </div>
       )}
 
@@ -544,7 +551,7 @@ export function MatchHUD({
           {hud.waypoint && (
             <circle cx={hud.waypoint.normX} cy={hud.waypoint.normZ} r="0.07" fill="none" stroke="#f5c400" strokeWidth="0.035" />
           )}
-          <g transform={`translate(${hud.playerNormX}, ${hud.playerNormZ}) rotate(${(-hud.playerYaw * 180) / Math.PI})`}>
+          <g transform={`translate(${hud.playerNormX}, ${hud.playerNormZ}) rotate(${180 - (hud.playerYaw * 180) / Math.PI})`}>
             <polygon points="0,-0.12 0.07,0.08 0,0.03 -0.07,0.08" fill="#f5c400" stroke="#000" strokeWidth="0.02" />
           </g>
         </svg>
@@ -578,8 +585,8 @@ export function MatchHUD({
           <span>KILL <span className="text-[#ef4444]">{hud.kills}</span></span>
           {settings.showFps && (
             <>
-              <span className="hidden sm:inline text-white/25">|</span>
-              <span className="hidden sm:inline text-[#34d399] font-mono">{hud.fps} FPS</span>
+              <span className="text-white/25">|</span>
+              <span className="text-[#34d399] font-mono">{hud.fps} FPS</span>
             </>
           )}
         </div>
@@ -607,11 +614,16 @@ export function MatchHUD({
         </button>
       </div>
 
-      {/* Right-side invisible touch swipe-to-aim area */}
+      {/* Right-side touch swipe-to-aim area (works on phones & tablets without blocking mouse pointer lock) */}
       <div
-        className="absolute right-0 top-16 bottom-44 w-1/2 pointer-events-auto md:hidden"
-        onPointerDown={handleAimStart}
-        onPointerMove={handleAimMove}
+        className="absolute right-0 top-16 bottom-44 w-1/2 pointer-events-none touch-none"
+        style={{ pointerEvents: typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches ? 'auto' : 'none' }}
+        onPointerDown={(e) => {
+          if (e.pointerType === 'touch') handleAimStart(e);
+        }}
+        onPointerMove={(e) => {
+          if (e.pointerType === 'touch') handleAimMove(e);
+        }}
         onPointerUp={handleAimEnd}
         onPointerCancel={handleAimEnd}
       />
@@ -968,7 +980,7 @@ export function MatchHUD({
                 {hud.waypoint && (
                   <circle cx={hud.waypoint.normX} cy={hud.waypoint.normZ} r="0.045" fill="none" stroke="#f5c400" strokeWidth="0.02" />
                 )}
-                <g transform={`translate(${hud.playerNormX}, ${hud.playerNormZ}) rotate(${(-hud.playerYaw * 180) / Math.PI})`}>
+                <g transform={`translate(${hud.playerNormX}, ${hud.playerNormZ}) rotate(${180 - (hud.playerYaw * 180) / Math.PI})`}>
                   <polygon points="0,-0.07 0.045,0.05 0,0.02 -0.045,0.05" fill="#f5c400" stroke="#000" strokeWidth="0.012" />
                 </g>
               </svg>
@@ -1068,7 +1080,43 @@ export function MatchHUD({
                 />
               </label>
 
+              <div className="pt-1">
+                <div className="text-white/70 mb-1.5">Grafik</div>
+                <div className="grid grid-cols-4 gap-1">
+                  {([
+                    { id: 'low', label: 'Smooth' },
+                    { id: 'medium', label: 'Standar' },
+                    { id: 'high', label: 'Ultra' },
+                    { id: 'max', label: 'MAX' },
+                  ] as const).map((g) => (
+                    <button
+                      key={g.id}
+                      onClick={() => onUpdateSettings({ graphics: g.id, shadows: g.id !== 'low' })}
+                      className={`h-7 text-[10px] font-black border ${
+                        settings.graphics === g.id
+                          ? 'bg-[#f5c400] border-[#f5c400] text-[#111]'
+                          : 'bg-white/5 border-white/15 text-white/70'
+                      }`}
+                    >
+                      {g.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <div className="flex items-center justify-between pt-1">
+                <span className="text-white/70">High FPS (120Hz)</span>
+                <button
+                  onClick={() =>
+                    onUpdateSettings({ highFps: settings.highFps === 'high' ? 'normal' : 'high' })
+                  }
+                  className={`px-3 py-1 text-[10px] font-black ${
+                    settings.highFps === 'high' ? 'bg-[#f5c400] text-[#111]' : 'bg-white/10 text-white/60'
+                  }`}
+                >
+                  {settings.highFps === 'high' ? 'HIGH' : '60 FPS'}
+                </button>
+              </div>
+              <div className="flex items-center justify-between">
                 <span className="text-white/70">Auto-Loot</span>
                 <button
                   onClick={() => onUpdateSettings({ autoLoot: !settings.autoLoot })}

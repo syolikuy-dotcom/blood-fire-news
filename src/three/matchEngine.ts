@@ -5,6 +5,7 @@ import {
   CS_BUY_ITEMS,
   DEFAULT_SETTINGS,
   GAME_MODES,
+  LONE_WOLF_LOADOUTS,
   MAP_LABELS,
   MAP_POIS,
   OPERATORS,
@@ -20,6 +21,7 @@ import type {
   GameModeId,
   GameSettings,
   KillFeedEntry,
+  LoadoutPerkId,
   MapId,
   MapWaypoint,
   MatchHudState,
@@ -27,6 +29,7 @@ import type {
   MinimapEntity,
   OperatorDef,
   OperatorSkillId,
+  PetId,
   ScopeLevel,
   WeaponAttachments,
   WeaponId,
@@ -34,7 +37,6 @@ import type {
 } from '../types/game';
 import { createCharacterRig, type CharacterRig } from './character';
 import {
-  afterDraw,
   createConcreteTexture,
   createContactShadowTexture,
   createContainerTexture,
@@ -238,11 +240,13 @@ const _v3 = new THREE.Vector3();
 const _proj = new THREE.Vector3();
 
 function mapSizeFor(mapId: MapId): number {
-  return mapId === 'pulau-api' ? 125 : 86;
+  if (mapId === 'pulau-api') return 125;
+  if (mapId === 'iron-cage') return 42;
+  return 86;
 }
 
 function groundHeightAt(x: number, z: number, mapId: MapId): number {
-  if (mapId === 'factory') {
+  if (mapId === 'factory' || mapId === 'iron-cage') {
     return 0;
   }
   const dist = Math.hypot(x, z);
@@ -360,9 +364,21 @@ export class MatchEngine3D {
   private slideDirX = 0;
   private slideDirZ = 0;
 
-  // Operator active skill
+  // Operator active skill + Pet & Loadout perks
   private skillCooldown = 0;
   private skillActiveLeft = 0;
+  private equippedPet: PetId = 'falco';
+  private equippedLoadout: LoadoutPerkId = 'armor-crate';
+  private waggorTimer = 28;
+  private sunLight: THREE.DirectionalLight | null = null;
+  private targetFpsCap = 0;
+  private frameAccum = 0;
+  private baseDpr = 1;
+  private dynScale = 1;
+  private slowFrames = 0;
+  private fastFrames = 0;
+  private shadowAccum = 0;
+  private botAnimTick = 0;
 
   // Vehicle
   private activeVehicle: VehicleObj | null = null;
@@ -436,6 +452,15 @@ export class MatchEngine3D {
   private bloodMat = new THREE.MeshBasicMaterial({ color: '#e0202a' });
   private glooSparkMat = new THREE.MeshBasicMaterial({ color: '#38e8ff' });
   private dustMat = new THREE.MeshBasicMaterial({ color: '#b8a990' });
+  private glooMat = new THREE.MeshStandardMaterial({
+    color: '#22d3ee',
+    emissive: '#0891b2',
+    emissiveIntensity: 0.45,
+    roughness: 0.22,
+    metalness: 0.18,
+    transparent: true,
+    opacity: 0.84,
+  });
 
   // Input state
   private keys = new Set<string>();
@@ -459,6 +484,8 @@ export class MatchEngine3D {
       playerNickname: string;
       equippedWeapon: EquippedWeapon | null;
       operatorSkill?: OperatorSkillId;
+      equippedPet?: PetId;
+      equippedLoadout?: LoadoutPerkId;
       settings?: GameSettings;
       onHudUpdate: (state: MatchHudState) => void;
       onMatchEnd?: (result: NonNullable<MatchHudState['result']>) => void;
@@ -471,9 +498,12 @@ export class MatchEngine3D {
     this.playerLook = opts.playerLook;
     this.playerNickname = opts.playerNickname;
     this.operator = OPERATORS.find((o) => o.id === (opts.operatorSkill || 'kira')) || OPERATORS[0];
+    this.equippedPet = opts.equippedPet || 'falco';
+    this.equippedLoadout = opts.equippedLoadout || 'armor-crate';
     this.settings = opts.settings || { ...DEFAULT_SETTINGS };
     this.onHudUpdate = opts.onHudUpdate;
     this.onMatchEnd = opts.onMatchEnd;
+    this.targetFpsCap = this.settings.highFps === 'normal' ? 1 / 61 : 0;
 
     this.isCs = Boolean(this.mode.csRoundsToWin);
     this.csRoundsToWin = this.mode.csRoundsToWin || 3;
@@ -487,6 +517,23 @@ export class MatchEngine3D {
     if (this.operator.id === 'aegis') {
       this.medkits += 1;
       this.repairKits += 1;
+    }
+
+    // Free Fire Pre-Match Loadout Perks
+    if (this.equippedLoadout === 'armor-crate') {
+      this.armorLv = 2;
+      this.helmetLv = 2;
+      this.maxArmor = 90;
+      this.armor = 90;
+    } else if (this.equippedLoadout === 'bonfire') {
+      this.medkits += 1;
+      this.inhalers += 1;
+      this.ep = Math.min(this.maxEp, this.ep + 30);
+    } else if (this.equippedLoadout === 'gloo-pack') {
+      this.glooWalls += 2;
+    } else if (this.equippedLoadout === 'supply-map') {
+      this.repairKits += 1;
+      this.airdropTimer = 14;
     }
 
     // Initial 3-slot weapon loadout (Primary, Close-range/Sidearm, Marksman/Sniper)
@@ -505,17 +552,23 @@ export class MatchEngine3D {
     ];
 
     this.isSoftwareGl = detectSoftwareWebGL();
+    const gfx = this.settings.graphics;
+    const wantShadows = !this.isSoftwareGl && gfx !== 'low' && this.settings.shadows;
     this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isSoftwareGl && this.settings.graphics !== 'low',
+      antialias: !this.isSoftwareGl && (gfx === 'high' || gfx === 'max'),
       powerPreference: 'high-performance',
+      alpha: false,
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.1;
-    const dprCap = this.settings.graphics === 'high' ? 2 : this.settings.graphics === 'medium' ? 1.5 : 1;
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, dprCap));
-    this.renderer.shadowMap.enabled = !this.isSoftwareGl && this.settings.graphics !== 'low';
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    const dprCap = gfx === 'max' ? 2 : gfx === 'high' ? 1.5 : gfx === 'medium' ? 1.25 : 1;
+    this.baseDpr = this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, dprCap);
+    this.renderer.setPixelRatio(this.baseDpr);
+    this.renderer.shadowMap.enabled = wantShadows;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = true;
     this.renderer.setSize(Math.max(container.clientWidth, 1), Math.max(container.clientHeight, 1));
     this.renderer.domElement.style.display = 'block';
     this.renderer.domElement.style.width = '100%';
@@ -530,32 +583,49 @@ export class MatchEngine3D {
         ? { top: '#2c4f82', mid: '#8cb3d9', horiz: '#f0b68a', fog: '#c7a994' }
         : this.mapId === 'lembah-merah'
           ? { top: '#3c1e2a', mid: '#a84f3a', horiz: '#e59a62', fog: '#b87654' }
-          : { top: '#2c3545', mid: '#566478', horiz: '#9ca8b5', fog: '#7c8796' };
+          : this.mapId === 'iron-cage'
+            ? { top: '#181c28', mid: '#38222c', horiz: '#73383f', fog: '#482d38' }
+            : { top: '#2c3545', mid: '#566478', horiz: '#9ca8b5', fog: '#7c8796' };
 
     this.scene.background = createSkyGradientTexture(skyColors.top, skyColors.mid, skyColors.horiz);
-    this.scene.fog = new THREE.Fog(skyColors.fog, 72, 275);
+    this.scene.fog = new THREE.Fog(skyColors.fog, 68, gfx === 'low' ? 195 : 260);
 
     this.camera = new THREE.PerspectiveCamera(
       62,
       Math.max(container.clientWidth, 1) / Math.max(container.clientHeight, 1),
-      0.2,
-      460,
+      0.25,
+      gfx === 'low' ? 300 : 420,
     );
 
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    pmrem.dispose();
+    if (!this.isSoftwareGl && gfx !== 'low') {
+      const pmrem = new THREE.PMREMGenerator(this.renderer);
+      this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      pmrem.dispose();
+    }
 
     this.setupLighting(skyColors.horiz);
     this.buildWorld();
     this.buildZoneWall();
     this.initNextZoneTarget();
 
+    const isLoneWolf = this.mode.id === 'lone-wolf';
+    if (isLoneWolf) {
+      const pair = LONE_WOLF_LOADOUTS[0];
+      this.slots = [this.makeSlot(pair[0], primary.skin), this.makeSlot(pair[1], 0)];
+      this.activeSlot = 0;
+      this.armorLv = 2;
+      this.helmetLv = 2;
+      this.maxArmor = 90;
+      this.armor = 90;
+      this.glooWalls = 3;
+      this.medkits = 2;
+    }
+
     // Build player character rig
     this.playerRig = createCharacterRig(this.playerLook, false);
     this.playerRig.setWeapon(this.slots[0].weapon, this.slots[0].skin);
     this.px = 0;
-    this.pz = this.isCs ? 28 : 18;
+    this.pz = isLoneWolf ? 24 : this.isCs ? 28 : 18;
     this.py = groundHeightAt(this.px, this.pz, this.mapId);
     this.playerRig.root.position.set(this.px, this.py, this.pz);
     this.scene.add(this.playerRig.root);
@@ -568,9 +638,12 @@ export class MatchEngine3D {
     this.spawnInitialLoots();
     this.spawnBots();
 
-    // Start in Drop Plane for BR modes, Buy Phase for CS modes
+    // Start in Drop Plane for BR modes, Buy Phase for CS modes, Instant Combat for Lone Wolf / Training
     if (this.mode.hasDropPlane) {
       this.startDropPlane();
+    } else if (isLoneWolf) {
+      this.phase = 'combat';
+      this.csBuyTimer = 0;
     } else if (this.isCs) {
       this.phase = 'buy';
       this.csBuyTimer = 12;
@@ -597,11 +670,12 @@ export class MatchEngine3D {
 
   private makeSlot(weapon: WeaponId, skin: WeaponSkinId): WeaponSlotState {
     const def = WEAPONS[weapon];
+    const reserveMult = this.equippedLoadout === 'ammo-belt' ? 1.35 : 1.0;
     return {
       weapon,
       skin,
       ammo: def.magSize,
-      reserve: def.reserveMax,
+      reserve: Math.round(def.reserveMax * reserveMult),
       attachments: {
         muzzle: 'none',
         scope: def.defaultScope || 1,
@@ -618,39 +692,43 @@ export class MatchEngine3D {
   }
 
   private setupLighting(horizColor: string) {
-    const hemi = new THREE.HemisphereLight('#c4dcf5', '#4a3d31', 1.05);
+    const gfx = this.settings.graphics;
+    const hemi = new THREE.HemisphereLight('#c4dcf5', '#4a3d31', gfx === 'low' ? 1.35 : 1.08);
     this.scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight('#fff0d2', 2.45);
+    const sun = new THREE.DirectionalLight('#fff0d2', gfx === 'low' ? 2.1 : 2.4);
     sun.position.set(68, 92, 54);
-    if (!this.isSoftwareGl && this.settings.graphics !== 'low') {
+    const wantShadows = !this.isSoftwareGl && gfx !== 'low' && this.settings.shadows;
+    if (wantShadows) {
       sun.castShadow = true;
-      sun.shadow.mapSize.set(1024, 1024);
+      const shSize = gfx === 'max' ? 1024 : 512;
+      sun.shadow.mapSize.set(shSize, shSize);
       sun.shadow.camera.near = 10;
-      sun.shadow.camera.far = 260;
-      const d = this.arenaHalf * 0.85;
+      sun.shadow.camera.far = 240;
+      const d = this.arenaHalf * 0.78;
       sun.shadow.camera.left = -d;
       sun.shadow.camera.right = d;
       sun.shadow.camera.top = d;
       sun.shadow.camera.bottom = -d;
-      sun.shadow.bias = -0.0005;
-      sun.shadow.normalBias = 0.03;
+      sun.shadow.bias = -0.0008;
+      sun.shadow.normalBias = 0.04;
     }
+    this.sunLight = sun;
     this.scene.add(sun);
 
-    const fill = new THREE.DirectionalLight(horizColor, 0.55);
+    const fill = new THREE.DirectionalLight(horizColor, 0.5);
     fill.position.set(-50, 26, -40);
     this.scene.add(fill);
   }
 
   private buildWorld() {
-    const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
+    const maxAniso = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
     const terrainSize = this.arenaHalf * 2.9;
-    const segs = this.mapId === 'factory' ? 4 : 56;
+    const segs = this.mapId === 'factory' || this.mapId === 'iron-cage' ? 2 : this.settings.graphics === 'low' ? 22 : 32;
     const geo = new THREE.PlaneGeometry(terrainSize, terrainSize, segs, segs);
     geo.rotateX(-Math.PI / 2);
 
-    if (this.mapId !== 'factory') {
+    if (this.mapId !== 'factory' && this.mapId !== 'iron-cage') {
       const pos = geo.attributes.position;
       for (let i = 0; i < pos.count; i++) {
         const vx = pos.getX(i);
@@ -763,7 +841,27 @@ export class MatchEngine3D {
       });
     };
 
-    if (this.mapId === 'factory') {
+    if (this.mapId === 'iron-cage') {
+      // Symmetrical 1v1 Lone Wolf steel duel arena
+      addBuilding(-10, -8, 6.5, 3.6, 2.2, contRed);
+      addBuilding(10, -8, 6.5, 3.6, 2.2, contBlue);
+      addBuilding(-10, 8, 6.5, 3.6, 2.2, contBlue);
+      addBuilding(10, 8, 6.5, 3.6, 2.2, contRed);
+      addBuilding(0, 0, 5.2, 2.1, 5.2, concreteMat, true);
+      addBuilding(-22, 0, 3.2, 4.2, 16, contGreen);
+      addBuilding(22, 0, 3.2, 4.2, 16, contGreen);
+      addSandbags(-5, -16, 0);
+      addSandbags(5, 16, 0);
+      addSandbags(-16, 0, Math.PI / 2);
+      addSandbags(16, 0, Math.PI / 2);
+      [[-4, -20], [4, 20], [-14, -18], [14, 18]].forEach(([x, z]) =>
+        addBuilding(x, z, 2.2, 1.8, 2.2, crateMat),
+      );
+      // Corner floodlight steel pillars
+      [[-32, -32], [32, -32], [-32, 32], [32, 32]].forEach(([x, z]) =>
+        addBuilding(x, z, 2.6, 11.5, 2.6, roofMat),
+      );
+    } else if (this.mapId === 'factory') {
       addBuilding(-16, -12, 9, 4.2, 4, contRed);
       addBuilding(16, -12, 9, 4.2, 4, contBlue);
       addBuilding(-16, 12, 9, 4.2, 4, contGreen);
@@ -794,7 +892,7 @@ export class MatchEngine3D {
         addBuilding(x, z, 2.4, 2.0, 2.4, crateMat),
       );
     } else {
-      // Pulau Api — sprawling iconic Battle Royale island
+      // Solara Island — sprawling iconic Battle Royale island
       addBuilding(0, -12, 12, 5.6, 8, concreteMat, true);
       addBuilding(-38, -22, 14, 6.2, 10, concreteMat, true);
       addBuilding(44, -20, 15, 6.5, 10, concreteMat, true);
@@ -826,12 +924,13 @@ export class MatchEngine3D {
       ].forEach(([x, z]) => addBuilding(x, z, 2.5, 2.1, 2.5, crateMat));
     }
 
-    // Instanced trees
-    if (this.mapId !== 'factory') {
-      const treeCount = this.mapId === 'pulau-api' ? 88 : 52;
-      const trunkGeo = new THREE.CylinderGeometry(0.24, 0.38, 3.4, 6);
+    // Instanced trees (skip on indoor/industrial maps)
+    if (this.mapId !== 'factory' && this.mapId !== 'iron-cage') {
+      const baseCount = this.mapId === 'pulau-api' ? 62 : 40;
+      const treeCount = this.settings.graphics === 'low' ? Math.round(baseCount * 0.65) : baseCount;
+      const trunkGeo = new THREE.CylinderGeometry(0.24, 0.38, 3.4, 5);
       const trunkMat = new THREE.MeshStandardMaterial({ color: '#4d3624', roughness: 0.94 });
-      const foliageGeo = new THREE.ConeGeometry(1.9, 4.8, 7);
+      const foliageGeo = new THREE.ConeGeometry(1.9, 4.8, 6);
       const foliageMat = new THREE.MeshStandardMaterial({
         color: this.mapId === 'lembah-merah' ? '#6d4a30' : '#2e5932',
         roughness: 0.88,
@@ -839,8 +938,6 @@ export class MatchEngine3D {
 
       const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCount);
       const foliage = new THREE.InstancedMesh(foliageGeo, foliageMat, treeCount);
-      trunks.castShadow = !this.isSoftwareGl;
-      foliage.castShadow = !this.isSoftwareGl;
       const dummy = new THREE.Object3D();
       const tint = new THREE.Color();
 
@@ -1157,7 +1254,7 @@ export class MatchEngine3D {
       rig.setWeapon(w, 0);
 
       const spot = this.isCs
-        ? { x: (i - (botCount - 1) / 2) * 5.2, z: -28 + (i % 2) * 4 }
+        ? { x: (i - (botCount - 1) / 2) * 5.2, z: this.mode.id === 'lone-wolf' ? -24 : -28 + (i % 2) * 4 }
         : this.findSafeSpot(24, this.arenaHalf * 0.8);
       const gy = groundHeightAt(spot.x, spot.z, this.mapId);
       rig.root.position.set(spot.x, gy, spot.z);
@@ -1235,6 +1332,15 @@ export class MatchEngine3D {
   public updateSettings(s: GameSettings) {
     this.settings = { ...s };
     audio.setVolume(s.sfxVolume);
+    this.targetFpsCap = s.highFps === 'normal' ? 1 / 61 : 0;
+    const dprCap = s.graphics === 'max' ? 2 : s.graphics === 'high' ? 1.5 : s.graphics === 'medium' ? 1.25 : 1;
+    this.baseDpr = this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, dprCap);
+    this.dynScale = 1;
+    this.renderer.setPixelRatio(this.baseDpr);
+    const wantShadows = !this.isSoftwareGl && s.graphics !== 'low' && s.shadows;
+    this.renderer.shadowMap.enabled = wantShadows;
+    if (this.sunLight) this.sunLight.castShadow = wantShadows;
+    this.renderer.shadowMap.needsUpdate = true;
   }
 
   public setWaypoint(normX: number, normZ: number) {
@@ -1313,7 +1419,9 @@ export class MatchEngine3D {
 
   public activateOperatorSkill() {
     if (this.finished || this.paused || this.skillCooldown > 0 || this.phase === 'plane') return;
-    this.skillCooldown = this.operator.cooldownSec;
+    // Bolt (Rocky) Pet cuts Operator Skill cooldown by 18%
+    const cdMult = this.equippedPet === 'rocky' ? 0.82 : 1.0;
+    this.skillCooldown = Math.round(this.operator.cooldownSec * cdMult);
     this.skillActiveLeft = this.operator.durationSec;
     audio.skillActivate();
 
@@ -1374,23 +1482,9 @@ export class MatchEngine3D {
     const z = this.pz + Math.cos(this.yaw) * dist;
     const gy = groundHeightAt(x, z, this.mapId);
 
-    const mesh = new THREE.Mesh(
-      new THREE.BoxGeometry(4.4, 2.55, 0.48),
-      new THREE.MeshPhysicalMaterial({
-        color: '#22d3ee',
-        emissive: '#0891b2',
-        emissiveIntensity: 0.4,
-        roughness: 0.14,
-        metalness: 0.15,
-        clearcoat: 1,
-        transparent: true,
-        opacity: 0.86,
-      }),
-    );
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(4.4, 2.55, 0.48), this.glooMat);
     mesh.position.set(x, gy + 1.28, z);
     mesh.rotation.y = this.yaw;
-    mesh.castShadow = !this.isSoftwareGl;
-    mesh.receiveShadow = true;
     this.scene.add(mesh);
 
     const hw = Math.abs(Math.cos(this.yaw)) * 2.2 + Math.abs(Math.sin(this.yaw)) * 0.45;
@@ -1501,9 +1595,9 @@ export class MatchEngine3D {
   }
 
   public addAimDelta(dx: number, dy: number) {
-    const baseSens = (this.ads ? 0.0017 : 0.0033) * this.settings.sensitivity;
-    this.yaw -= dx * baseSens;
-    this.pitch = Math.max(-0.55, Math.min(0.68, this.pitch + dy * baseSens));
+    const sensMult = this.ads ? 0.002 * this.settings.adsSensitivity : 0.0033 * this.settings.sensitivity;
+    this.yaw -= dx * sensMult;
+    this.pitch = Math.max(-0.55, Math.min(0.68, this.pitch + dy * sensMult));
   }
 
   public setFiring(active: boolean) {
@@ -1646,39 +1740,84 @@ export class MatchEngine3D {
   /* ================= MAIN LOOP ================= */
   private loop = () => {
     if (this.disposed) return;
-    const dt = Math.min(this.clock.getDelta(), 0.05);
+    const rawDt = this.clock.getDelta();
+    if (this.targetFpsCap > 0) {
+      this.frameAccum += rawDt;
+      if (this.frameAccum < this.targetFpsCap) {
+        this.frameId = requestAnimationFrame(this.loop);
+        return;
+      }
+    }
+    const dt = Math.min(this.targetFpsCap > 0 ? this.frameAccum : rawDt, 0.05);
+    this.frameAccum = 0;
     this.elapsed += dt;
 
     this.fpsFrames++;
-    this.fpsAccum += dt;
-    if (this.fpsAccum >= 0.5) {
+    this.fpsAccum += rawDt;
+    if (this.fpsAccum >= 0.45) {
       this.currentFps = Math.round(this.fpsFrames / this.fpsAccum);
       this.fpsFrames = 0;
       this.fpsAccum = 0;
+
+      // Adaptive Dynamic Resolution keeps gameplay responsive on weaker GPUs
+      if (this.settings.autoResolution && !this.paused && !this.finished) {
+        if (this.currentFps < 40) {
+          this.slowFrames++;
+          this.fastFrames = 0;
+          if (this.slowFrames >= 2 && this.dynScale > 0.65) {
+            this.dynScale = Math.max(0.65, this.dynScale - 0.12);
+            this.renderer.setPixelRatio(Math.max(0.65, this.baseDpr * this.dynScale));
+            this.slowFrames = 0;
+          }
+        } else if (this.currentFps > 58) {
+          this.fastFrames++;
+          this.slowFrames = 0;
+          if (this.fastFrames >= 5 && this.dynScale < 1) {
+            this.dynScale = Math.min(1, this.dynScale + 0.08);
+            this.renderer.setPixelRatio(this.baseDpr * this.dynScale);
+            this.fastFrames = 0;
+          }
+        }
+      }
     }
 
     if (!this.paused && !this.finished) {
       this.update(dt);
+      // Throttle shadow map rebuilds so static scene shadows don't stall every frame
+      if (this.renderer.shadowMap.enabled) {
+        this.shadowAccum += dt;
+        if (this.shadowAccum >= 0.22) {
+          this.shadowAccum = 0;
+          this.renderer.shadowMap.needsUpdate = true;
+        }
+      }
     }
     this.updateCamera(dt);
 
     this.renderer.render(this.scene, this.camera);
 
+    // Emit HUD snapshot ~12-13 Hz so React never chokes 60/120Hz WebGL rendering
     this.hudEmitAccum += dt;
-    if (this.hudEmitAccum >= 0.055) {
+    if (this.hudEmitAccum >= 0.08) {
       this.hudEmitAccum = 0;
       this.emitHud();
     }
 
-    if (this.isSoftwareGl) {
-      this.frameId = afterDraw(this.renderer, this.loop);
-    } else {
-      this.frameId = requestAnimationFrame(this.loop);
-    }
+    this.frameId = requestAnimationFrame(this.loop);
   };
 
   private update(dt: number) {
     this.survivalSec += dt;
+
+    // Frosty (Waggor) Pet auto-generates Gloo Wall every 28s up to 4
+    if (this.equippedPet === 'waggor' && this.phase === 'combat' && this.glooWalls < 4) {
+      this.waggorTimer -= dt;
+      if (this.waggorTimer <= 0) {
+        this.waggorTimer = 28;
+        this.glooWalls++;
+        this.addKillFeed('PET', 'Frosty +1 Gloo Wall!', 'PET', false, true);
+      }
+    }
 
     // Cooldowns & timers
     if (this.skillCooldown > 0) this.skillCooldown = Math.max(0, this.skillCooldown - dt);
@@ -1802,19 +1941,22 @@ export class MatchEngine3D {
   }
 
   private updateAirDropPlayer(dt: number) {
+    // Exact right-handed basis: forward=(sin,0,cos), right=forward×up=(-cos,0,sin)
     let moveX = this.touchMoveX;
     let moveZ = -this.touchMoveY;
     if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) moveZ += 1;
     if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) moveZ -= 1;
-    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) moveX += 1;
-    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) moveX -= 1;
+    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) moveX += 1;
+    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) moveX -= 1;
 
     const fwdX = Math.sin(this.yaw);
     const fwdZ = Math.cos(this.yaw);
-    const rightX = Math.cos(this.yaw);
-    const rightZ = -Math.sin(this.yaw);
+    const rightX = -Math.cos(this.yaw);
+    const rightZ = Math.sin(this.yaw);
 
-    const hSpeed = this.phase === 'skydive' ? 20 : 12;
+    // Skywing (Falco) Pet boosts skydive & parachute speed by +35%
+    const dropBoost = this.equippedPet === 'falco' ? 1.35 : 1.0;
+    const hSpeed = (this.phase === 'skydive' ? 20 : 12) * dropBoost;
     this.px += (fwdX * moveZ + rightX * moveX) * hSpeed * dt;
     this.pz += (fwdZ * moveZ + rightZ * moveX) * hSpeed * dt;
 
@@ -1822,7 +1964,7 @@ export class MatchEngine3D {
     this.px = Math.max(-bound, Math.min(bound, this.px));
     this.pz = Math.max(-bound, Math.min(bound, this.pz));
 
-    const vSpeed = this.phase === 'skydive' ? -15 : -5.8;
+    const vSpeed = (this.phase === 'skydive' ? -15 : -5.8) * dropBoost;
     this.py += vSpeed * dt;
     this.dropSpeed = Math.round(Math.abs(vSpeed) * 3.6);
 
@@ -1857,11 +1999,11 @@ export class MatchEngine3D {
   private updateVehicleDrive(dt: number) {
     const v = this.activeVehicle!;
     let throttle = -this.touchMoveY;
-    let steer = -this.touchMoveX;
+    let steer = this.touchMoveX;
     if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) throttle += 1;
     if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) throttle -= 1;
-    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) steer += 1;
-    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) steer -= 1;
+    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) steer += 1;
+    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) steer -= 1;
     const boost = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
 
     const maxSpd = boost ? 26 : 19;
@@ -1874,7 +2016,8 @@ export class MatchEngine3D {
 
     if (Math.abs(v.speed) > 0.6) {
       const dirSign = v.speed >= 0 ? 1 : -1;
-      v.yaw += steer * 2.15 * dirSign * Math.min(1, Math.abs(v.speed) / 8) * dt;
+      // Right steer decreases yaw (clockwise from above)
+      v.yaw -= steer * 2.15 * dirSign * Math.min(1, Math.abs(v.speed) / 8) * dt;
     }
 
     const nx = v.x + Math.sin(v.yaw) * v.speed * dt;
@@ -1920,11 +2063,11 @@ export class MatchEngine3D {
 
   private updatePlayerMovement(dt: number) {
     let fwdInput = -this.touchMoveY;
-    let rightInput = -this.touchMoveX;
+    let rightInput = this.touchMoveX;
     if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) fwdInput += 1;
     if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) fwdInput -= 1;
-    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) rightInput += 1;
-    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) rightInput -= 1;
+    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) rightInput += 1;
+    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) rightInput -= 1;
 
     let moveX = 0;
     let moveZ = 0;
@@ -1943,8 +2086,9 @@ export class MatchEngine3D {
         const nr = rightInput / Math.max(1, mag);
         const sinY = Math.sin(this.yaw);
         const cosY = Math.cos(this.yaw);
-        moveX = sinY * nf + cosY * nr;
-        moveZ = cosY * nf - sinY * nr;
+        // Exact right-handed basis: forward=(sinY,0,cosY), right=forward×up=(-cosY,0,sinY)
+        moveX = sinY * nf - cosY * nr;
+        moveZ = cosY * nf + sinY * nr;
       }
 
       const wantSprint = (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')) && fwdInput > 0.2 && !this.ads && !this.crouching;
@@ -2055,11 +2199,13 @@ export class MatchEngine3D {
         this.healing = false;
         if (this.healKind === 'medkit' && this.medkits > 0) {
           this.medkits--;
-          this.hp = Math.min(this.maxHp, this.hp + 75);
+          const medBonus = this.equippedPet === 'fox' ? 25 : 0;
+          this.hp = Math.min(this.maxHp, this.hp + 75 + medBonus);
+          if (this.equippedPet === 'ottero') this.ep = Math.min(this.maxEp, this.ep + 25);
         } else if (this.healKind === 'inhaler' && this.inhalers > 0) {
           this.inhalers--;
           this.hp = Math.min(this.maxHp, this.hp + 25);
-          this.ep = Math.min(this.maxEp, this.ep + 45);
+          this.ep = Math.min(this.maxEp, this.ep + 45 + (this.equippedPet === 'ottero' ? 25 : 0));
         } else if (this.healKind === 'repair' && this.repairKits > 0) {
           this.repairKits--;
           this.armor = Math.min(this.maxArmor, this.armor + 60);
@@ -2358,14 +2504,18 @@ export class MatchEngine3D {
 
       bot.rig.root.position.set(bot.x, bot.y, bot.z);
       bot.rig.root.rotation.y = bot.yaw;
-      bot.rig.updateAnimation({
-        dt,
-        time: this.elapsed,
-        speed: Math.hypot(bot.vx, bot.vz) / 8,
-        crouching: bot.hp < 35,
-        aiming: targetDist < 36 && !blockedBySmoke,
-        hasWeapon: true,
-      });
+      // Distance-based animation LOD keeps FPS high when many bots are alive
+      const distToPlayer = Math.hypot(bot.x - this.px, bot.z - this.pz);
+      if (distToPlayer < 48 || (this.botAnimTick++ & 3) === 0) {
+        bot.rig.updateAnimation({
+          dt: distToPlayer < 48 ? dt : dt * 3,
+          time: this.elapsed,
+          speed: Math.hypot(bot.vx, bot.vz) / 8,
+          crouching: bot.hp < 35,
+          aiming: targetDist < 36 && !blockedBySmoke,
+          hasWeapon: true,
+        });
+      }
 
       if (targetBot && targetBot.hp <= 0) continue;
     }
@@ -2510,7 +2660,7 @@ export class MatchEngine3D {
 
     if (isPlayer) {
       this.kills++;
-      if (this.isCs) this.csCash += 350;
+      if (this.isCs) this.csCash += this.equippedLoadout === 'bounty' ? 550 : 350;
       this.multiKillCount++;
       this.multiKillTimer = 6.5;
 
@@ -2685,7 +2835,8 @@ export class MatchEngine3D {
     this.cameraShake = Math.max(this.cameraShake, 0.22);
 
     if (fromAngleRad !== undefined) {
-      const rel = fromAngleRad - this.yaw;
+      // Positive angle = target is to the player's RIGHT on screen
+      const rel = this.yaw - fromAngleRad;
       this.damageIndicators.push({ id: this.nextId++, angleRad: rel, life: 0.95 });
     }
 
@@ -2709,14 +2860,29 @@ export class MatchEngine3D {
   private startNextCsRound() {
     this.csRound++;
     this.csRoundResult = null;
-    this.phase = 'buy';
-    this.csBuyTimer = 12;
+    const isLoneWolf = this.mode.id === 'lone-wolf';
+    this.phase = isLoneWolf ? 'combat' : 'buy';
+    this.csBuyTimer = isLoneWolf ? 0 : 12;
     this.hp = this.maxHp;
+    this.armorLv = isLoneWolf ? 2 : this.armorLv;
+    this.helmetLv = isLoneWolf ? 2 : this.helmetLv;
+    this.maxArmor = this.armorLv === 3 ? 120 : this.armorLv === 2 ? 90 : 60;
     this.armor = this.armorLv > 0 ? this.maxArmor : 0;
     this.px = 0;
-    this.pz = 28;
+    this.pz = isLoneWolf ? 24 : 28;
     this.py = groundHeightAt(this.px, this.pz, this.mapId);
     this.yaw = Math.PI;
+
+    if (isLoneWolf) {
+      const pair = LONE_WOLF_LOADOUTS[Math.floor((this.csRound - 1) / 2) % LONE_WOLF_LOADOUTS.length];
+      this.slots[0] = this.makeSlot(pair[0], this.slots[0].skin);
+      this.slots[1] = this.makeSlot(pair[1], 0);
+      this.activeSlot = 0;
+      this.playerRig.setWeapon(pair[0], this.slots[0].skin);
+      this.glooWalls = 3;
+      this.medkits = 2;
+    }
+
     this.slots.forEach((s) => {
       s.ammo = this.effectiveMagSize(s);
       s.reserve = WEAPONS[s.weapon].reserveMax;
@@ -2727,7 +2893,7 @@ export class MatchEngine3D {
       b.alive = true;
       b.hp = b.maxHp;
       b.x = (i - (botCount - 1) / 2) * 5.2;
-      b.z = -28 + (i % 2) * 4;
+      b.z = isLoneWolf ? -24 : -28 + (i % 2) * 4;
       b.y = groundHeightAt(b.x, b.z, this.mapId);
       b.rig.root.position.set(b.x, b.y, b.z);
       b.rig.root.visible = true;
@@ -2846,11 +3012,13 @@ export class MatchEngine3D {
             : type === 'dust'
               ? this.dustMat
               : this.sparkMat;
-    for (let i = 0; i < count; i++) {
+    const budget = Math.max(0, 42 - this.particles.length);
+    const useCount = Math.min(count, budget);
+    for (let i = 0; i < useCount; i++) {
       const m = new THREE.Mesh(this.particleGeo, mat);
       m.position.set(x, y, z);
       this.scene.add(m);
-      const life = 0.25 + Math.random() * 0.35;
+      const life = 0.22 + Math.random() * 0.28;
       this.particles.push({
         mesh: m,
         vx: (Math.random() - 0.5) * (type === 'fire' ? 14 : 7),
@@ -2949,8 +3117,9 @@ export class MatchEngine3D {
 
       const sinY = Math.sin(this.yaw);
       const cosY = Math.cos(this.yaw);
-      const rightX = cosY;
-      const rightZ = -sinY;
+      // Right over-the-shoulder vector: forward×up = (-cosY, 0, sinY)
+      const rightX = -cosY;
+      const rightZ = sinY;
 
       targetPos = _v1.set(
         this.px - sinY * dist + rightX * shoulder,
@@ -3006,7 +3175,8 @@ export class MatchEngine3D {
 
     const aliveEnemies = this.bots.filter((b) => b.alive).length;
     const placement = booyah ? 1 : aliveEnemies + 1;
-    const goldEarned = this.mode.id === 'training' ? 50 : (booyah ? 520 : 100) + this.kills * 75 + Math.round(this.damageDealt * 0.12);
+    const rawGold = this.mode.id === 'training' ? 50 : (booyah ? 520 : 100) + this.kills * 75 + Math.round(this.damageDealt * 0.12);
+    const goldEarned = this.equippedLoadout === 'bounty' ? Math.round(rawGold * 1.5) : rawGold;
     const rubyEarned = this.mode.id === 'training' ? 0 : booyah ? 28 : Math.min(12, this.kills * 2);
     const expEarned = this.mode.id === 'training' ? 20 : (booyah ? 200 : 50) + this.kills * 32;
     const rankDelta = this.mode.ranked ? (booyah ? 48 : Math.max(-24, Math.round(14 - placement * 2.5 + this.kills * 7))) : 0;
@@ -3071,7 +3241,8 @@ export class MatchEngine3D {
         normX: this.waypointPos.x / this.arenaHalf,
         normZ: this.waypointPos.z / this.arenaHalf,
         distanceM: Math.round(Math.hypot(dx, dz)),
-        angleRel: Math.atan2(dx, dz) - this.yaw,
+        // Positive angle = waypoint is to the player's RIGHT on screen
+        angleRel: this.yaw - Math.atan2(dx, dz),
       };
     }
 

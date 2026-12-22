@@ -1,0 +1,390 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ==================== PRIMITIVE HELPERS ====================
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidPid(pid) {
+      return pid is string && pid.size() >= 6 && pid.size() <= 16 && pid.matches('^[0-9]+$');
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (
+          request.auth.token.email_verified == true &&
+          request.auth.token.email == 'saominaja@gmail.com'
+        )
+      );
+    }
+
+    function isValidHex(val) {
+      return val is string && val.size() == 7 && val.matches('^#[0-9a-fA-F]{6}$');
+    }
+
+    function isValidAvatar(av) {
+      return av in ['none', 'face', 'flame', 'shield', 'gem', 'trophy', 'person', 'wheel'];
+    }
+
+    function isValidLook(look) {
+      return look is map &&
+        look.keys().hasAll(['hair', 'jacket', 'scarf', 'pants', 'boots', 'glasses']) &&
+        look.keys().hasOnly(['hair', 'jacket', 'scarf', 'pants', 'boots', 'glasses']) &&
+        isValidHex(look.hair) &&
+        isValidHex(look.jacket) &&
+        isValidHex(look.scarf) &&
+        isValidHex(look.pants) &&
+        isValidHex(look.boots) &&
+        (isValidHex(look.glasses) || look.glasses == 'none');
+    }
+
+    // ==================== ENTITY VALIDATION BLUEPRINTS ====================
+    function isValidPlayer(data) {
+      return data.keys().hasAll([
+          'uid', 'playerId', 'nickname', 'accountType', 'role',
+          'gold', 'ruby', 'level', 'exp', 'rank', 'createdAt', 'lastLogin'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'playerId', 'nickname', 'accountType', 'email', 'role',
+          'gold', 'ruby', 'level', 'exp', 'rank', 'rankPoints',
+          'wins', 'matches', 'totalKills', 'lastRedeem',
+          'createdAt', 'lastLogin'
+        ]) &&
+        isValidId(data.uid) &&
+        isValidPid(data.playerId) &&
+        data.nickname is string && data.nickname.size() >= 2 && data.nickname.size() <= 24 &&
+        data.accountType in ['email', 'guest'] &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
+        data.role in ['player', 'admin'] &&
+        data.gold is int && data.gold >= 0 && data.gold <= 2000000 &&
+        data.ruby is int && data.ruby >= 0 && data.ruby <= 200000 &&
+        data.level is int && data.level >= 1 && data.level <= 200 &&
+        data.exp is int && data.exp >= 0 && data.exp <= 100000 &&
+        data.rank is string && data.rank.size() >= 3 && data.rank.size() <= 32 &&
+        (!('rankPoints' in data) || (data.rankPoints is int && data.rankPoints >= 0 && data.rankPoints <= 50000)) &&
+        (!('wins' in data) || (data.wins is int && data.wins >= 0 && data.wins <= 100000)) &&
+        (!('matches' in data) || (data.matches is int && data.matches >= 0 && data.matches <= 200000)) &&
+        (!('totalKills' in data) || (data.totalKills is int && data.totalKills >= 0 && data.totalKills <= 500000)) &&
+        (!('lastRedeem' in data) || (data.lastRedeem is string && data.lastRedeem.size() >= 1 && data.lastRedeem.size() <= 64 && data.lastRedeem.matches('^[a-zA-Z0-9_\\-]+$'))) &&
+        data.createdAt is timestamp &&
+        data.lastLogin is timestamp;
+    }
+
+    function isValidProfile(data) {
+      return data.keys().hasAll(['uid', 'playerId', 'nickname', 'level', 'rank', 'av', 'wp', 'look', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'playerId', 'nickname', 'level', 'rank', 'av', 'wp', 'look', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        isValidPid(data.playerId) &&
+        data.nickname is string && data.nickname.size() >= 2 && data.nickname.size() <= 24 &&
+        data.level is int && data.level >= 1 && data.level <= 200 &&
+        data.rank is string && data.rank.size() >= 3 && data.rank.size() <= 32 &&
+        isValidAvatar(data.av) &&
+        data.wp is string && data.wp.size() <= 24 &&
+        isValidLook(data.look) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGlobalChat(data) {
+      return data.keys().hasAll(['uid', 'name', 'av', 'msg', 't']) &&
+        data.keys().hasOnly(['uid', 'name', 'av', 'look', 'msg', 't']) &&
+        isValidId(data.uid) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 24 &&
+        isValidAvatar(data.av) &&
+        (!('look' in data) || data.look == null || isValidLook(data.look)) &&
+        data.msg is string && data.msg.size() >= 1 && data.msg.size() <= 140 &&
+        data.t is timestamp;
+    }
+
+    function isValidRedeem(data) {
+      return data.keys().hasAll(['uid', 'code', 't']) &&
+        data.keys().hasOnly(['uid', 'code', 't']) &&
+        isValidId(data.uid) &&
+        data.code is string && data.code.size() >= 3 && data.code.size() <= 64 && data.code.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.t is timestamp;
+    }
+
+    function isValidFriendReq(data) {
+      return data.keys().hasAll(['from', 'fromName', 'fromPid', 'to', 'toName', 'toPid', 'status', 't']) &&
+        data.keys().hasOnly(['from', 'fromName', 'fromPid', 'to', 'toName', 'toPid', 'status', 't']) &&
+        isValidId(data.from) &&
+        data.fromName is string && data.fromName.size() >= 1 && data.fromName.size() <= 24 &&
+        isValidPid(data.fromPid) &&
+        isValidId(data.to) &&
+        data.toName is string && data.toName.size() >= 1 && data.toName.size() <= 24 &&
+        isValidPid(data.toPid) &&
+        data.status in ['pending', 'accepted', 'declined'] &&
+        data.t is timestamp;
+    }
+
+    function isValidInvite(data) {
+      return data.keys().hasAll(['from', 'fromName', 'to', 'toName', 'size', 'status', 't']) &&
+        data.keys().hasOnly(['from', 'fromName', 'to', 'toName', 'size', 'status', 't']) &&
+        isValidId(data.from) &&
+        data.fromName is string && data.fromName.size() >= 1 && data.fromName.size() <= 24 &&
+        isValidId(data.to) &&
+        data.toName is string && data.toName.size() >= 1 && data.toName.size() <= 24 &&
+        data.size is int && data.size >= 2 && data.size <= 5 &&
+        data.status in ['pending', 'accepted', 'declined', 'left'] &&
+        data.t is timestamp;
+    }
+
+    // ==================== /players/{uid} (PRIVATE + PII) ====================
+    match /players/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(uid) &&
+        isOwner(uid) &&
+        isValidPlayer(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().role == 'player' &&
+        incoming().gold <= 5000 &&
+        incoming().ruby <= 250 &&
+        incoming().level == 1 &&
+        incoming().exp == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().lastLogin == request.time;
+
+      allow update: if isValidId(uid) &&
+        isSignedIn() &&
+        isValidPlayer(incoming()) && (
+          isAdmin() ||
+          // Action: Player progress & profile sync (cannot change role, uid, playerId, accountType, email, createdAt)
+          (
+            isOwner(uid) &&
+            incoming().uid == existing().uid &&
+            incoming().playerId == existing().playerId &&
+            incoming().accountType == existing().accountType &&
+            incoming().role == existing().role &&
+            incoming().createdAt == existing().createdAt &&
+            (!('email' in existing()) || incoming().email == existing().email) &&
+            incoming().lastLogin == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'nickname', 'gold', 'ruby', 'level', 'exp', 'rank',
+              'rankPoints', 'wins', 'matches', 'totalKills', 'lastLogin'
+            ])
+          ) ||
+          // Action: Atomic redeem claim reward increment
+          (
+            isOwner(uid) &&
+            incoming().uid == existing().uid &&
+            incoming().role == existing().role &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().gold >= existing().gold &&
+            incoming().gold <= existing().gold + 50000 &&
+            incoming().ruby >= existing().ruby &&
+            incoming().ruby <= existing().ruby + 5000 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['gold', 'ruby', 'lastRedeem']) &&
+            existsAfter(/databases/$(database)/documents/redeems/$(uid + '_' + incoming().lastRedeem))
+          )
+        );
+
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    // ==================== /profiles/{uid} (PUBLIC NON-PII CARD) ====================
+    match /profiles/{uid} {
+      allow get: if isValidId(uid) && isSignedIn();
+      allow list: if isSignedIn() && (
+        resource.data.uid == request.auth.uid ||
+        (request.query.limit != null && request.query.limit <= 5) ||
+        isAdmin()
+      );
+
+      allow create: if isValidId(uid) &&
+        isOwner(uid) &&
+        isValidProfile(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(uid) &&
+        isSignedIn() &&
+        isValidProfile(incoming()) && (
+          isAdmin() ||
+          (
+            isOwner(uid) &&
+            incoming().uid == existing().uid &&
+            incoming().playerId == existing().playerId &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'nickname', 'level', 'rank', 'av', 'wp', 'look', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(uid) && (isOwner(uid) || isAdmin());
+    }
+
+    // ==================== /globalChat/{msgId} ====================
+    match /globalChat/{msgId} {
+      allow get: if isValidId(msgId) && isSignedIn();
+      allow list: if isSignedIn() && (
+        (request.query.limit != null && request.query.limit <= 50) ||
+        isAdmin()
+      );
+
+      allow create: if isValidId(msgId) &&
+        isSignedIn() &&
+        isValidGlobalChat(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().t == request.time;
+
+      allow update: if false;
+      allow delete: if isValidId(msgId) && isSignedIn() && (existing().uid == request.auth.uid || isAdmin());
+    }
+
+    // ==================== /redeems/{redeemId} ====================
+    match /redeems/{redeemId} {
+      allow get: if isValidId(redeemId) && isSignedIn() && (
+        (resource == null && redeemId.matches('^' + request.auth.uid + '_[a-zA-Z0-9_\\-]+$')) ||
+        (resource != null && existing().uid == request.auth.uid) ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+
+      allow create: if isValidId(redeemId) &&
+        isSignedIn() &&
+        isValidRedeem(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        redeemId == request.auth.uid + '_' + incoming().code &&
+        incoming().t == request.time &&
+        existsAfter(/databases/$(database)/documents/players/$(request.auth.uid)) &&
+        getAfter(/databases/$(database)/documents/players/$(request.auth.uid)).data.lastRedeem == incoming().code;
+
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // ==================== /friendReqs/{reqId} ====================
+    match /friendReqs/{reqId} {
+      allow get: if isValidId(reqId) && isSignedIn() && (
+        existing().from == request.auth.uid ||
+        existing().to == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.from == request.auth.uid ||
+        resource.data.to == request.auth.uid ||
+        isAdmin()
+      );
+
+      allow create: if isValidId(reqId) &&
+        isSignedIn() &&
+        isValidFriendReq(incoming()) &&
+        incoming().from == request.auth.uid &&
+        incoming().to != request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().t == request.time &&
+        exists(/databases/$(database)/documents/profiles/$(incoming().to));
+
+      allow update: if isValidId(reqId) &&
+        isSignedIn() &&
+        isValidFriendReq(incoming()) && (
+          isAdmin() ||
+          (
+            existing().to == request.auth.uid &&
+            existing().status == 'pending' &&
+            incoming().status in ['accepted', 'declined'] &&
+            incoming().from == existing().from &&
+            incoming().to == existing().to &&
+            incoming().t == existing().t &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+          )
+        );
+
+      allow delete: if isValidId(reqId) && isSignedIn() && (
+        existing().from == request.auth.uid ||
+        existing().to == request.auth.uid ||
+        isAdmin()
+      );
+    }
+
+    // ==================== /invites/{inviteId} ====================
+    match /invites/{inviteId} {
+      allow get: if isValidId(inviteId) && isSignedIn() && (
+        existing().from == request.auth.uid ||
+        existing().to == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.from == request.auth.uid ||
+        resource.data.to == request.auth.uid ||
+        isAdmin()
+      );
+
+      allow create: if isValidId(inviteId) &&
+        isSignedIn() &&
+        isValidInvite(incoming()) &&
+        incoming().from == request.auth.uid &&
+        incoming().to != request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().t == request.time &&
+        exists(/databases/$(database)/documents/profiles/$(incoming().to));
+
+      allow update: if isValidId(inviteId) &&
+        isSignedIn() &&
+        isValidInvite(incoming()) && (
+          isAdmin() ||
+          // Action: Recipient responds to pending invite
+          (
+            existing().to == request.auth.uid &&
+            existing().status == 'pending' &&
+            incoming().status in ['accepted', 'declined'] &&
+            incoming().from == existing().from &&
+            incoming().to == existing().to &&
+            incoming().size == existing().size &&
+            incoming().t == existing().t &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+          ) ||
+          // Action: Either participant leaves/cancels active invite
+          (
+            (existing().from == request.auth.uid || existing().to == request.auth.uid) &&
+            existing().status in ['pending', 'accepted'] &&
+            incoming().status == 'left' &&
+            incoming().from == existing().from &&
+            incoming().to == existing().to &&
+            incoming().size == existing().size &&
+            incoming().t == existing().t &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+          )
+        );
+
+      allow delete: if isValidId(inviteId) && isSignedIn() && (
+        existing().from == request.auth.uid ||
+        existing().to == request.auth.uid ||
+        isAdmin()
+      );
+    }
+
+    // ==================== /admins/{uid} (NO CLIENT WRITES) ====================
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && isOwner(uid);
+      allow list, create, update, delete: if false;
+    }
+  }
+}
