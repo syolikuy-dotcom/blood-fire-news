@@ -8,6 +8,7 @@ import { MatchHUD } from './components/MatchHUD';
 import { ArmoryOverlay, PageHeader, ProfileOverlay, VaultOverlay } from './components/Overlays';
 import { RedeemCenter } from './components/RedeemCenter';
 import {
+  DAILY_MISSIONS,
   DEFAULT_LOOK,
   GAME_MODES,
   LOADOUT_PERKS,
@@ -20,6 +21,7 @@ import {
   getRankLabel,
 } from './data/catalog';
 import { audio } from './services/audio';
+import { getT } from './services/i18n';
 import { loadSettings, saveSettings } from './services/settings';
 import {
   claimRemoteRedeem,
@@ -155,6 +157,7 @@ export default function App() {
     );
     ctrl.setHeroLook(profileRef.current.look);
     ctrl.setHeroWeapon(profileRef.current.equippedWeapon);
+    ctrl.setHeroPet(profileRef.current.equippedPet || 'falco');
     ctrl.setShowcaseWeapon(armoryWeapon, armorySkin);
     lobbyCtrlRef.current = ctrl;
 
@@ -191,6 +194,10 @@ export default function App() {
   useEffect(() => {
     lobbyCtrlRef.current?.setHeroWeapon(profile.equippedWeapon);
   }, [profile.equippedWeapon, page]);
+
+  useEffect(() => {
+    lobbyCtrlRef.current?.setHeroPet(profile.equippedPet || 'falco');
+  }, [profile.equippedPet, page]);
 
   useEffect(() => {
     lobbyCtrlRef.current?.setShowcaseWeapon(armoryWeapon, armorySkin);
@@ -280,19 +287,19 @@ export default function App() {
           ...prev,
           {
             id: nid,
-            text: `${req.name} ingin berteman denganmu`,
+            text: settings.language === 'id' ? `${req.name} ingin berteman denganmu` : `${req.name} sent you a friend request`,
             actions: [
               {
-                label: 'TERIMA',
+                label: settings.language === 'id' ? 'TERIMA' : 'ACCEPT',
                 variant: 'accept',
                 onClick: () => {
                   if (req.docId) respondFriendReq(req.docId, 'accepted');
                   setNotifs((n) => n.filter((x) => x.id !== nid));
-                  pushToast(`Berteman dengan ${req.name}`, 'success');
+                  pushToast(settings.language === 'id' ? `Berteman dengan ${req.name}` : `Friends with ${req.name}`, 'success');
                 },
               },
               {
-                label: 'TOLAK',
+                label: settings.language === 'id' ? 'TOLAK' : 'DECLINE',
                 variant: 'decline',
                 onClick: () => {
                   if (req.docId) respondFriendReq(req.docId, 'declined');
@@ -309,21 +316,21 @@ export default function App() {
           ...prev,
           {
             id: nid,
-            text: `${inv.fromName} mengundangmu masuk ke tim`,
+            text: settings.language === 'id' ? `${inv.fromName} mengundangmu masuk ke tim` : `${inv.fromName} invited you to a squad`,
             actions: [
               {
-                label: 'GABUNG',
+                label: settings.language === 'id' ? 'GABUNG' : 'JOIN',
                 variant: 'accept',
                 onClick: () => {
                   respondTeamInvite(inv.id, 'accepted');
                   setTeamSize(Math.max(2, inv.size));
                   setTeamMembers([{ uid: inv.from, name: inv.fromName, look: DEFAULT_LOOK }]);
                   setNotifs((n) => n.filter((x) => x.id !== nid));
-                  pushToast(`Bergabung ke tim ${inv.fromName}`, 'success');
+                  pushToast(settings.language === 'id' ? `Bergabung ke tim ${inv.fromName}` : `Joined ${inv.fromName}'s squad`, 'success');
                 },
               },
               {
-                label: 'TOLAK',
+                label: settings.language === 'id' ? 'TOLAK' : 'DECLINE',
                 variant: 'decline',
                 onClick: () => {
                   respondTeamInvite(inv.id, 'declined');
@@ -380,7 +387,7 @@ export default function App() {
       setProfile(prof);
       saveLocalProfile(prof);
       setPage('lobby');
-      pushToast(`Selamat datang kembali, ${prof.nickname}!`, 'success');
+      pushToast(settings.language === 'id' ? `Selamat datang kembali, ${prof.nickname}!` : `Welcome back, ${prof.nickname}!`, 'success');
       return null;
     } catch (e) {
       return friendlyError(e);
@@ -393,7 +400,7 @@ export default function App() {
       setProfile(prof);
       saveLocalProfile(prof);
       setPage('lobby');
-      pushToast('Akun STRIKEPOINT berhasil dibuat!', 'success');
+      pushToast(settings.language === 'id' ? 'Akun STRIKEPOINT berhasil dibuat!' : 'STRIKEPOINT account created!', 'success');
       return null;
     } catch (e) {
       return friendlyError(e);
@@ -406,7 +413,7 @@ export default function App() {
       setProfile(prof);
       saveLocalProfile(prof);
       setPage('lobby');
-      pushToast(`Masuk sebagai ${prof.nickname}`, 'success');
+      pushToast(settings.language === 'id' ? `Masuk sebagai ${prof.nickname}` : `Signed in as ${prof.nickname}`, 'success');
       return null;
     } catch (e) {
       return friendlyError(e);
@@ -418,7 +425,7 @@ export default function App() {
     if (existing) {
       setProfile(existing);
       setPage('lobby');
-      pushToast(`Selamat datang kembali, ${existing.nickname}!`, 'success');
+      pushToast(settings.language === 'id' ? `Selamat datang kembali, ${existing.nickname}!` : `Welcome back, ${existing.nickname}!`, 'success');
       return;
     }
     const pool = ['Blaze', 'Shadow', 'Viper', 'Ghost', 'Raven', 'Storm', 'Garuda', 'Fang'];
@@ -427,13 +434,17 @@ export default function App() {
     setProfile(prof);
     saveLocalProfile(prof);
     setPage('lobby');
-    pushToast(`Akun lokal siap: ${nick}`, 'success');
+    pushToast(settings.language === 'id' ? `Akun lokal siap: ${nick}` : `Local profile ready: ${nick}`, 'success');
   };
 
   const handleToggleSound = () => {
     const next = audio.toggle();
     setSoundOn(next);
-    pushToast(next ? 'Suara aktif' : 'Suara dibisukan', 'info', 1400);
+    pushToast(
+      settings.language === 'id' ? (next ? 'Suara aktif' : 'Suara dibisukan') : (next ? 'Audio enabled' : 'Audio muted'),
+      'info',
+      1400,
+    );
   };
 
   const handleUpdateSettings = (patch: Partial<GameSettings>) => {
@@ -450,19 +461,19 @@ export default function App() {
   const handleSelectOperator = (id: OperatorSkillId) => {
     const op = OPERATORS.find((x) => x.id === id);
     updateProfile((p) => ({ ...p, operatorSkill: id }));
-    if (op) pushToast(`Operator ${op.name} (${op.skillName}) siap dipakai!`, 'success');
+    if (op) pushToast(settings.language === 'id' ? `Operator ${op.name} (${op.skillName}) siap dipakai!` : `Operator ${op.name} ready!`, 'success');
   };
 
   const handleSelectPet = (id: PetId) => {
     const pet = PETS.find((x) => x.id === id);
     updateProfile((p) => ({ ...p, equippedPet: id }));
-    if (pet) pushToast(`Pet ${pet.name} (${pet.skillName}) aktif!`, 'success');
+    if (pet) pushToast(settings.language === 'id' ? `Pet ${pet.name} (${pet.skillName}) aktif!` : `Companion ${pet.name} equipped!`, 'success');
   };
 
   const handleSelectLoadout = (id: LoadoutPerkId) => {
     const lk = LOADOUT_PERKS.find((x) => x.id === id);
     updateProfile((p) => ({ ...p, equippedLoadout: id }));
-    if (lk) pushToast(`Loadout ${lk.name} terpasang!`, 'success');
+    if (lk) pushToast(settings.language === 'id' ? `Loadout ${lk.name} terpasang!` : `Loadout ${lk.name} equipped!`, 'success');
   };
 
   const handleClaimMail = (mail: MailItem) => {
@@ -478,7 +489,7 @@ export default function App() {
       };
     });
     audio.victory();
-    pushToast(`Hadiah pesan "${mail.title}" diklaim!`, 'success');
+    pushToast(settings.language === 'id' ? `Hadiah pesan "${mail.title}" diklaim!` : `Claimed "${mail.title}" rewards!`, 'success');
   };
 
   const handleClaimAllMails = (mails: MailItem[]) => {
@@ -498,7 +509,7 @@ export default function App() {
       };
     });
     audio.victory();
-    pushToast(`${fresh.length} hadiah kotak pesan diklaim! +${totalGold.toLocaleString('id-ID')}G`, 'success');
+    pushToast(settings.language === 'id' ? `${fresh.length} hadiah kotak pesan diklaim! +${totalGold.toLocaleString('id-ID')}G` : `Claimed ${fresh.length} mail rewards! +${totalGold.toLocaleString('en-US')}G`, 'success');
   };
 
   const handleCreateGuild = (name: string, tag: string, motto: string) => {
@@ -518,12 +529,12 @@ export default function App() {
     };
     updateProfile((p) => ({ ...p, guild }));
     audio.victory();
-    pushToast(`Bergabung ke Guild [${tag}] ${name}!`, 'success');
+    pushToast(settings.language === 'id' ? `Bergabung ke Guild [${tag}] ${name}!` : `Joined Guild [${tag}] ${name}!`, 'success');
   };
 
   const handleLeaveGuild = () => {
     updateProfile((p) => ({ ...p, guild: null }));
-    pushToast('Kamu keluar dari Guild', 'info');
+    pushToast(settings.language === 'id' ? 'Kamu keluar dari Guild' : 'You left the Guild', 'info');
   };
 
   const handleClaimGuildWeekly = () => {
@@ -535,7 +546,7 @@ export default function App() {
       guild: p.guild ? { ...p.guild, weeklyClaimed: true } : null,
     }));
     audio.victory();
-    pushToast('Hadiah mingguan Guild diklaim! +800 Gold, +25 Ruby', 'success');
+    pushToast(settings.language === 'id' ? 'Hadiah mingguan Guild diklaim! +800 Gold, +25 Ruby' : 'Weekly Guild rewards claimed! +800 Gold, +25 Ruby', 'success');
   };
 
   const handleToggleFullscreen = async () => {
@@ -556,23 +567,28 @@ export default function App() {
 
   const handleResetLook = () => {
     updateProfile((p) => ({ ...p, look: { ...DEFAULT_LOOK } }));
-    pushToast('Tampilan dikembalikan ke default', 'info');
+    pushToast(settings.language === 'id' ? 'Tampilan dikembalikan ke default' : 'Appearance reset to default', 'info');
   };
 
   const handleEquipWeapon = (weapon: WeaponId, skin: WeaponSkinId) => {
     updateProfile((p) => ({ ...p, equippedWeapon: { weapon, skin } }));
-    pushToast(`${WEAPONS[weapon].name} dipakai`, 'success');
+    pushToast(settings.language === 'id' ? `${WEAPONS[weapon].name} dipakai` : `${WEAPONS[weapon].name} equipped`, 'success');
   };
 
   const handleUnequipWeapon = () => {
     updateProfile((p) => ({ ...p, equippedWeapon: null }));
-    pushToast('Senjata dilepas', 'info');
+    pushToast(settings.language === 'id' ? 'Senjata dilepas' : 'Weapon unequipped', 'info');
   };
 
   const handleBuySkin = (weapon: WeaponId, skin: WeaponSkinId, currency: 'gold' | 'ruby', cost: number) => {
     const curBal = currency === 'gold' ? profile.gold : profile.ruby;
     if (curBal < cost) {
-      pushToast(`${currency === 'gold' ? 'Gold' : 'Ruby'} tidak cukup!`, 'warning');
+      pushToast(
+        settings.language === 'id'
+          ? `${currency === 'gold' ? 'Gold' : 'Ruby'} tidak cukup!`
+          : `Not enough ${currency === 'gold' ? 'Gold' : 'Ruby'}!`,
+        'warning',
+      );
       return;
     }
     const key = `${weapon}:${skin}`;
@@ -584,16 +600,21 @@ export default function App() {
       equippedWeapon: { weapon, skin },
     }));
     audio.victory();
-    pushToast(`Skin ${WEAPONS[weapon].name} terbuka & dipakai!`, 'success');
+    pushToast(
+      settings.language === 'id'
+        ? `Skin ${WEAPONS[weapon].name} terbuka & dipakai!`
+        : `${WEAPONS[weapon].name} skin unlocked & equipped!`,
+      'success',
+    );
   };
 
   const handleBuyShopItem = (item: ShopItem) => {
     if (item.priceGold && profile.gold < item.priceGold) {
-      pushToast('Gold tidak cukup!', 'warning');
+      pushToast(settings.language === 'id' ? 'Gold tidak cukup!' : 'Not enough Gold!', 'warning');
       return;
     }
     if (item.priceRuby && profile.ruby < item.priceRuby) {
-      pushToast('Ruby tidak cukup!', 'warning');
+      pushToast(settings.language === 'id' ? 'Ruby tidak cukup!' : 'Not enough Ruby!', 'warning');
       return;
     }
     const isSupply = item.category === 'Supply';
@@ -614,11 +635,11 @@ export default function App() {
     audio.victory();
     if (isSupply) {
       const bonus = item.bonusGold
-        ? `+${item.bonusGold.toLocaleString('id-ID')} Gold`
-        : `+${(item.bonusRuby || 0).toLocaleString('id-ID')} Ruby`;
-      pushToast(`${item.name} dibuka: ${bonus}!`, 'success');
+        ? `+${item.bonusGold.toLocaleString('en-US')} Gold`
+        : `+${(item.bonusRuby || 0).toLocaleString('en-US')} Ruby`;
+      pushToast(settings.language === 'id' ? `${item.name} dibuka: ${bonus}!` : `${item.name} opened: ${bonus}!`, 'success');
     } else {
-      pushToast(`Berhasil membeli ${item.name}!`, 'success');
+      pushToast(settings.language === 'id' ? `Berhasil membeli ${item.name}!` : `Purchased ${item.name}!`, 'success');
     }
   };
 
@@ -627,7 +648,12 @@ export default function App() {
     const cost = count === 10 ? cfg.costTen : cfg.costSingle;
     const balance = cfg.currency === 'gold' ? profile.gold : profile.ruby;
     if (balance < cost) {
-      pushToast(`${cfg.currency === 'gold' ? 'Gold' : 'Ruby'} tidak cukup!`, 'warning');
+      pushToast(
+        settings.language === 'id'
+          ? `${cfg.currency === 'gold' ? 'Gold' : 'Ruby'} tidak cukup!`
+          : `Not enough ${cfg.currency === 'gold' ? 'Gold' : 'Ruby'}!`,
+        'warning',
+      );
       return null;
     }
 
@@ -676,7 +702,7 @@ export default function App() {
       };
     });
     audio.victory();
-    pushToast(`Hadiah diklaim! +${gold} Gold, +${ruby} Ruby`, 'success');
+    pushToast(settings.language === 'id' ? `Hadiah diklaim! +${gold} Gold, +${ruby} Ruby` : `Claimed! +${gold} Gold, +${ruby} Ruby`, 'success');
   };
 
   const handleClaimAllMissions = (items: Array<{ id: string; gold: number; ruby: number; exp: number }>) => {
@@ -695,7 +721,12 @@ export default function App() {
       };
     });
     audio.victory();
-    pushToast(`${fresh.length} hadiah diklaim! +${totalGold.toLocaleString('id-ID')}G, +${totalRuby}R`, 'success');
+    pushToast(
+      settings.language === 'id'
+        ? `${fresh.length} hadiah diklaim! +${totalGold.toLocaleString('en-US')}G, +${totalRuby}R`
+        : `${fresh.length} rewards claimed! +${totalGold.toLocaleString('en-US')}G, +${totalRuby}R`,
+      'success',
+    );
   };
 
   const handleClaimEvent = () => {
@@ -707,7 +738,7 @@ export default function App() {
       claimedMissions: [...p.claimedMissions, 'event-launch-3d'],
     }));
     audio.victory();
-    pushToast('Hadiah Event diklaim! +1.000 Gold, +50 Ruby', 'success');
+    pushToast(settings.language === 'id' ? 'Hadiah Event diklaim! +1.000 Gold, +50 Ruby' : 'Event reward claimed! +1,000 Gold, +50 Ruby', 'success');
   };
 
   const handleRedeem = async (code: string, gold: number, ruby: number): Promise<boolean> => {
@@ -725,11 +756,11 @@ export default function App() {
 
   const handleInviteFriend = async (f: FriendItem) => {
     if (teamSize < 2) {
-      pushToast('Pilih ukuran tim Duo/Squad dulu', 'info');
+      pushToast(settings.language === 'id' ? 'Pilih ukuran tim Duo/Squad dulu' : 'Select Duo/Squad mode first', 'info');
       return;
     }
     if (teamMembers.length >= teamSize - 1) {
-      pushToast('Tim sudah penuh', 'warning');
+      pushToast(settings.language === 'id' ? 'Tim sudah penuh' : 'Squad is full', 'warning');
       return;
     }
     if (f.uid.startsWith('bot-')) {
@@ -737,11 +768,11 @@ export default function App() {
         ...prev,
         { uid: f.uid, name: f.name, look: f.look || DEFAULT_LOOK, wp: f.wp },
       ]);
-      pushToast(`${f.name} bergabung ke tim 3D!`, 'success');
+      pushToast(settings.language === 'id' ? `${f.name} bergabung ke tim 3D!` : `${f.name} joined your squad!`, 'success');
       return;
     }
     await sendTeamInvite(profile, f, teamSize);
-    pushToast(`Undangan dikirim ke ${f.name}`, 'success');
+    pushToast(settings.language === 'id' ? `Undangan dikirim ke ${f.name}` : `Invite sent to ${f.name}`, 'success');
   };
 
   const handleSetTeamSize = (n: number) => {
@@ -756,7 +787,7 @@ export default function App() {
     setTeamSize(1);
     setTeamMembers([]);
     setPage('choice');
-    pushToast('Keluar dari akun', 'info');
+    pushToast(settings.language === 'id' ? 'Keluar dari akun' : 'Signed out', 'info');
   };
 
   const startMatch = (modeOverride?: GameModeId) => {
@@ -782,6 +813,8 @@ export default function App() {
       {/* Auth / Loading Screens */}
       <AuthChoiceBundle
         page={page}
+        lang={settings.language}
+        onChangeLang={(language) => handleUpdateSettings({ language })}
         onLoadingDone={handleLoadingDone}
         onGoLogin={() => setPage('login')}
         onGoGuest={() => setPage('guest')}
@@ -798,6 +831,7 @@ export default function App() {
           profile={profile}
           selectedModeId={selectedModeId}
           soundOn={soundOn}
+          lang={settings.language}
           teamSize={teamSize}
           teamMembers={teamMembers}
           friends={friends}
@@ -805,6 +839,12 @@ export default function App() {
           chatMessages={chatMessages}
           emoteWheelOpen={emoteWheelOpen}
           unclaimedMailCount={SYSTEM_MAILS.filter((m) => !(profile.claimedMailIds || []).includes(m.id)).length}
+          claimableMissionCount={
+            DAILY_MISSIONS.filter((m) => {
+              const v = m.progressKey === 'loginDone' ? (profile.missionProgress.loginDone ? 1 : 0) : profile.missionProgress[m.progressKey];
+              return v >= m.goal && !profile.claimedMissions.includes(m.id);
+            }).length
+          }
           onCloseEmoteWheel={() => setEmoteWheelOpen(false)}
           onPlayEmote={(id) => {
             setEmoteWheelOpen(false);
@@ -829,16 +869,22 @@ export default function App() {
           onAddFriendById={async (id) => {
             try {
               const name = await sendFriendRequestById(profile, id);
-              pushToast(`Permintaan dikirim ke ${name}`, 'success');
+              pushToast(
+                settings.language === 'id' ? `Permintaan dikirim ke ${name}` : `Request sent to ${name}`,
+                'success',
+              );
             } catch (e) {
-              pushToast((e as Error).message || 'Gagal menambah teman', 'warning');
+              pushToast(
+                (e as Error).message || (settings.language === 'id' ? 'Gagal menambah teman' : 'Failed to add friend'),
+                'warning',
+              );
             }
           }}
           onRespondFriendReq={(docId, status) => respondFriendReq(docId, status)}
           onLeaveTeam={() => {
             setTeamSize(1);
             setTeamMembers([]);
-            pushToast('Keluar dari tim', 'info');
+            pushToast(settings.language === 'id' ? 'Keluar dari tim' : 'Left squad', 'info');
           }}
           onSendChat={async (txt) => {
             const m = await postGlobalChat(profile, txt);
@@ -852,6 +898,7 @@ export default function App() {
       {page === 'profile' && (
         <ProfileOverlay
           profile={profile}
+          lang={settings.language}
           onClose={() => setPage('lobby')}
           onOpenAvatar={() => setActiveModal('avatar')}
           onToast={pushToast}
@@ -862,6 +909,7 @@ export default function App() {
       {page === 'vault' && (
         <VaultOverlay
           profile={profile}
+          lang={settings.language}
           onUpdateLook={handleUpdateLook}
           onResetLook={handleResetLook}
           onClose={() => setPage('lobby')}
@@ -872,6 +920,7 @@ export default function App() {
       {page === 'armory' && (
         <ArmoryOverlay
           profile={profile}
+          lang={settings.language}
           selectedWeapon={armoryWeapon}
           selectedSkin={armorySkin}
           onSelectWeapon={setArmoryWeapon}
@@ -887,7 +936,14 @@ export default function App() {
       {page === 'redeem' && (
         <RedeemCenter
           profile={profile}
-          header={<PageHeader profile={profile} title="REDEEM CENTER" onClose={() => setPage('lobby')} />}
+          lang={settings.language}
+          header={
+            <PageHeader
+              profile={profile}
+              title={getT(settings.language).redeemTitle}
+              onClose={() => setPage('lobby')}
+            />
+          }
           onRedeem={handleRedeem}
         />
       )}
@@ -905,7 +961,8 @@ export default function App() {
           onClose={() => setActiveModal(null)}
           onSelectMode={(m) => {
             setSelectedModeId(m);
-            pushToast(`Mode dipilih: ${GAME_MODES.find((x) => x.id === m)?.title}`, 'info', 1400);
+            const title = GAME_MODES.find((x) => x.id === m)?.title;
+            pushToast(settings.language === 'id' ? `Mode dipilih: ${title}` : `Mode selected: ${title}`, 'info', 1400);
           }}
           onStartMode={(m) => startMatch(m)}
           onBuyShopItem={handleBuyShopItem}
@@ -916,15 +973,18 @@ export default function App() {
           onAddCurrency={(g, r) => {
             updateProfile((p) => ({ ...p, gold: p.gold + g, ruby: p.ruby + r }));
             audio.heal();
-            pushToast(g > 0 ? `+${g.toLocaleString('id-ID')} Gold` : `+${r.toLocaleString('id-ID')} Ruby`, 'success');
+            pushToast(
+              g > 0 ? `+${g.toLocaleString('en-US')} Gold` : `+${r.toLocaleString('en-US')} Ruby`,
+              'success',
+            );
           }}
           onAdminBoost={() => {
             updateProfile((p) => ({ ...p, gold: 999999, ruby: 99999, level: 99 }));
-            pushToast('Saldo & Level maksimal!', 'success');
+            pushToast(settings.language === 'id' ? 'Saldo & Level maksimal!' : 'Balances & Level maxed!', 'success');
           }}
           onAdminReset={() => {
             updateProfile((p) => ({ ...p, gold: 0, ruby: 0 }));
-            pushToast('Saldo direset', 'info');
+            pushToast(settings.language === 'id' ? 'Saldo direset' : 'Balances reset', 'info');
           }}
           onSetAvatar={(id: AvatarId) => updateProfile((p) => ({ ...p, avatar: id }))}
           onToggleSound={handleToggleSound}
@@ -943,6 +1003,7 @@ export default function App() {
         <FreeFireHubs
           activeModal={activeModal}
           profile={profile}
+          lang={settings.language}
           onClose={() => setActiveModal(null)}
           onSelectPet={handleSelectPet}
           onSelectLoadout={handleSelectLoadout}
@@ -983,7 +1044,9 @@ export default function App() {
           onSetWaypoint={(nx, nz) => matchCtrlRef.current?.setWaypoint(nx, nz)}
           onClearWaypoint={() => matchCtrlRef.current?.clearWaypoint()}
           onBuyCsItem={(id) => {
-            if (!matchCtrlRef.current?.buyCsItem(id)) pushToast('Dana tidak cukup!', 'warning', 1200);
+            if (!matchCtrlRef.current?.buyCsItem(id)) {
+              pushToast(settings.language === 'id' ? 'Dana tidak cukup!' : 'Insufficient funds!', 'warning', 1200);
+            }
           }}
           onSkipBuyPhase={() => matchCtrlRef.current?.skipBuyPhase()}
           onTogglePause={() => matchCtrlRef.current?.togglePause()}
@@ -1000,7 +1063,11 @@ export default function App() {
           settings={settings}
           onSave={(patch) => {
             handleUpdateSettings(patch);
-            pushToast('Tata letak Custom HUD disimpan!', 'success', 1800);
+            pushToast(
+              settings.language === 'id' ? 'Tata letak Custom HUD disimpan!' : 'Custom HUD layout saved!',
+              'success',
+              1800,
+            );
           }}
           onClose={() => setHudEditorOpen(false)}
         />
@@ -1008,7 +1075,7 @@ export default function App() {
 
       {/* Interactive Notifications (Friend/Team Invites) */}
       {notifs.length > 0 && (
-        <div className="fixed top-14 left-1/2 -translate-x-1/2 z-[70] flex flex-col gap-2 w-[min(92vw,340px)]">
+        <div className="fixed top-[max(3.5rem,calc(var(--safe-t)+2.75rem))] left-1/2 -translate-x-1/2 z-[70] flex flex-col gap-2 w-[min(92vw,340px)]">
           {notifs.map((n) => (
             <div key={n.id} className="bg-[#f4f5f7] text-[#111] p-3 shadow-2xl border-b-4 border-[#e0202a] text-center">
               <div className="text-xs font-bold mb-2">{n.text}</div>
@@ -1031,7 +1098,7 @@ export default function App() {
       )}
 
       {/* Toast Stack */}
-      <div className="fixed top-5 left-1/2 -translate-x-1/2 z-[80] flex flex-col items-center gap-1.5 pointer-events-none">
+      <div className="fixed top-[max(1.25rem,var(--safe-t))] left-1/2 -translate-x-1/2 z-[80] flex flex-col items-center gap-1.5 pointer-events-none">
         {toasts.map((t) => (
           <div
             key={t.id}

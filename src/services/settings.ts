@@ -39,6 +39,7 @@ export function loadSettings(): GameSettings {
         ? parsed.hudPreset
         : DEFAULT_SETTINGS.hudPreset;
     return {
+      language: parsed.language === 'id' || parsed.language === 'en' ? parsed.language : 'en',
       sensitivity: typeof parsed.sensitivity === 'number' ? clamp(parsed.sensitivity, 0.4, 2.4) : DEFAULT_SETTINGS.sensitivity,
       adsSensitivity: typeof parsed.adsSensitivity === 'number' ? clamp(parsed.adsSensitivity, 0.3, 2.0) : DEFAULT_SETTINGS.adsSensitivity,
       sfxVolume: typeof parsed.sfxVolume === 'number' ? clamp(parsed.sfxVolume, 0, 1) : DEFAULT_SETTINGS.sfxVolume,

@@ -181,12 +181,40 @@ export function friendlyError(err: unknown): string {
 export function cleanLook(raw?: Partial<CharacterLook> | null): CharacterLook {
   const out: CharacterLook = { ...DEFAULT_LOOK };
   if (!raw || typeof raw !== 'object') return out;
-  (Object.keys(DEFAULT_LOOK) as Array<keyof CharacterLook>).forEach((key) => {
+  const colorKeys: Array<'hair' | 'glasses' | 'scarf' | 'jacket' | 'pants' | 'boots'> = [
+    'hair',
+    'glasses',
+    'scarf',
+    'jacket',
+    'pants',
+    'boots',
+  ];
+  colorKeys.forEach((key) => {
     const val = raw[key];
     if (typeof val === 'string' && (/^#[0-9a-fA-F]{6}$/.test(val) || (key === 'glasses' && val === 'none'))) {
       out[key] = val;
     }
   });
+  const outfitAllowed = ['tactical', 'hoodie', 'trench', 'exo', 'samurai'] as const;
+  if (typeof raw.outfitStyle === 'string' && (outfitAllowed as readonly string[]).includes(raw.outfitStyle)) {
+    out.outfitStyle = raw.outfitStyle;
+  }
+  const headAllowed = ['hair', 'helmet', 'cap', 'beret', 'hood', 'crown'] as const;
+  if (typeof raw.headgear === 'string' && (headAllowed as readonly string[]).includes(raw.headgear)) {
+    out.headgear = raw.headgear;
+  }
+  const maskAllowed = ['half', 'cyber', 'gasmask', 'none'] as const;
+  if (typeof raw.mask === 'string' && (maskAllowed as readonly string[]).includes(raw.mask)) {
+    out.mask = raw.mask;
+  }
+  const backAllowed = ['pack', 'wings', 'katana', 'shield', 'none'] as const;
+  if (typeof raw.backpack === 'string' && (backAllowed as readonly string[]).includes(raw.backpack)) {
+    out.backpack = raw.backpack;
+  }
+  const scarfAllowed = ['scarf', 'cape', 'collar'] as const;
+  if (typeof raw.scarfStyle === 'string' && (scarfAllowed as readonly string[]).includes(raw.scarfStyle)) {
+    out.scarfStyle = raw.scarfStyle;
+  }
   return out;
 }
 

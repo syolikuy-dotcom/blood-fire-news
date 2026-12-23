@@ -1,8 +1,10 @@
 import { ChoiceScreen, GuestScreen, LoadingScreen, LoginScreen } from './components/AuthScreens';
-import type { PageId } from './types/game';
+import type { LanguageId, PageId } from './types/game';
 
 export function AuthChoiceBundle({
   page,
+  lang = 'en',
+  onChangeLang,
   onLoadingDone,
   onGoLogin,
   onGoGuest,
@@ -13,6 +15,8 @@ export function AuthChoiceBundle({
   onGuestContinue,
 }: {
   page: PageId;
+  lang?: LanguageId;
+  onChangeLang: (l: LanguageId) => void;
   onLoadingDone: () => void;
   onGoLogin: () => void;
   onGoGuest: () => void;
@@ -22,9 +26,19 @@ export function AuthChoiceBundle({
   onRegister: (nickname: string, email: string, password: string) => Promise<string | null>;
   onGuestContinue: (nickname: string) => Promise<string | null>;
 }) {
-  if (page === 'loading') return <LoadingScreen onDone={onLoadingDone} />;
-  if (page === 'choice') return <ChoiceScreen onLoginChoice={onGoLogin} onGuestChoice={onGoGuest} onQuickTest={onQuickTest} />;
-  if (page === 'login') return <LoginScreen onBack={onGoChoice} onLogin={onLogin} onRegister={onRegister} />;
-  if (page === 'guest') return <GuestScreen onBack={onGoChoice} onContinue={onGuestContinue} />;
+  if (page === 'loading') return <LoadingScreen lang={lang} onDone={onLoadingDone} />;
+  if (page === 'choice') {
+    return (
+      <ChoiceScreen
+        lang={lang}
+        onChangeLang={onChangeLang}
+        onLoginChoice={onGoLogin}
+        onGuestChoice={onGoGuest}
+        onQuickTest={onQuickTest}
+      />
+    );
+  }
+  if (page === 'login') return <LoginScreen lang={lang} onBack={onGoChoice} onLogin={onLogin} onRegister={onRegister} />;
+  if (page === 'guest') return <GuestScreen lang={lang} onBack={onGoChoice} onContinue={onGuestContinue} />;
   return null;
 }

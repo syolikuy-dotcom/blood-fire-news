@@ -142,6 +142,7 @@ class AudioEngine {
     if (!this.enabled) return;
     [220, 330, 440, 660].forEach((f, i) => {
       setTimeout(() => {
+        if (!this.enabled) return;
         const ctx = this.ensureContext();
         if (!ctx || !this.master) return;
         const now = ctx.currentTime;
@@ -239,6 +240,7 @@ class AudioEngine {
     const notes = count >= 4 ? [523, 659, 784, 1046] : count >= 3 ? [494, 659, 880] : [440, 660];
     notes.forEach((f, i) => {
       setTimeout(() => {
+        if (!this.enabled) return;
         const ctx = this.ensureContext();
         if (!ctx || !this.master) return;
         const now = ctx.currentTime;
@@ -361,7 +363,10 @@ class AudioEngine {
   public pickup() {
     if (!this.enabled) return;
     this.click(880);
-    setTimeout(() => this.click(1240), 55);
+    setTimeout(() => {
+      if (!this.enabled) return;
+      this.click(1240);
+    }, 55);
   }
 
   public skillActivate() {
@@ -385,14 +390,20 @@ class AudioEngine {
   public zoneWarning() {
     if (!this.enabled) return;
     [520, 440].forEach((f, i) => {
-      setTimeout(() => this.click(f), i * 160);
+      setTimeout(() => {
+        if (!this.enabled) return;
+        this.click(f);
+      }, i * 160);
     });
   }
 
   public reload() {
     if (!this.enabled) return;
     [320, 520, 740].forEach((f, i) => {
-      setTimeout(() => this.click(f), i * 240);
+      setTimeout(() => {
+        if (!this.enabled) return;
+        this.click(f);
+      }, i * 240);
     });
   }
 
@@ -418,6 +429,7 @@ class AudioEngine {
     if (!this.enabled) return;
     [440, 554, 659, 880].forEach((f, i) => {
       setTimeout(() => {
+        if (!this.enabled) return;
         const ctx = this.ensureContext();
         if (!ctx || !this.master) return;
         const now = ctx.currentTime;
@@ -455,10 +467,71 @@ class AudioEngine {
     src.stop(now + 0.07);
   }
 
+  public armorBreak() {
+    if (!this.enabled) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.master) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(920, now);
+    osc.frequency.exponentialRampToValueAtTime(140, now + 0.16);
+    g.gain.setValueAtTime(0.18, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+    osc.connect(g);
+    g.connect(this.master);
+    osc.start(now);
+    osc.stop(now + 0.19);
+    if (this.noiseBuffer) {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'highpass';
+      filter.frequency.value = 1800;
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.14, now);
+      ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+      src.connect(filter);
+      filter.connect(ng);
+      ng.connect(this.master);
+      src.start(now);
+      src.stop(now + 0.17);
+    }
+  }
+
+  public crateOpen() {
+    if (!this.enabled) return;
+    [392, 523.25, 659.25, 987.77].forEach((f, i) => {
+      setTimeout(() => {
+        if (!this.enabled) return;
+        const ctx = this.ensureContext();
+        if (!ctx || !this.master) return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(f, now);
+        g.gain.setValueAtTime(0.11, now);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
+        osc.connect(g);
+        g.connect(this.master);
+        osc.start(now);
+        osc.stop(now + 0.3);
+      }, i * 65);
+    });
+  }
+
+  public countdownTick(high = false) {
+    if (!this.enabled) return;
+    this.click(high ? 1040 : 620);
+  }
+
   public victory() {
     if (!this.enabled) return;
     [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
       setTimeout(() => {
+        if (!this.enabled) return;
         const ctx = this.ensureContext();
         if (!ctx || !this.master) return;
         const now = ctx.currentTime;
@@ -480,6 +553,7 @@ class AudioEngine {
     if (!this.enabled) return;
     [330, 277.18, 220].forEach((f, i) => {
       setTimeout(() => {
+        if (!this.enabled) return;
         const ctx = this.ensureContext();
         if (!ctx || !this.master) return;
         const now = ctx.currentTime;

@@ -41,13 +41,16 @@ import {
   createContactShadowTexture,
   createContainerTexture,
   createCrateTexture,
+  createRoofTileTexture,
   createSkyGradientTexture,
+  createSunGlowTexture,
   createTerrainTexture,
   detectSoftwareWebGL,
+  disposeSafe,
 } from './textures';
 import {
-  buildDeathBox,
   buildExplosiveBarrel,
+  buildLootPickup,
   buildParachuteCanopy,
   buildSandbagWall,
   buildTacticalBuggy,
@@ -312,16 +315,20 @@ export class MatchEngine3D {
   private chuteMesh: THREE.Group | null = null;
   private dropSpeed = 0;
 
-  // CS Mode Economy
+  // CS Mode Economy & Round Rules
   private isCs = false;
   private csRound = 1;
   private csPlayerWins = 0;
   private csEnemyWins = 0;
   private csRoundsToWin = 3;
-  private csCash = 900;
+  private csCash = 1000;
   private csBuyTimer = 12;
+  private csRoundTimer = 90;
+  private csLossStreak = 0;
+  private csWeaponPairLabel: string | null = null;
   private csRoundResult: string | null = null;
   private csResetTimer = 0;
+  private playerDownedInCs = false;
 
   // Player state
   private playerRig: CharacterRig;
@@ -441,7 +448,7 @@ export class MatchEngine3D {
   private currentFps = 60;
 
   // Shared Geometries & Materials
-  private bulletGeo = new THREE.SphereGeometry(0.11, 6, 6);
+  private bulletGeo = new THREE.BoxGeometry(0.06, 0.06, 1.55);
   private bulletPlayerMat = new THREE.MeshBasicMaterial({ color: '#ffea5c' });
   private bulletEnemyMat = new THREE.MeshBasicMaterial({ color: '#ff4238' });
   private grenadeGeo = new THREE.SphereGeometry(0.18, 10, 10);
@@ -546,11 +553,23 @@ export class MatchEngine3D {
         : primary.weapon === 'mp40' || primary.weapon === 'p90'
           ? 'scar'
           : 'm1887';
-    this.slots = [
-      this.makeSlot(primary.weapon, primary.skin),
-      this.makeSlot(secondary, 0),
-      this.makeSlot(this.isCs ? 'mp40' : 'kar98k', 0),
-    ];
+    this.slots = this.isCs && this.mode.id !== 'lone-wolf'
+      ? [
+          this.makeSlot('deagle', 0),
+          this.makeSlot('mp40', 0),
+          this.makeSlot(primary.weapon, primary.skin),
+        ]
+      : [
+          this.makeSlot(primary.weapon, primary.skin),
+          this.makeSlot(secondary, 0),
+          this.makeSlot(this.isCs ? 'mp40' : 'kar98k', 0),
+        ];
+    if (this.isCs && this.mode.id !== 'lone-wolf') {
+      this.slots[1].ammo = 0;
+      this.slots[1].reserve = 0;
+      this.slots[2].ammo = 0;
+      this.slots[2].reserve = 0;
+    }
 
     this.isSoftwareGl = detectSoftwareWebGL();
     const gfx = this.settings.graphics;
@@ -562,8 +581,8 @@ export class MatchEngine3D {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.1;
-    const dprCap = gfx === 'max' ? 2 : gfx === 'high' ? 1.5 : gfx === 'medium' ? 1.25 : 1;
+    this.renderer.toneMappingExposure = 1.18;
+    const dprCap = gfx === 'max' ? 1.75 : gfx === 'high' ? 1.5 : gfx === 'medium' ? 1.2 : 1;
     this.baseDpr = this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, dprCap);
     this.renderer.setPixelRatio(this.baseDpr);
     this.renderer.shadowMap.enabled = wantShadows;
@@ -581,21 +600,21 @@ export class MatchEngine3D {
     this.scene = new THREE.Scene();
     const skyColors =
       this.mapId === 'pulau-api'
-        ? { top: '#2c4f82', mid: '#8cb3d9', horiz: '#f0b68a', fog: '#c7a994' }
+        ? { top: '#1a75d2', mid: '#63c5ff', horiz: '#ffefc2', fog: '#a5daf7' }
         : this.mapId === 'lembah-merah'
-          ? { top: '#3c1e2a', mid: '#a84f3a', horiz: '#e59a62', fog: '#b87654' }
+          ? { top: '#581c87', mid: '#f97316', horiz: '#fde047', fog: '#f5a962' }
           : this.mapId === 'iron-cage'
-            ? { top: '#181c28', mid: '#38222c', horiz: '#73383f', fog: '#482d38' }
-            : { top: '#2c3545', mid: '#566478', horiz: '#9ca8b5', fog: '#7c8796' };
+            ? { top: '#140f3d', mid: '#3b1d7a', horiz: '#ff5d8f', fog: '#3a2260' }
+            : { top: '#2b6cb0', mid: '#7cb4e8', horiz: '#edf2f7', fog: '#b8cfe5' };
 
     this.scene.background = createSkyGradientTexture(skyColors.top, skyColors.mid, skyColors.horiz);
-    this.scene.fog = new THREE.Fog(skyColors.fog, 68, gfx === 'low' ? 195 : 260);
+    this.scene.fog = new THREE.Fog(skyColors.fog, 76, gfx === 'low' ? 210 : 280);
 
     this.camera = new THREE.PerspectiveCamera(
       62,
       Math.max(container.clientWidth, 1) / Math.max(container.clientHeight, 1),
       0.25,
-      gfx === 'low' ? 300 : 420,
+      gfx === 'low' ? 310 : 440,
     );
 
     if (!this.isSoftwareGl && gfx !== 'low') {
@@ -613,6 +632,7 @@ export class MatchEngine3D {
     if (isLoneWolf) {
       const pair = LONE_WOLF_LOADOUTS[0];
       this.slots = [this.makeSlot(pair[0], primary.skin), this.makeSlot(pair[1], 0)];
+      this.csWeaponPairLabel = `${WEAPONS[pair[0]].name} + ${WEAPONS[pair[1]].name}`;
       this.activeSlot = 0;
       this.armorLv = 2;
       this.helmetLv = 2;
@@ -645,9 +665,17 @@ export class MatchEngine3D {
     } else if (isLoneWolf) {
       this.phase = 'combat';
       this.csBuyTimer = 0;
+      this.csRoundTimer = 60;
+      this.streakBanner = {
+        text: `ROUND 1 · ${this.csWeaponPairLabel}`,
+        sub: '1V1 DUEL — FIRST TO 5',
+        color: '#f97316',
+        life: 2.6,
+      };
     } else if (this.isCs) {
       this.phase = 'buy';
-      this.csBuyTimer = 12;
+      this.csBuyTimer = 14;
+      this.csRoundTimer = 90;
       this.csCash = 1000;
     } else {
       this.phase = 'combat';
@@ -694,10 +722,15 @@ export class MatchEngine3D {
 
   private setupLighting(horizColor: string) {
     const gfx = this.settings.graphics;
-    const hemi = new THREE.HemisphereLight('#c4dcf5', '#4a3d31', gfx === 'low' ? 1.35 : 1.08);
+    const isNeon = this.mapId === 'iron-cage';
+    const hemi = new THREE.HemisphereLight(
+      isNeon ? '#c4b5fd' : '#d6eeff',
+      isNeon ? '#312e81' : '#658550',
+      gfx === 'low' ? 1.55 : 1.3,
+    );
     this.scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight('#fff0d2', gfx === 'low' ? 2.1 : 2.4);
+    const sun = new THREE.DirectionalLight(isNeon ? '#f0abfc' : '#fff5d6', gfx === 'low' ? 2.15 : 2.5);
     sun.position.set(68, 92, 54);
     const wantShadows = !this.isSoftwareGl && gfx !== 'low' && this.settings.shadows;
     if (wantShadows) {
@@ -705,8 +738,8 @@ export class MatchEngine3D {
       const shSize = gfx === 'max' ? 1024 : 512;
       sun.shadow.mapSize.set(shSize, shSize);
       sun.shadow.camera.near = 10;
-      sun.shadow.camera.far = 240;
-      const d = this.arenaHalf * 0.78;
+      sun.shadow.camera.far = 210;
+      const d = 42;
       sun.shadow.camera.left = -d;
       sun.shadow.camera.right = d;
       sun.shadow.camera.top = d;
@@ -716,9 +749,10 @@ export class MatchEngine3D {
     }
     this.sunLight = sun;
     this.scene.add(sun);
+    this.scene.add(sun.target);
 
-    const fill = new THREE.DirectionalLight(horizColor, 0.5);
-    fill.position.set(-50, 26, -40);
+    const fill = new THREE.DirectionalLight(isNeon ? '#22d3ee' : horizColor, isNeon ? 1.05 : 0.65);
+    fill.position.set(-55, 32, -45);
     this.scene.add(fill);
   }
 
@@ -750,41 +784,95 @@ export class MatchEngine3D {
     ground.receiveShadow = true;
     this.scene.add(ground);
 
-    // Horizon ocean ring on Pulau Api
+    // Horizon tropical ocean & golden sandy beach ring on Solara Island
     if (this.mapId === 'pulau-api') {
+      const beach = new THREE.Mesh(
+        new THREE.CircleGeometry(this.arenaHalf * 1.48, 48),
+        new THREE.MeshStandardMaterial({ color: '#f3d18d', roughness: 0.9, metalness: 0.02 }),
+      );
+      beach.rotation.x = -Math.PI / 2;
+      beach.position.y = -0.8;
+      this.scene.add(beach);
+
       const water = new THREE.Mesh(
-        new THREE.CircleGeometry(360, 48),
-        new THREE.MeshStandardMaterial({ color: '#1a4966', roughness: 0.18, metalness: 0.35 }),
+        new THREE.CircleGeometry(380, 48),
+        new THREE.MeshStandardMaterial({ color: '#0ea5e9', roughness: 0.14, metalness: 0.32 }),
       );
       water.rotation.x = -Math.PI / 2;
-      water.position.y = -2.2;
+      water.position.y = -2.0;
       this.scene.add(water);
     }
 
-    const concreteTex = createConcreteTexture();
+    // Glowing sky sun disc
+    const sunDisc = new THREE.Mesh(
+      new THREE.PlaneGeometry(54, 54),
+      new THREE.MeshBasicMaterial({
+        map: createSunGlowTexture(this.mapId === 'iron-cage' ? '#f472b6' : '#fef08a'),
+        transparent: true,
+        depthWrite: false,
+      }),
+    );
+    sunDisc.position.set(110, 96, 95);
+    sunDisc.lookAt(0, 0, 0);
+    this.scene.add(sunDisc);
+
+    // Stylized drifting fluffy clouds (InstancedMesh = 1 single draw call!)
+    const cloudCount = 24;
+    const cloudGeo = new THREE.SphereGeometry(1, 8, 6);
+    const cloudMat = new THREE.MeshBasicMaterial({
+      color: this.mapId === 'iron-cage' ? '#a78bfa' : this.mapId === 'lembah-merah' ? '#ffedd5' : '#ffffff',
+      transparent: true,
+      opacity: this.mapId === 'iron-cage' ? 0.38 : 0.78,
+    });
+    const clouds = new THREE.InstancedMesh(cloudGeo, cloudMat, cloudCount * 3);
+    const cDummy = new THREE.Object3D();
+    for (let i = 0; i < cloudCount; i++) {
+      const a = (i / cloudCount) * Math.PI * 2 + Math.random() * 0.25;
+      const dist = 55 + Math.random() * 140;
+      const cx = Math.cos(a) * dist;
+      const cy = 48 + Math.random() * 28;
+      const cz = Math.sin(a) * dist;
+      const sc = 5 + Math.random() * 5;
+      [-1, 0, 1].forEach((ox, k) => {
+        cDummy.position.set(cx + ox * sc * 0.85, cy + (k === 1 ? sc * 0.28 : 0), cz);
+        cDummy.scale.set(sc * (k === 1 ? 1.25 : 0.85), sc * (k === 1 ? 0.65 : 0.45), sc * 0.75);
+        cDummy.updateMatrix();
+        clouds.setMatrixAt(i * 3 + k, cDummy.matrix);
+      });
+    }
+    clouds.computeBoundingSphere();
+    this.scene.add(clouds);
+
+    const concreteTex = createConcreteTexture(
+      this.mapId === 'lembah-merah' ? '#f0d8be' : this.mapId === 'iron-cage' ? '#334155' : '#e8edf2',
+    );
     concreteTex.anisotropy = maxAniso;
     const concreteMat = new THREE.MeshStandardMaterial({
       map: concreteTex,
-      roughness: 0.85,
-      metalness: 0.08,
+      roughness: 0.72,
+      metalness: 0.1,
     });
     const crateTex = createCrateTexture();
     crateTex.anisotropy = maxAniso;
     const crateMat = new THREE.MeshStandardMaterial({
       map: crateTex,
-      roughness: 0.82,
-      metalness: 0.06,
+      roughness: 0.68,
+      metalness: 0.12,
     });
-    const cRedTex = createContainerTexture('#8c2824');
+    const cRedTex = createContainerTexture('#e11d48');
     cRedTex.anisotropy = maxAniso;
-    const cBlueTex = createContainerTexture('#214a6b');
+    const cBlueTex = createContainerTexture('#0284c7');
     cBlueTex.anisotropy = maxAniso;
-    const cGreenTex = createContainerTexture('#2e4f34');
+    const cGreenTex = createContainerTexture('#059669');
     cGreenTex.anisotropy = maxAniso;
-    const contRed = new THREE.MeshStandardMaterial({ map: cRedTex, roughness: 0.58, metalness: 0.45 });
-    const contBlue = new THREE.MeshStandardMaterial({ map: cBlueTex, roughness: 0.58, metalness: 0.45 });
-    const contGreen = new THREE.MeshStandardMaterial({ map: cGreenTex, roughness: 0.6, metalness: 0.42 });
-    const roofMat = new THREE.MeshStandardMaterial({ color: '#2b2f38', roughness: 0.65, metalness: 0.32 });
+    const contRed = new THREE.MeshStandardMaterial({ map: cRedTex, roughness: 0.42, metalness: 0.45 });
+    const contBlue = new THREE.MeshStandardMaterial({ map: cBlueTex, roughness: 0.42, metalness: 0.45 });
+    const contGreen = new THREE.MeshStandardMaterial({ map: cGreenTex, roughness: 0.42, metalness: 0.45 });
+    const roofTex = createRoofTileTexture(this.mapId === 'iron-cage' ? '#7c3aed' : '#d9483b');
+    roofTex.anisotropy = maxAniso;
+    const roofMat = new THREE.MeshStandardMaterial({ map: roofTex, roughness: 0.56, metalness: 0.22 });
+    const winMat = new THREE.MeshBasicMaterial({ color: this.mapId === 'iron-cage' ? '#38bdf8' : '#7dd3fc' });
+    const trimMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.5, metalness: 0.5 });
 
     const addBuilding = (x: number, z: number, w: number, h: number, d: number, mat: THREE.Material, hasRoof = false) => {
       const gy = groundHeightAt(x, z, this.mapId);
@@ -795,11 +883,28 @@ export class MatchEngine3D {
       this.scene.add(mesh);
 
       if (hasRoof) {
-        const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.55, 0.38, d + 0.55), roofMat);
-        roof.position.set(x, gy + h + 0.19, z);
+        // Vibrant overhanging tiled roof + fascia trim
+        const fascia = new THREE.Mesh(new THREE.BoxGeometry(w + 0.75, 0.34, d + 0.75), trimMat);
+        fascia.position.set(x, gy + h + 0.14, z);
+        this.scene.add(fascia);
+
+        const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.76, 1.85, 4), roofMat);
+        roof.rotation.y = Math.PI / 4;
+        roof.scale.set(w / Math.max(w, d), 1, d / Math.max(w, d));
+        roof.position.set(x, gy + h + 1.15, z);
         roof.castShadow = !this.isSoftwareGl;
-        roof.receiveShadow = true;
         this.scene.add(roof);
+
+        // Bright architectural window strips on front & back walls
+        const winGeo = new THREE.BoxGeometry(Math.min(w * 0.65, 6.2), 1.15, d + 0.14);
+        const win = new THREE.Mesh(winGeo, winMat);
+        win.position.set(x, gy + h * 0.62, z);
+        this.scene.add(win);
+
+        // Grounded door awning accent
+        const door = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.35, 0.25), trimMat);
+        door.position.set(x, gy + 1.18, z + d / 2 + 0.08);
+        this.scene.add(door);
       }
 
       this.colliders.push({
@@ -925,20 +1030,21 @@ export class MatchEngine3D {
       ].forEach(([x, z]) => addBuilding(x, z, 2.5, 2.1, 2.5, crateMat));
     }
 
-    // Instanced trees (skip on indoor/industrial maps)
+    // Vibrant multi-tiered puffy stylized trees (InstancedMesh = only 3 draw calls!)
     if (this.mapId !== 'factory' && this.mapId !== 'iron-cage') {
-      const baseCount = this.mapId === 'pulau-api' ? 62 : 40;
+      const baseCount = this.mapId === 'pulau-api' ? 60 : 38;
       const treeCount = this.settings.graphics === 'low' ? Math.round(baseCount * 0.65) : baseCount;
-      const trunkGeo = new THREE.CylinderGeometry(0.24, 0.38, 3.4, 5);
-      const trunkMat = new THREE.MeshStandardMaterial({ color: '#4d3624', roughness: 0.94 });
-      const foliageGeo = new THREE.ConeGeometry(1.9, 4.8, 6);
+      const trunkGeo = new THREE.CylinderGeometry(0.22, 0.38, 3.6, 7);
+      const trunkMat = new THREE.MeshStandardMaterial({ color: '#7c4a26', roughness: 0.9 });
+      const foliageGeo = new THREE.IcosahedronGeometry(1.95, 1);
       const foliageMat = new THREE.MeshStandardMaterial({
-        color: this.mapId === 'lembah-merah' ? '#6d4a30' : '#2e5932',
-        roughness: 0.88,
+        color: this.mapId === 'lembah-merah' ? '#f59e0b' : '#4ade80',
+        roughness: 0.78,
       });
 
       const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCount);
-      const foliage = new THREE.InstancedMesh(foliageGeo, foliageMat, treeCount);
+      const canopyBot = new THREE.InstancedMesh(foliageGeo, foliageMat, treeCount);
+      const canopyTop = new THREE.InstancedMesh(foliageGeo, foliageMat, treeCount);
       const dummy = new THREE.Object3D();
       const tint = new THREE.Color();
 
@@ -952,38 +1058,53 @@ export class MatchEngine3D {
           continue;
         }
         const gy = groundHeightAt(x, z, this.mapId);
-        const sc = 0.85 + Math.random() * 0.48;
-        dummy.position.set(x, gy + 1.6 * sc, z);
+        const sc = 0.85 + Math.random() * 0.5;
+        dummy.position.set(x, gy + 1.65 * sc, z);
         dummy.scale.set(sc, sc, sc);
         dummy.rotation.y = Math.random() * Math.PI * 2;
         dummy.updateMatrix();
         trunks.setMatrixAt(placed, dummy.matrix);
 
-        dummy.position.set(x, gy + 4.3 * sc, z);
-        dummy.scale.set(sc, sc * (0.9 + Math.random() * 0.25), sc);
+        dummy.position.set(x, gy + 3.9 * sc, z);
+        dummy.scale.set(sc * 1.18, sc * 0.9, sc * 1.18);
         dummy.updateMatrix();
-        foliage.setMatrixAt(placed, dummy.matrix);
+        canopyBot.setMatrixAt(placed, dummy.matrix);
 
-        tint.setHSL(this.mapId === 'lembah-merah' ? 0.08 : 0.31, 0.34, 0.32 + Math.random() * 0.14);
-        foliage.setColorAt(placed, tint);
+        dummy.position.set(x + 0.35 * sc, gy + 5.3 * sc, z - 0.25 * sc);
+        dummy.scale.set(sc * 0.82, sc * 0.78, sc * 0.82);
+        dummy.rotation.y += 1.2;
+        dummy.updateMatrix();
+        canopyTop.setMatrixAt(placed, dummy.matrix);
+
+        if (this.mapId === 'lembah-merah') {
+          tint.setHSL(0.06 + Math.random() * 0.05, 0.78, 0.5 + Math.random() * 0.14);
+        } else {
+          tint.setHSL(0.28 + Math.random() * 0.08, 0.65, 0.42 + Math.random() * 0.14);
+        }
+        canopyBot.setColorAt(placed, tint);
+        tint.offsetHSL(0.02, 0.05, 0.12);
+        canopyTop.setColorAt(placed, tint);
 
         this.colliders.push({ minX: x - 0.55, maxX: x + 0.55, minZ: z - 0.55, maxZ: z + 0.55, height: gy + 4 });
         placed++;
       }
       trunks.count = placed;
-      foliage.count = placed;
+      canopyBot.count = placed;
+      canopyTop.count = placed;
       trunks.computeBoundingSphere();
-      foliage.computeBoundingSphere();
-      if (foliage.instanceColor) foliage.instanceColor.needsUpdate = true;
-      this.scene.add(trunks, foliage);
+      canopyBot.computeBoundingSphere();
+      canopyTop.computeBoundingSphere();
+      if (canopyBot.instanceColor) canopyBot.instanceColor.needsUpdate = true;
+      if (canopyTop.instanceColor) canopyTop.instanceColor.needsUpdate = true;
+      this.scene.add(trunks, canopyBot, canopyTop);
     }
 
-    // Perimeter cliffs / rocks
+    // Perimeter sculpted colorful cliffs / boulders (InstancedMesh)
     const rockCount = 46;
-    const rockGeo = new THREE.DodecahedronGeometry(4.5, 0);
+    const rockGeo = new THREE.DodecahedronGeometry(4.6, 1);
     const rockMat = new THREE.MeshStandardMaterial({
-      color: this.mapId === 'lembah-merah' ? '#6b4232' : '#4a4e57',
-      roughness: 0.94,
+      color: this.mapId === 'lembah-merah' ? '#c25e3c' : this.mapId === 'iron-cage' ? '#4c1d95' : '#7b8794',
+      roughness: 0.88,
     });
     const rocks = new THREE.InstancedMesh(rockGeo, rockMat, rockCount);
     const dRock = new THREE.Object3D();
@@ -993,8 +1114,8 @@ export class MatchEngine3D {
       const x = Math.cos(a) * dist;
       const z = Math.sin(a) * dist;
       const gy = groundHeightAt(x, z, this.mapId);
-      dRock.position.set(x, gy + 2.5, z);
-      dRock.scale.set(1.5 + Math.random() * 1.4, 1.1 + Math.random() * 1.8, 1.4 + Math.random() * 1.2);
+      dRock.position.set(x, gy + 2.4, z);
+      dRock.scale.set(1.5 + Math.random() * 1.4, 1.0 + Math.random() * 1.7, 1.4 + Math.random() * 1.2);
       dRock.rotation.set(Math.random() * 0.5, a, Math.random() * 0.4);
       dRock.updateMatrix();
       rocks.setMatrixAt(i, dRock.matrix);
@@ -1062,7 +1183,8 @@ export class MatchEngine3D {
       this.pvy = -12;
       this.dropSpeed = 64;
       audio.parachuteOpen();
-      this.addKillFeed('PESAWAT', `${this.playerNickname} terjun!`, 'DROP', false, true);
+      const isId = this.settings.language === 'id';
+      this.addKillFeed(isId ? 'PESAWAT' : 'PLANE', isId ? `${this.playerNickname} terjun!` : `${this.playerNickname} deployed!`, 'DROP', false, true);
     } else if (this.phase === 'skydive') {
       this.deployParachute();
     }
@@ -1180,44 +1302,7 @@ export class MatchEngine3D {
     weaponId?: WeaponId,
     level?: number,
   ) {
-    const g = type === 'deathbox' ? buildDeathBox() : new THREE.Group();
-    if (type !== 'deathbox') {
-      const color =
-        type === 'medkit'
-          ? '#22c55e'
-          : type === 'inhaler'
-            ? '#eab308'
-            : type === 'repair'
-              ? '#60a5fa'
-              : type === 'gloo'
-                ? '#22d3ee'
-                : type === 'frag'
-                  ? '#f97316'
-                  : type === 'smoke'
-                    ? '#cbd5e1'
-                    : type === 'vest' || type === 'helmet'
-                      ? '#38bdf8'
-                      : type.startsWith('att-')
-                        ? '#a855f7'
-                        : '#f5c400';
-
-      const crate = new THREE.Mesh(
-        new THREE.BoxGeometry(0.68, 0.42, 0.68),
-        new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.22, roughness: 0.45, metalness: 0.28 }),
-      );
-      crate.position.y = 0.25;
-      crate.castShadow = !this.isSoftwareGl;
-      g.add(crate);
-
-      const halo = new THREE.Mesh(
-        new THREE.RingGeometry(0.45, 0.56, 16),
-        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.62, side: THREE.DoubleSide }),
-      );
-      halo.rotation.x = -Math.PI / 2;
-      halo.position.y = 0.05;
-      g.add(halo);
-    }
-
+    const g = buildLootPickup(type, weaponId, level);
     const gy = groundHeightAt(x, z, this.mapId);
     g.position.set(x, gy, z);
     this.scene.add(g);
@@ -1239,40 +1324,89 @@ export class MatchEngine3D {
 
   private spawnBots() {
     const botWeapons: WeaponId[] = ['m4a1', 'ak47', 'scar', 'mp40', 'p90', 'm1887'];
+    const isCs4v4 = this.isCs && this.mode.id !== 'lone-wolf';
+    const isLoneWolf = this.mode.id === 'lone-wolf';
     const botCount = this.mode.botCount;
 
     for (let i = 0; i < botCount; i++) {
-      const look: CharacterLook = {
-        hair: ['#1a1a1f', '#522026', '#3e2c20', '#e6e8f0'][i % 4],
-        jacket: ['#382428', '#22332a', '#2b3042', '#4c3e26'][i % 4],
-        scarf: ['#e0202a', '#f2721a', '#8b4be2', '#2b8ed0'][i % 4],
-        pants: '#22262e',
-        boots: '#15161a',
-        glasses: i % 3 === 0 ? '#111418' : 'none',
-      };
-      const w = botWeapons[i % botWeapons.length];
-      const rig = createCharacterRig(look, true);
+      // In 4v4 Clash Squad: first 3 bots are player's allies, remaining 4 are enemies
+      const team: 'ally' | 'enemy' = isCs4v4 && i < 3 ? 'ally' : 'enemy';
+      const allyIdx = i;
+      const enemyIdx = isCs4v4 ? i - 3 : i;
+
+      const look: CharacterLook = team === 'ally'
+        ? {
+            hair: '#1a1f2e',
+            jacket: '#1e3a8a',
+            scarf: '#38bdf8',
+            pants: '#172554',
+            boots: '#0f172a',
+            glasses: '#0ea5e9',
+            outfitStyle: 'tactical',
+            headgear: 'helmet',
+            mask: 'half',
+          }
+        : isCs4v4
+          ? {
+              hair: '#2b1215',
+              jacket: '#7f1d1d',
+              scarf: '#ef4444',
+              pants: '#1f1417',
+              boots: '#111114',
+              glasses: '#111418',
+              outfitStyle: 'tactical',
+              headgear: 'helmet',
+              mask: 'half',
+            }
+          : {
+              hair: ['#1a1a1f', '#522026', '#3e2c20', '#e6e8f0'][i % 4],
+              jacket: ['#382428', '#22332a', '#2b3042', '#4c3e26'][i % 4],
+              scarf: ['#e0202a', '#f2721a', '#8b4be2', '#2b8ed0'][i % 4],
+              pants: '#22262e',
+              boots: '#15161a',
+              glasses: i % 3 === 0 ? '#111418' : 'none',
+            };
+
+      const w: WeaponId = isLoneWolf
+        ? LONE_WOLF_LOADOUTS[0][0]
+        : isCs4v4
+          ? (['deagle', 'mp40', 'm4a1', 'scar'][enemyIdx % 4] as WeaponId)
+          : botWeapons[i % botWeapons.length];
+
+      // Bots use grounded contact shadows instead of expensive dynamic shadow maps (huge Android FPS boost!)
+      const rig = createCharacterRig(look, team === 'enemy', false);
       rig.setWeapon(w, 0);
 
-      const spot = this.isCs
-        ? { x: (i - (botCount - 1) / 2) * 5.2, z: this.mode.id === 'lone-wolf' ? -24 : -28 + (i % 2) * 4 }
-        : this.findSafeSpot(24, this.arenaHalf * 0.8);
+      let spot: { x: number; z: number };
+      if (isLoneWolf) {
+        spot = { x: 0, z: -24 };
+      } else if (isCs4v4) {
+        if (team === 'ally') {
+          spot = { x: (allyIdx - 1) * 5.5 + (allyIdx >= 1 ? 3.5 : -3.5), z: 28 + (allyIdx % 2) * 3 };
+        } else {
+          spot = { x: (enemyIdx - 1.5) * 5.2, z: -28 + (enemyIdx % 2) * 3.5 };
+        }
+      } else {
+        spot = this.findSafeSpot(24, this.arenaHalf * 0.8);
+      }
+
       const gy = groundHeightAt(spot.x, spot.z, this.mapId);
       rig.root.position.set(spot.x, gy, spot.z);
+      rig.root.rotation.y = team === 'ally' ? Math.PI : 0;
       this.scene.add(rig.root);
 
       const patrol = this.findSafeSpot(8, this.arenaHalf * 0.65);
       this.bots.push({
-        id: 'bot-' + (i + 1),
-        name: BOT_NAMES[i % BOT_NAMES.length],
+        id: (team === 'ally' ? 'ally-' : 'bot-') + (i + 1),
+        name: team === 'ally' ? `SQ-${['VEX', 'REX', 'KAI'][allyIdx % 3]}` : BOT_NAMES[enemyIdx % BOT_NAMES.length],
         rig,
         x: spot.x,
         y: gy,
         z: spot.z,
         vx: 0,
         vz: 0,
-        yaw: 0,
-        hp: this.mode.id === 'training' ? 100 : 100,
+        yaw: team === 'ally' ? Math.PI : 0,
+        hp: 100,
         maxHp: 100,
         weapon: w,
         targetX: patrol.x,
@@ -1284,7 +1418,7 @@ export class MatchEngine3D {
         hitFlash: 0,
         alive: true,
         respawnTimer: 0,
-        team: 'enemy',
+        team,
       });
     }
   }
@@ -1326,7 +1460,8 @@ export class MatchEngine3D {
     this.scene.add(g);
 
     this.airdrops.push({ group: g, chute, beacon, x, y: 42, z, landed: false, opened: false });
-    this.addKillFeed('AIRDROP', 'Suplai Emas turun!', 'DROP', false, true);
+    const isId = this.settings.language === 'id';
+    this.addKillFeed('AIRDROP', isId ? 'Suplai Emas turun!' : 'Gold Supply incoming!', 'DROP', false, true);
   }
 
   /* ================= PUBLIC CONTROLS ================= */
@@ -1367,12 +1502,16 @@ export class MatchEngine3D {
     if (!item || this.csCash < item.cost) return false;
     this.csCash -= item.cost;
     if (item.weaponId) {
-      this.slots[0] = this.makeSlot(item.weaponId, this.slots[0].skin);
-      this.activeSlot = 0;
-      this.playerRig.setWeapon(item.weaponId, this.slots[0].skin);
+      const cat = WEAPONS[item.weaponId].category;
+      const targetSlot = cat === 'pistol' || cat === 'smg' ? 1 : 0;
+      const skin = this.slots[targetSlot]?.skin ?? 0;
+      this.slots[targetSlot] = this.makeSlot(item.weaponId, skin);
+      this.activeSlot = targetSlot;
+      this.playerRig.setWeapon(item.weaponId, skin);
     }
     if (item.armorLv) {
       this.armorLv = Math.max(this.armorLv, item.armorLv);
+      this.maxArmor = this.armorLv === 3 ? 120 : this.armorLv === 2 ? 90 : 60;
       this.armor = this.maxArmor;
     }
     if (item.helmetLv) {
@@ -1394,6 +1533,7 @@ export class MatchEngine3D {
     const idx = this.loots.indexOf(lt);
     if (idx !== -1) this.loots.splice(idx, 1);
     this.scene.remove(lt.group);
+    disposeSafe(lt.group);
     this.pendingLootNearby = null;
   }
 
@@ -1426,16 +1566,17 @@ export class MatchEngine3D {
     this.skillActiveLeft = this.operator.durationSec;
     audio.skillActivate();
 
+    const isId = this.settings.language === 'id';
     if (this.operator.id === 'kira') {
       this.ep = Math.min(this.maxEp, this.ep + 35);
-      this.addKillFeed('SKILL', `${this.operator.skillName} aktif!`, 'KIRA', false, true);
+      this.addKillFeed('SKILL', isId ? `${this.operator.skillName} aktif!` : `${this.operator.codename} active!`, 'KIRA', false, true);
     } else if (this.operator.id === 'aegis') {
       this.armor = Math.min(this.maxArmor, this.armor + 45);
-      this.addKillFeed('SKILL', `${this.operator.skillName} aktif!`, 'AEGIS', false, true);
+      this.addKillFeed('SKILL', isId ? `${this.operator.skillName} aktif!` : `${this.operator.codename} active!`, 'AEGIS', false, true);
     } else if (this.operator.id === 'alvaro') {
-      this.addKillFeed('SKILL', `Overcharge Ledakan +35%!`, 'ALVARO', false, true);
+      this.addKillFeed('SKILL', isId ? `Overcharge Ledakan +35%!` : `Blast Overcharge +35%!`, 'ALVARO', false, true);
     } else if (this.operator.id === 'vex') {
-      this.addKillFeed('SKILL', `Pulsa Radar — Musuh Terdeteksi!`, 'VEX', false, true);
+      this.addKillFeed('SKILL', isId ? `Pulsa Radar — Musuh Terdeteksi!` : `Radar Pulse — Hostiles Marked!`, 'VEX', false, true);
     }
     this.spawnShockwave(this.px, this.py + 0.4, this.pz, this.operator.color, 9);
   }
@@ -1618,6 +1759,10 @@ export class MatchEngine3D {
   }
 
   public setFiring(active: boolean) {
+    if (active && this.phase === 'buy') return;
+    if (active && this.healing && this.healKind !== 'inhaler') {
+      this.healing = false;
+    }
     this.firingHeld = active;
   }
 
@@ -1645,7 +1790,18 @@ export class MatchEngine3D {
     const dom = this.renderer.domElement;
     dom.addEventListener('mousedown', this.onMouseDown);
     dom.addEventListener('contextmenu', this.onContextMenu);
+    dom.addEventListener('webglcontextlost', this.onContextLost);
+    dom.addEventListener('webglcontextrestored', this.onContextRestored);
   }
+
+  private onContextLost = (e: Event) => {
+    e.preventDefault();
+  };
+
+  private onContextRestored = () => {
+    this.renderer.shadowMap.needsUpdate = true;
+    this.handleResize();
+  };
 
   private onKeyDown = (e: KeyboardEvent) => {
     const code = e.code;
@@ -1801,10 +1957,12 @@ export class MatchEngine3D {
 
     if (!this.paused && !this.finished) {
       this.update(dt);
-      // Throttle shadow map rebuilds so static scene shadows don't stall every frame
-      if (this.renderer.shadowMap.enabled) {
+      // Keep shadow frustum tightly centered around the player & throttle updates for crisp fast shadows
+      if (this.renderer.shadowMap.enabled && this.sunLight) {
+        this.sunLight.position.set(this.px + 42, this.py + 62, this.pz + 34);
+        this.sunLight.target.position.set(this.px, this.py, this.pz);
         this.shadowAccum += dt;
-        if (this.shadowAccum >= 0.22) {
+        if (this.shadowAccum >= 0.34) {
           this.shadowAccum = 0;
           this.renderer.shadowMap.needsUpdate = true;
         }
@@ -1855,12 +2013,20 @@ export class MatchEngine3D {
       if (this.streakBanner.life <= 0) this.streakBanner = null;
     }
 
-    // Buy phase (CS modes)
+    // CS Buy Phase
     if (this.phase === 'buy') {
+      this.firingHeld = false;
       this.csBuyTimer -= dt;
       if (this.csBuyTimer <= 0) {
         this.phase = 'combat';
+        this.csRoundTimer = 90;
         audio.matchStart();
+        this.streakBanner = {
+          text: `ROUND ${this.csRound}`,
+          sub: 'ELIMINATE THE ENEMY SQUAD',
+          color: '#f5c400',
+          life: 2.0,
+        };
       }
       this.playerRig.updateAnimation({ dt, time: this.elapsed, speed: 0, aiming: false, hasWeapon: true });
       return;
@@ -1905,17 +2071,19 @@ export class MatchEngine3D {
     }
 
     // EP passive regen
-    if (this.ep > 0 && this.hp < this.maxHp) {
+    if (this.ep > 0 && this.hp < this.maxHp && !this.playerDownedInCs) {
       const conv = Math.min(this.ep, 2.2 * dt);
       this.ep -= conv;
       this.hp = Math.min(this.maxHp, this.hp + conv);
     }
 
-    if (this.activeVehicle) {
-      this.updateVehicleDrive(dt);
-    } else {
-      this.updatePlayerMovement(dt);
-      this.updatePlayerCombat(dt);
+    if (!this.playerDownedInCs) {
+      if (this.activeVehicle) {
+        this.updateVehicleDrive(dt);
+      } else {
+        this.updatePlayerMovement(dt);
+        this.updatePlayerCombat(dt);
+      }
     }
 
     this.updateZone(dt);
@@ -1929,33 +2097,62 @@ export class MatchEngine3D {
     this.updateAirdrops(dt);
     this.updateFloatingFeedback(dt);
 
-    // CS Round Reset Timer
+    // CS Round Reset Timer & Round Rules
     if (this.csResetTimer > 0) {
       this.csResetTimer -= dt;
       if (this.csResetTimer <= 0) {
         this.startNextCsRound();
       }
+      return;
     }
 
-    // Victory check
-    const aliveBots = this.bots.filter((b) => b.alive).length;
     if (this.isCs) {
-      if (aliveBots === 0 && this.csResetTimer <= 0) {
-        this.csPlayerWins++;
-        this.csRoundResult = 'RONDE MENANG!';
-        this.csCash += 1400;
-        audio.victory();
-        if (this.csPlayerWins >= this.csRoundsToWin) {
-          this.finishMatch(true);
-        } else {
-          this.csResetTimer = 2.6;
-        }
+      this.csRoundTimer = Math.max(0, this.csRoundTimer - dt);
+      const aliveEnemies = this.bots.filter((b) => b.alive && b.team === 'enemy').length;
+      const aliveAllies = this.bots.filter((b) => b.alive && b.team === 'ally').length + (this.playerDownedInCs ? 0 : 1);
+
+      if (aliveEnemies === 0) {
+        this.resolveCsRound(true);
+      } else if (aliveAllies === 0) {
+        this.resolveCsRound(false);
+      } else if (this.csRoundTimer <= 0) {
+        // Time expired: team with more survivors wins
+        this.resolveCsRound(aliveAllies >= aliveEnemies);
       }
-    } else if (this.mode.id !== 'training' && aliveBots === 0) {
-      this.finishMatch(true);
-    } else if (this.mode.id !== 'training' && this.timeLeft <= 0) {
-      this.finishMatch(true);
+    } else if (this.mode.id !== 'training') {
+      const aliveEnemies = this.bots.filter((b) => b.alive && b.team === 'enemy').length;
+      if (aliveEnemies === 0 || this.timeLeft <= 0) {
+        this.finishMatch(true);
+      }
     }
+  }
+
+  private resolveCsRound(playerWon: boolean) {
+    if (this.csResetTimer > 0 || this.finished) return;
+    this.firingHeld = false;
+    if (playerWon) {
+      this.csPlayerWins++;
+      this.csLossStreak = 0;
+      this.csCash += 1600;
+      this.csRoundResult = 'ROUND WON!';
+      audio.victory();
+      if (this.csPlayerWins >= this.csRoundsToWin) {
+        this.finishMatch(true);
+        return;
+      }
+    } else {
+      this.csEnemyWins++;
+      this.csLossStreak = Math.min(3, this.csLossStreak + 1);
+      const bonus = 1100 + (this.csLossStreak - 1) * 300;
+      this.csCash += bonus;
+      this.csRoundResult = 'ROUND LOST';
+      audio.defeat();
+      if (this.csEnemyWins >= this.csRoundsToWin) {
+        this.finishMatch(false);
+        return;
+      }
+    }
+    this.csResetTimer = 2.6;
   }
 
   private updateAirDropPlayer(dt: number) {
@@ -2064,16 +2261,17 @@ export class MatchEngine3D {
     this.pz = v.z;
     this.yaw = v.yaw;
 
-    // Ram enemies for massive impact damage!
-    if (Math.abs(v.speed) > 6.5) {
+    // Ram enemies for massive impact damage (allies are immune!)
+    if (Math.abs(v.speed) > 6.5 && this.csResetTimer <= 0) {
+      const isId = this.settings.language === 'id';
       for (const bot of this.bots) {
-        if (!bot.alive) continue;
+        if (!bot.alive || bot.team === 'ally') continue;
         if (Math.hypot(bot.x - v.x, bot.z - v.z) < 2.4) {
-          this.damageBot(bot, 85, false, 'TABRAKAN');
+          this.damageBot(bot, 85, false, isId ? 'TABRAKAN' : 'ROADKILL');
           bot.x += Math.sin(v.yaw) * 4;
           bot.z += Math.cos(v.yaw) * 4;
           this.cameraShake = 0.28;
-          audio.explosion(0.28);
+          audio.armorBreak();
         }
       }
     }
@@ -2117,6 +2315,9 @@ export class MatchEngine3D {
         !this.crouching &&
         !this.prone;
       this.sprinting = wantSprint;
+      if (wantSprint && this.healing && this.healKind !== 'inhaler') {
+        this.healing = false;
+      }
 
       const kiraBoost = this.operator.id === 'kira' && this.skillActiveLeft > 0 ? 1.32 : 1.0;
       const mobMult = (WEAPONS[this.slots[this.activeSlot].weapon].stats.mobility / 100) * 0.18 + 0.88;
@@ -2182,7 +2383,8 @@ export class MatchEngine3D {
       time: this.elapsed,
       speed: curSpeed / 10,
       sprinting: this.sprinting,
-      crouching: this.crouching || this.sliding,
+      crouching: this.crouching,
+      sliding: this.sliding,
       prone: this.prone,
       aiming: this.ads || this.firingHeld,
       airborne: !this.grounded,
@@ -2224,9 +2426,13 @@ export class MatchEngine3D {
         const slot = this.slots[this.activeSlot];
         const maxMag = this.effectiveMagSize(slot);
         const needed = maxMag - slot.ammo;
-        const load = Math.min(needed, slot.reserve);
-        slot.ammo += load;
-        slot.reserve -= load;
+        if (this.mode.id === 'training') {
+          slot.ammo = maxMag;
+        } else {
+          const load = Math.min(needed, slot.reserve);
+          slot.ammo += load;
+          slot.reserve -= load;
+        }
         this.reloading = false;
       }
     }
@@ -2288,6 +2494,31 @@ export class MatchEngine3D {
     const camDir = _v2.set(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
     const aimPoint = _v3.copy(this.camera.position).addScaledVector(camDir, def.range * 0.6);
 
+    // Subtle magnetic Aim Assist toward closest hostile within narrow crosshair cone
+    if (this.settings.aimAssist) {
+      let bestCos = this.ads ? 0.985 : 0.972; // ~10° ADS / ~13.5° hipfire cone
+      let assistPos: { x: number; y: number; z: number } | null = null;
+      for (const bot of this.bots) {
+        if (!bot.alive || bot.team === 'ally') continue;
+        const tx = bot.x - this.camera.position.x;
+        const ty = bot.y + 1.28 - this.camera.position.y;
+        const tz = bot.z - this.camera.position.z;
+        const dist = Math.hypot(tx, ty, tz);
+        if (dist < 1.5 || dist > def.range) continue;
+        const dot = (tx * camDir.x + ty * camDir.y + tz * camDir.z) / dist;
+        if (dot > bestCos) {
+          bestCos = dot;
+          assistPos = { x: bot.x, y: bot.y + 1.28, z: bot.z };
+        }
+      }
+      if (assistPos) {
+        const pull = this.ads ? 0.55 : 0.42;
+        aimPoint.x = THREE.MathUtils.lerp(aimPoint.x, assistPos.x, pull);
+        aimPoint.y = THREE.MathUtils.lerp(aimPoint.y, assistPos.y, pull);
+        aimPoint.z = THREE.MathUtils.lerp(aimPoint.z, assistPos.z, pull);
+      }
+    }
+
     const baseDirX = aimPoint.x - origin.x;
     const baseDirY = aimPoint.y - origin.y;
     const baseDirZ = aimPoint.z - origin.z;
@@ -2302,8 +2533,13 @@ export class MatchEngine3D {
       const sz = baseDirZ / len + (Math.random() - 0.5) * spread * 2;
       const sl = Math.max(Math.hypot(sx, sy, sz), 0.001);
 
+      const vx = (sx / sl) * def.bulletSpeed;
+      const vy = (sy / sl) * def.bulletSpeed;
+      const vz = (sz / sl) * def.bulletSpeed;
+
       const mesh = new THREE.Mesh(this.bulletGeo, this.bulletPlayerMat);
       mesh.position.copy(origin);
+      mesh.lookAt(origin.x + vx, origin.y + vy, origin.z + vz);
       this.scene.add(mesh);
 
       this.bullets.push({
@@ -2311,9 +2547,9 @@ export class MatchEngine3D {
         x: origin.x,
         y: origin.y,
         z: origin.z,
-        vx: (sx / sl) * def.bulletSpeed,
-        vy: (sy / sl) * def.bulletSpeed,
-        vz: (sz / sl) * def.bulletSpeed,
+        vx,
+        vy,
+        vz,
         damage: def.damage,
         headshotMult: def.headshotMult,
         dist: 0,
@@ -2413,31 +2649,42 @@ export class MatchEngine3D {
         continue;
       }
 
-      if (this.phase === 'buy') continue;
+      if (this.phase === 'buy' || this.csResetTimer > 0) continue;
 
-      if (bot.hitFlash > 0) bot.hitFlash -= dt;
+      if (bot.hitFlash > 0) {
+        bot.hitFlash = Math.max(0, bot.hitFlash - dt);
+        const fl = 1 + (bot.hitFlash / 0.25) * 0.075;
+        bot.rig.root.scale.set(fl, 1 - (fl - 1) * 0.45, fl);
+      } else if (bot.rig.root.scale.x !== 1) {
+        bot.rig.root.scale.set(1, 1, 1);
+      }
 
       // Zone damage for bots
       if (this.mode.id !== 'training' && Math.hypot(bot.x - this.zoneX, bot.z - this.zoneZ) > this.zoneRadius) {
         bot.hp -= this.zoneDamageDps * 0.55 * dt;
         if (bot.hp <= 0) {
-          this.killBot(bot, 'ZONA', 'STORM', false, false);
+          this.killBot(bot, 'STORM', 'ZONE', false, false);
           continue;
         }
       }
 
-      // Find nearest target (player or another bot)
+      // Find nearest hostile target respecting teams!
+      const isAlly = bot.team === 'ally';
       let targetX = this.px;
       let targetZ = this.pz;
-      let targetDist = this.phase === 'combat' ? Math.hypot(this.px - bot.x, this.pz - bot.z) : 9999;
-      let targetIsPlayer = true;
+      let targetDist = !isAlly && !this.playerDownedInCs && this.phase === 'combat'
+        ? Math.hypot(this.px - bot.x, this.pz - bot.z)
+        : 9999;
+      let targetIsPlayer = !isAlly && !this.playerDownedInCs;
       let targetBot: BotActor | null = null;
 
       if (this.mode.id !== 'training') {
         for (const other of this.bots) {
           if (!other.alive || other === bot) continue;
+          // In CS modes, allies only shoot enemies and enemies only shoot allies/player
+          if (this.isCs && other.team === bot.team) continue;
           const d = Math.hypot(other.x - bot.x, other.z - bot.z);
-          if (d < targetDist * 0.9) {
+          if (d < targetDist * (isAlly ? 1.0 : 0.92)) {
             targetDist = d;
             targetX = other.x;
             targetZ = other.z;
@@ -2491,6 +2738,10 @@ export class MatchEngine3D {
 
           const bullet = new THREE.Mesh(this.bulletGeo, this.bulletEnemyMat);
           bullet.position.set(bot.x, bot.y + 1.4, bot.z);
+          const bvx = (aimX / al) * 98;
+          const bvy = (Math.random() - 0.5) * 1.8;
+          const bvz = (aimZ / al) * 98;
+          bullet.lookAt(bot.x + bvx, bot.y + 1.4 + bvy, bot.z + bvz);
           this.scene.add(bullet);
 
           this.bullets.push({
@@ -2498,9 +2749,9 @@ export class MatchEngine3D {
             x: bot.x,
             y: bot.y + 1.4,
             z: bot.z,
-            vx: (aimX / al) * 98,
-            vy: (Math.random() - 0.5) * 1.8,
-            vz: (aimZ / al) * 98,
+            vx: bvx,
+            vy: bvy,
+            vz: bvz,
             damage: Math.max(6, Math.round(wDef.damage * 0.25)),
             headshotMult: 1.2,
             dist: 0,
@@ -2611,10 +2862,13 @@ export class MatchEngine3D {
         }
       }
 
-      // Hit bots
-      if (!remove) {
+      // Hit bots (with friendly-fire immunity in team modes & intermission safety)
+      if (!remove && this.csResetTimer <= 0) {
+        const shooterBot = b.isPlayer ? null : this.bots.find((x) => x.id === b.ownerId) || null;
         for (const bot of this.bots) {
           if (!bot.alive || bot.id === b.ownerId) continue;
+          if (this.isCs && bot.team === 'ally' && b.isPlayer) continue;
+          if (this.isCs && shooterBot && shooterBot.team === bot.team) continue;
           const dx = b.x - bot.x;
           const dz = b.z - bot.z;
           const dy = b.y - bot.y;
@@ -2625,7 +2879,9 @@ export class MatchEngine3D {
               this.damageBot(bot, dmg, isHead, b.weaponName);
             } else {
               bot.hp -= dmg;
-              if (bot.hp <= 0) this.killBot(bot, 'Bot', b.weaponName, isHead, false);
+              if (bot.hp <= 0) {
+                this.killBot(bot, shooterBot?.name || 'Bot', b.weaponName, isHead, false);
+              }
             }
             remove = true;
             break;
@@ -2633,9 +2889,12 @@ export class MatchEngine3D {
         }
       }
 
-      // Hit player (or vehicle)
-      if (!remove && !b.isPlayer && this.phase === 'combat') {
-        if (this.activeVehicle) {
+      // Hit player (or vehicle) — ignore ally bullets & round intermission
+      if (!remove && !b.isPlayer && !this.playerDownedInCs && this.csResetTimer <= 0 && this.phase === 'combat') {
+        const shooter = this.bots.find((x) => x.id === b.ownerId);
+        if (this.isCs && shooter?.team === 'ally') {
+          // Friendly fire disabled
+        } else if (this.activeVehicle) {
           if (Math.hypot(b.x - this.activeVehicle.x, b.z - this.activeVehicle.z) < 1.8 && b.y < this.activeVehicle.y + 2.2) {
             this.activeVehicle.hp -= b.damage;
             this.spawnParticles(b.x, b.y, b.z, 'spark', 4);
@@ -2643,7 +2902,7 @@ export class MatchEngine3D {
               this.activeVehicle.destroyed = true;
               const v = this.activeVehicle;
               this.toggleVehicle();
-              this.createExplosion(v.x, v.y + 1, v.z, 65, 8, 'LEDAKAN', false, 'world');
+              this.createExplosion(v.x, v.y + 1, v.z, 65, 8, 'EXPLOSION', false, 'world');
             }
             remove = true;
           }
@@ -2653,7 +2912,6 @@ export class MatchEngine3D {
           const dy = b.y - this.py;
           const maxH = this.prone ? 0.72 : this.crouching || this.sliding ? 1.45 : 2.1;
           if (Math.hypot(dx, dz) < 0.6 && dy >= 0 && dy <= maxH) {
-            const shooter = this.bots.find((x) => x.id === b.ownerId);
             const fromAngle = shooter ? Math.atan2(shooter.x - this.px, shooter.z - this.pz) : undefined;
             this.damagePlayer(b.damage, fromAngle, dy >= maxH * 0.72);
             remove = true;
@@ -2705,7 +2963,8 @@ export class MatchEngine3D {
 
       if (!this.firstBloodDone) {
         this.firstBloodDone = true;
-        this.streakBanner = { text: 'FIRST BLOOD', sub: `${bot.name} dieliminasi`, color: '#ef4444', life: 2.3 };
+        const isId = this.settings.language === 'id';
+        this.streakBanner = { text: 'FIRST BLOOD', sub: isId ? `${bot.name} dieliminasi` : `${bot.name} eliminated`, color: '#ef4444', life: 2.3 };
         audio.killStreak(2);
       } else if (this.multiKillCount >= 2) {
         const labels = ['', '', 'DOUBLE KILL', 'TRIPLE KILL', 'QUADRA KILL', 'RAMPAGE!'];
@@ -2823,6 +3082,14 @@ export class MatchEngine3D {
       s.group.rotation.y += dt * 0.25;
       if (s.life <= 0) {
         this.scene.remove(s.group);
+        s.group.traverse((obj) => {
+          const m = obj as THREE.Mesh;
+          if (m.geometry) m.geometry.dispose();
+          if (m.material) {
+            if (Array.isArray(m.material)) m.material.forEach((mm) => mm.dispose());
+            else m.material.dispose();
+          }
+        });
         this.smokeClouds.splice(i, 1);
       }
     }
@@ -2857,15 +3124,21 @@ export class MatchEngine3D {
   }
 
   private damagePlayer(dmg: number, fromAngleRad?: number, isHead = false) {
-    if (this.finished || this.mode.id === 'training') return;
+    if (this.finished || this.mode.id === 'training' || this.playerDownedInCs || this.csResetTimer > 0) return;
 
-    // Armor & Helmet mitigation
+    // Armor & Helmet mitigation with armor-break feedback
     let mult = 1.0;
+    const prevArmor = this.armor;
     if (isHead) {
       mult = this.helmetLv === 3 ? 0.55 : this.helmetLv === 2 ? 0.7 : this.helmetLv === 1 ? 0.85 : 1.0;
     } else if (this.armor > 0) {
       mult = this.armorLv === 3 ? 0.52 : this.armorLv === 2 ? 0.65 : 0.8;
       this.armor = Math.max(0, this.armor - dmg * 0.35);
+      if (prevArmor > 0 && this.armor <= 0) {
+        this.spawnParticles(this.px, this.py + 1.2, this.pz, 'spark', 10);
+        audio.armorBreak();
+        this.addKillFeed('ARMOR', this.settings.language === 'id' ? 'Vest Hancur!' : 'Vest Destroyed!', 'BREAK', false, true);
+      }
     }
 
     const actual = Math.max(1, Math.round(dmg * mult));
@@ -2874,21 +3147,25 @@ export class MatchEngine3D {
     this.cameraShake = Math.max(this.cameraShake, 0.22);
 
     if (fromAngleRad !== undefined) {
-      // Positive angle = target is to the player's RIGHT on screen
       const rel = this.yaw - fromAngleRad;
       this.damageIndicators.push({ id: this.nextId++, angleRad: rel, life: 0.95 });
     }
 
     if (this.hp <= 0) {
-      if (this.isCs && this.csResetTimer <= 0) {
-        this.csEnemyWins++;
-        this.csRoundResult = 'RONDE KALAH';
-        this.csCash += 900;
-        audio.defeat();
-        if (this.csEnemyWins >= this.csRoundsToWin) {
-          this.finishMatch(false);
+      if (this.isCs) {
+        this.playerDownedInCs = true;
+        this.firingHeld = false;
+        const aliveAllies = this.bots.filter((b) => b.alive && b.team === 'ally').length;
+        if (aliveAllies === 0) {
+          this.resolveCsRound(false);
         } else {
-          this.csResetTimer = 2.6;
+          this.streakBanner = {
+            text: 'ELIMINATED',
+            sub: `${aliveAllies} SQUAD ALIVE`,
+            color: '#ef4444',
+            life: 2.2,
+          };
+          audio.defeat();
         }
       } else {
         this.finishMatch(false);
@@ -2899,10 +3176,57 @@ export class MatchEngine3D {
   private startNextCsRound() {
     this.csRound++;
     this.csRoundResult = null;
+    this.playerDownedInCs = false;
+    this.reloading = false;
+    this.healing = false;
+    this.firingHeld = false;
+    this.crouching = false;
+    this.sliding = false;
+    this.prone = false;
+    this.ads = false;
+    this.damageFlash = 0;
+
+    // Clear leftover bullets, throwables, gloo walls, and smokes cleanly
+    for (const b of this.bullets) this.scene.remove(b.mesh);
+    this.bullets = [];
+    for (const th of this.throwables) this.scene.remove(th.mesh);
+    this.throwables = [];
+    for (const sm of this.smokeClouds) {
+      this.scene.remove(sm.group);
+      sm.group.traverse((obj) => {
+        const m = obj as THREE.Mesh;
+        if (m.geometry) m.geometry.dispose();
+        if (m.material) {
+          if (Array.isArray(m.material)) m.material.forEach((mm) => mm.dispose());
+          else m.material.dispose();
+        }
+      });
+    }
+    this.smokeClouds = [];
+    for (let i = this.colliders.length - 1; i >= 0; i--) {
+      if (this.colliders[i].isGloo) {
+        const g = this.colliders[i].glooRef;
+        if (g) this.scene.remove(g.mesh);
+        this.colliders.splice(i, 1);
+      }
+    }
+    this.gloos = [];
+
+    // Reset safe zone back to arena center so next round starts fair
+    this.zonePhaseIdx = 0;
+    this.zoneX = 0;
+    this.zoneZ = 0;
+    this.zoneRadius = this.mode.zoneStartRadius;
+    this.initNextZoneTarget();
+    this.zoneMesh.position.set(0, 32, 0);
+    this.zoneMesh.scale.set(this.zoneRadius, 1, this.zoneRadius);
+
     const isLoneWolf = this.mode.id === 'lone-wolf';
     this.phase = isLoneWolf ? 'combat' : 'buy';
-    this.csBuyTimer = isLoneWolf ? 0 : 12;
+    this.csBuyTimer = isLoneWolf ? 0 : 14;
+    this.csRoundTimer = isLoneWolf ? 60 : 90;
     this.hp = this.maxHp;
+    this.ep = Math.max(this.ep, 40);
     this.armorLv = isLoneWolf ? 2 : this.armorLv;
     this.helmetLv = isLoneWolf ? 2 : this.helmetLv;
     this.maxArmor = this.armorLv === 3 ? 120 : this.armorLv === 2 ? 90 : 60;
@@ -2911,30 +3235,61 @@ export class MatchEngine3D {
     this.pz = isLoneWolf ? 24 : 28;
     this.py = groundHeightAt(this.px, this.pz, this.mapId);
     this.yaw = Math.PI;
+    this.pitch = 0.05;
 
+    let loneWolfPair: [WeaponId, WeaponId] | null = null;
     if (isLoneWolf) {
-      const pair = LONE_WOLF_LOADOUTS[Math.floor((this.csRound - 1) / 2) % LONE_WOLF_LOADOUTS.length];
-      this.slots[0] = this.makeSlot(pair[0], this.slots[0].skin);
-      this.slots[1] = this.makeSlot(pair[1], 0);
+      loneWolfPair = LONE_WOLF_LOADOUTS[Math.floor((this.csRound - 1) / 2) % LONE_WOLF_LOADOUTS.length];
+      this.slots[0] = this.makeSlot(loneWolfPair[0], this.slots[0].skin);
+      this.slots[1] = this.makeSlot(loneWolfPair[1], 0);
+      this.csWeaponPairLabel = `${WEAPONS[loneWolfPair[0]].name} + ${WEAPONS[loneWolfPair[1]].name}`;
       this.activeSlot = 0;
-      this.playerRig.setWeapon(pair[0], this.slots[0].skin);
+      this.playerRig.setWeapon(loneWolfPair[0], this.slots[0].skin);
       this.glooWalls = 3;
       this.medkits = 2;
+      this.streakBanner = {
+        text: `ROUND ${this.csRound}`,
+        sub: this.csWeaponPairLabel,
+        color: '#f97316',
+        life: 2.3,
+      };
     }
 
     this.slots.forEach((s) => {
-      s.ammo = this.effectiveMagSize(s);
-      s.reserve = WEAPONS[s.weapon].reserveMax;
+      if (s.reserve > 0 || s.ammo > 0 || isLoneWolf) {
+        s.ammo = this.effectiveMagSize(s);
+        s.reserve = WEAPONS[s.weapon].reserveMax;
+      }
     });
 
-    const botCount = this.bots.length;
-    this.bots.forEach((b, i) => {
+    const allies = this.bots.filter((b) => b.team === 'ally');
+    const enemies = this.bots.filter((b) => b.team === 'enemy');
+
+    allies.forEach((b, i) => {
       b.alive = true;
       b.hp = b.maxHp;
-      b.x = (i - (botCount - 1) / 2) * 5.2;
-      b.z = isLoneWolf ? -24 : -28 + (i % 2) * 4;
+      b.x = (i - 1) * 5.5 + (i >= 1 ? 3.5 : -3.5);
+      b.z = 28 + (i % 2) * 3;
       b.y = groundHeightAt(b.x, b.z, this.mapId);
+      b.yaw = Math.PI;
       b.rig.root.position.set(b.x, b.y, b.z);
+      b.rig.root.rotation.y = b.yaw;
+      b.rig.root.visible = true;
+    });
+
+    enemies.forEach((b, i) => {
+      b.alive = true;
+      b.hp = b.maxHp;
+      if (loneWolfPair) {
+        b.weapon = loneWolfPair[0];
+        b.rig.setWeapon(loneWolfPair[0], 0);
+      }
+      b.x = isLoneWolf ? 0 : (i - (enemies.length - 1) / 2) * 5.2;
+      b.z = isLoneWolf ? -24 : -28 + (i % 2) * 3.5;
+      b.y = groundHeightAt(b.x, b.z, this.mapId);
+      b.yaw = 0;
+      b.rig.root.position.set(b.x, b.y, b.z);
+      b.rig.root.rotation.y = b.yaw;
       b.rig.root.visible = true;
     });
     this.emitHud();
@@ -2956,6 +3311,7 @@ export class MatchEngine3D {
       if (d < 1.9 && this.settings.autoLoot && !lt.isDeathBox && lt.type !== 'weapon') {
         this.consumeLoot(lt);
         this.scene.remove(lt.group);
+        disposeSafe(lt.group);
         this.loots.splice(i, 1);
       } else if (d < nearestDist) {
         nearestDist = d;
@@ -2974,6 +3330,7 @@ export class MatchEngine3D {
     else if (lt.type === 'smoke') this.smokes++;
     else if (lt.type === 'vest') {
       this.armorLv = Math.max(this.armorLv, lt.level || 2);
+      this.maxArmor = this.armorLv === 3 ? 120 : this.armorLv === 2 ? 90 : 60;
       this.armor = this.maxArmor;
     } else if (lt.type === 'helmet') {
       this.helmetLv = Math.max(this.helmetLv, lt.level || 2);
@@ -2998,7 +3355,8 @@ export class MatchEngine3D {
       this.slots[this.activeSlot] = this.makeSlot(lt.weaponId, this.slots[this.activeSlot].skin);
       this.playerRig.setWeapon(lt.weaponId, this.slots[this.activeSlot].skin);
     }
-    this.addKillFeed('LOOT', `Ambil ${lt.label}`, 'ITEM', false, true);
+    const isId = this.settings.language === 'id';
+    this.addKillFeed('LOOT', isId ? `Ambil ${lt.label}` : `Picked ${lt.label}`, 'ITEM', false, true);
   }
 
   private updateAirdrops(dt: number) {
@@ -3021,7 +3379,7 @@ export class MatchEngine3D {
         ad.group.position.set(ad.x, ad.y, ad.z);
       } else if (!ad.opened) {
         ad.beacon.visible = Math.sin(this.elapsed * 4) > -0.3;
-        if (Math.hypot(this.px - ad.x, this.pz - ad.z) < 3.0) {
+        if (this.phase === 'combat' && Math.hypot(this.px - ad.x, this.pz - ad.z) < 3.0) {
           ad.opened = true;
           ad.beacon.visible = false;
           const gift: WeaponId = Math.random() > 0.5 ? 'groza' : 'awm';
@@ -3029,11 +3387,12 @@ export class MatchEngine3D {
           this.slots[2].attachments = { muzzle: 'silencer', scope: gift === 'awm' ? 8 : 4, mag: 3, grip: 'foregrip' };
           this.armorLv = 3;
           this.helmetLv = 3;
+          this.maxArmor = 120;
           this.armor = this.maxArmor;
           this.medkits += 2;
           this.glooWalls += 3;
           this.frags += 2;
-          audio.victory();
+          audio.crateOpen();
           this.addKillFeed('AIRDROP', `${WEAPONS[gift].name} + Armor Lv.3!`, 'DROP', false, true);
         }
       }
@@ -3212,7 +3571,7 @@ export class MatchEngine3D {
       document.exitPointerLock?.();
     }
 
-    const aliveEnemies = this.bots.filter((b) => b.alive).length;
+    const aliveEnemies = this.bots.filter((b) => b.alive && b.team === 'enemy').length;
     const placement = booyah ? 1 : aliveEnemies + 1;
     const rawGold = this.mode.id === 'training' ? 50 : (booyah ? 520 : 100) + this.kills * 75 + Math.round(this.damageDealt * 0.12);
     const goldEarned = this.equippedLoadout === 'bounty' ? Math.round(rawGold * 1.5) : rawGold;
@@ -3242,12 +3601,21 @@ export class MatchEngine3D {
   }
 
   private emitHud() {
-    const aliveEnemies = this.bots.filter((b) => b.alive).length;
+    const aliveEnemies = this.bots.filter((b) => b.alive && b.team === 'enemy').length;
+    const aliveAllies = this.bots.filter((b) => b.alive && b.team === 'ally').length + (this.playerDownedInCs ? 0 : 1);
     const entities: MinimapEntity[] = [];
     const scanActive = this.operator.id === 'vex' && this.skillActiveLeft > 0;
 
     this.bots.forEach((b) => {
       if (!b.alive) return;
+      if (b.team === 'ally') {
+        entities.push({
+          x: b.x / this.arenaHalf,
+          z: b.z / this.arenaHalf,
+          type: 'ally',
+        });
+        return;
+      }
       const dist = Math.hypot(b.x - this.px, b.z - this.pz);
       const isFiring = this.elapsed - b.lastFiredTime < 1.2;
       if (isFiring || (scanActive && dist < 78) || dist < 32 || this.mode.id === 'training') {
@@ -3290,8 +3658,13 @@ export class MatchEngine3D {
     const gy = groundHeightAt(this.px, this.pz, this.mapId);
     const inSmoke = this.smokeClouds.some((s) => Math.hypot(this.px - s.x, this.pz - s.z) < s.radius);
 
+    const isId = this.settings.language === 'id';
     const healLabel =
-      this.healKind === 'medkit' ? 'MEMAKAI MEDKIT...' : this.healKind === 'inhaler' ? 'MEMAKAI INHALER...' : 'REPAIR ARMOR...';
+      this.healKind === 'medkit'
+        ? (isId ? 'MEMAKAI MEDKIT...' : 'USING MEDKIT...')
+        : this.healKind === 'inhaler'
+          ? (isId ? 'MEMAKAI INHALER...' : 'USING INHALER...')
+          : (isId ? 'REPAIR ARMOR...' : 'REPAIRING ARMOR...');
 
     const state: MatchHudState = {
       active: !this.finished,
@@ -3334,7 +3707,7 @@ export class MatchEngine3D {
       kills: this.kills,
       damage: this.damageDealt,
       headshots: this.headshots,
-      alive: aliveEnemies + (this.hp > 0 ? 1 : 0),
+      alive: this.isCs ? aliveEnemies + aliveAllies : aliveEnemies + (this.hp > 0 ? 1 : 0),
       totalPlayers: this.totalPlayers,
       timeLeft: Math.ceil(this.timeLeft),
       zonePhase: this.zonePhaseIdx + 1,
@@ -3384,7 +3757,7 @@ export class MatchEngine3D {
       killFeed: [...this.killFeed],
       floatingDamages: [...this.floatingDamages],
       lootPrompt: this.pendingLootNearby ? this.pendingLootNearby.label : null,
-      vehiclePrompt: !this.activeVehicle && this.nearbyVehicle ? `Masuk ${this.nearbyVehicle.name} (E)` : null,
+      vehiclePrompt: !this.activeVehicle && this.nearbyVehicle ? (isId ? `Masuk ${this.nearbyVehicle.name} (E)` : `Drive ${this.nearbyVehicle.name} (E)`) : null,
       vehicle: this.activeVehicle
         ? {
             inVehicle: true,
@@ -3414,6 +3787,11 @@ export class MatchEngine3D {
             roundsToWin: this.csRoundsToWin,
             cash: this.csCash,
             buyTimeLeft: Math.max(0, Math.ceil(this.csBuyTimer)),
+            roundTimer: Math.max(0, Math.ceil(this.csRoundTimer)),
+            aliveAllies,
+            aliveEnemies,
+            lossStreak: this.csLossStreak,
+            weaponPairLabel: this.csWeaponPairLabel,
             roundResult: this.csRoundResult,
           }
         : null,
@@ -3441,11 +3819,31 @@ export class MatchEngine3D {
     const dom = this.renderer.domElement;
     dom.removeEventListener('mousedown', this.onMouseDown);
     dom.removeEventListener('contextmenu', this.onContextMenu);
+    dom.removeEventListener('webglcontextlost', this.onContextLost);
+    dom.removeEventListener('webglcontextrestored', this.onContextRestored);
     if (document.pointerLockElement === dom) {
       document.exitPointerLock?.();
     }
     this.playerRig.dispose();
     this.bots.forEach((b) => b.rig.dispose());
+    this.bulletGeo.dispose();
+    this.bulletPlayerMat.dispose();
+    this.bulletEnemyMat.dispose();
+    this.grenadeGeo.dispose();
+    this.fragMat.dispose();
+    this.smokeCanMat.dispose();
+    this.particleGeo.dispose();
+    this.sparkMat.dispose();
+    this.fireMat.dispose();
+    this.bloodMat.dispose();
+    this.glooSparkMat.dispose();
+    this.dustMat.dispose();
+    this.glooMat.dispose();
+    this.smokeClouds.forEach((s) => disposeSafe(s.group));
+    if (this.scene.environment) {
+      this.scene.environment.dispose();
+      this.scene.environment = null;
+    }
     this.renderer.dispose();
   }
 }

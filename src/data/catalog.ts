@@ -1,11 +1,13 @@
 import type {
   AvatarId,
+  BackpackStyle,
   CareerMissionDef,
   CharacterLook,
   CsBuyItem,
   EmoteDef,
   GameModeDef,
   GameSettings,
+  HeadgearStyle,
   HudControlId,
   HudLayoutConfig,
   LeaderboardEntry,
@@ -13,13 +15,16 @@ import type {
   LoginDayReward,
   MailItem,
   MapId,
+  MaskStyle,
   MissionDef,
   OperatorDef,
+  OutfitStyle,
   PetDef,
   PoiDef,
   RankTierDef,
   RoyaleBannerId,
   RoyalePrize,
+  ScarfStyle,
   ShopItem,
   StrikePassTier,
   WeaponCategory,
@@ -36,7 +41,50 @@ export const DEFAULT_LOOK: CharacterLook = {
   pants: '#282e38',
   boots: '#16181e',
   glasses: 'none',
+  outfitStyle: 'tactical',
+  headgear: 'hair',
+  mask: 'half',
+  backpack: 'pack',
+  scarfStyle: 'scarf',
 };
+
+export const OUTFIT_STYLES: Array<{ id: OutfitStyle; name: string; desc: string }> = [
+  { id: 'tactical', name: 'Operator Vest', desc: 'Armored combat rig with chest pouches' },
+  { id: 'hoodie', name: 'Street Hoodie', desc: 'Reinforced urban hoodie with front pocket' },
+  { id: 'trench', name: 'Trench Coat', desc: 'Long split-tail tactical coat & mantle' },
+  { id: 'exo', name: 'Exo-Armor', desc: 'Heavy pauldrons & glowing core plate' },
+  { id: 'samurai', name: 'Cyber Ronin', desc: 'Layered sode plates & armored waist sash' },
+];
+
+export const HEADGEAR_STYLES: Array<{ id: HeadgearStyle; name: string }> = [
+  { id: 'hair', name: 'Styled Hair' },
+  { id: 'helmet', name: 'Ballistic Helmet' },
+  { id: 'cap', name: 'Tactical Cap' },
+  { id: 'beret', name: 'Spec-Ops Beret' },
+  { id: 'hood', name: 'Stealth Hood' },
+  { id: 'crown', name: 'Cyber Crest' },
+];
+
+export const MASK_STYLES: Array<{ id: MaskStyle; name: string }> = [
+  { id: 'half', name: 'Half Mask' },
+  { id: 'cyber', name: 'Cyber Visor' },
+  { id: 'gasmask', name: 'Respirator' },
+  { id: 'none', name: 'Unmasked' },
+];
+
+export const BACKPACK_STYLES: Array<{ id: BackpackStyle; name: string }> = [
+  { id: 'pack', name: 'Field Pack' },
+  { id: 'wings', name: 'Aero Wings' },
+  { id: 'katana', name: 'Twin Katanas' },
+  { id: 'shield', name: 'Riot Shield' },
+  { id: 'none', name: 'Minimal' },
+];
+
+export const SCARF_STYLES: Array<{ id: ScarfStyle; name: string }> = [
+  { id: 'scarf', name: 'Combat Scarf' },
+  { id: 'cape', name: 'Half Cape' },
+  { id: 'collar', name: 'Armored Collar' },
+];
 
 export const HUD_CONTROL_META: Record<HudControlId, { label: string; shortLabel: string; toggleable?: boolean }> = {
   joystick: { label: 'Analog Gerak', shortLabel: 'ANALOG' },
@@ -56,49 +104,49 @@ export const HUD_CONTROL_META: Record<HudControlId, { label: string; shortLabel:
 
 export const DEFAULT_HUD_PRESETS: Record<'thumb' | 'claw3' | 'claw4', HudLayoutConfig> = {
   thumb: {
-    joystick: { x: 13, y: 73, size: 1.05, opacity: 0.72 },
-    fire: { x: 89, y: 57, size: 1.15, opacity: 0.9 },
-    leftFire: { x: 22, y: 31, size: 0.96, opacity: 0.78, hidden: true },
-    ads: { x: 93, y: 30, size: 0.92, opacity: 0.82 },
-    jump: { x: 82, y: 32, size: 0.92, opacity: 0.82 },
-    skill: { x: 75, y: 42, size: 0.9, opacity: 0.85 },
-    reload: { x: 76, y: 63, size: 0.9, opacity: 0.82 },
-    crouch: { x: 80, y: 84, size: 0.92, opacity: 0.82 },
-    prone: { x: 91, y: 84, size: 0.9, opacity: 0.8 },
-    gloo: { x: 16, y: 46, size: 0.96, opacity: 0.88 },
-    medkit: { x: 7, y: 46, size: 0.9, opacity: 0.84 },
-    frag: { x: 24, y: 58, size: 0.86, opacity: 0.8 },
-    smoke: { x: 24, y: 74, size: 0.86, opacity: 0.78 },
+    joystick: { x: 12, y: 70, size: 1.0, opacity: 0.72 },
+    fire: { x: 89, y: 54, size: 1.12, opacity: 0.9 },
+    leftFire: { x: 22, y: 31, size: 0.94, opacity: 0.78, hidden: true },
+    ads: { x: 93, y: 29, size: 0.9, opacity: 0.82 },
+    jump: { x: 82, y: 31, size: 0.9, opacity: 0.82 },
+    skill: { x: 75, y: 40, size: 0.88, opacity: 0.85 },
+    reload: { x: 76, y: 57, size: 0.88, opacity: 0.82 },
+    crouch: { x: 81, y: 74, size: 0.9, opacity: 0.84 },
+    prone: { x: 92, y: 74, size: 0.88, opacity: 0.82 },
+    gloo: { x: 15, y: 45, size: 0.92, opacity: 0.88 },
+    medkit: { x: 6, y: 45, size: 0.88, opacity: 0.84 },
+    frag: { x: 25, y: 54, size: 0.84, opacity: 0.8 },
+    smoke: { x: 25, y: 72, size: 0.84, opacity: 0.78 },
   },
   claw3: {
-    joystick: { x: 12, y: 74, size: 1.06, opacity: 0.7 },
-    fire: { x: 89, y: 58, size: 1.2, opacity: 0.9 },
-    leftFire: { x: 22, y: 30, size: 1.08, opacity: 0.84, hidden: false },
-    ads: { x: 93, y: 30, size: 0.96, opacity: 0.84 },
-    jump: { x: 82, y: 32, size: 0.96, opacity: 0.84 },
-    skill: { x: 74, y: 42, size: 0.92, opacity: 0.86 },
-    reload: { x: 76, y: 64, size: 0.9, opacity: 0.82 },
-    crouch: { x: 80, y: 84, size: 0.96, opacity: 0.84 },
-    prone: { x: 91, y: 84, size: 0.9, opacity: 0.8 },
-    gloo: { x: 16, y: 46, size: 1.0, opacity: 0.9 },
-    medkit: { x: 7, y: 46, size: 0.9, opacity: 0.84 },
-    frag: { x: 24, y: 58, size: 0.86, opacity: 0.8 },
-    smoke: { x: 24, y: 75, size: 0.86, opacity: 0.78 },
+    joystick: { x: 12, y: 70, size: 1.02, opacity: 0.7 },
+    fire: { x: 89, y: 54, size: 1.16, opacity: 0.9 },
+    leftFire: { x: 22, y: 30, size: 1.04, opacity: 0.84, hidden: false },
+    ads: { x: 93, y: 29, size: 0.94, opacity: 0.84 },
+    jump: { x: 82, y: 31, size: 0.94, opacity: 0.84 },
+    skill: { x: 74, y: 40, size: 0.9, opacity: 0.86 },
+    reload: { x: 76, y: 57, size: 0.88, opacity: 0.82 },
+    crouch: { x: 81, y: 74, size: 0.92, opacity: 0.84 },
+    prone: { x: 92, y: 74, size: 0.88, opacity: 0.82 },
+    gloo: { x: 15, y: 44, size: 0.96, opacity: 0.9 },
+    medkit: { x: 6, y: 44, size: 0.88, opacity: 0.84 },
+    frag: { x: 25, y: 54, size: 0.84, opacity: 0.8 },
+    smoke: { x: 25, y: 72, size: 0.84, opacity: 0.78 },
   },
   claw4: {
-    joystick: { x: 12, y: 74, size: 1.08, opacity: 0.68 },
-    fire: { x: 89, y: 58, size: 1.22, opacity: 0.9 },
-    leftFire: { x: 22, y: 29, size: 1.12, opacity: 0.84, hidden: false },
-    ads: { x: 81, y: 25, size: 1.0, opacity: 0.84 },
-    jump: { x: 92, y: 25, size: 1.0, opacity: 0.84 },
-    skill: { x: 24, y: 47, size: 0.92, opacity: 0.84 },
-    reload: { x: 74, y: 43, size: 0.9, opacity: 0.8 },
-    crouch: { x: 79, y: 84, size: 1.0, opacity: 0.84 },
-    prone: { x: 91, y: 84, size: 0.92, opacity: 0.8 },
-    gloo: { x: 75, y: 63, size: 1.06, opacity: 0.9 },
-    medkit: { x: 7, y: 46, size: 0.9, opacity: 0.84 },
-    frag: { x: 24, y: 63, size: 0.86, opacity: 0.8 },
-    smoke: { x: 24, y: 79, size: 0.86, opacity: 0.78 },
+    joystick: { x: 12, y: 70, size: 1.04, opacity: 0.68 },
+    fire: { x: 89, y: 54, size: 1.18, opacity: 0.9 },
+    leftFire: { x: 22, y: 29, size: 1.08, opacity: 0.84, hidden: false },
+    ads: { x: 81, y: 25, size: 0.96, opacity: 0.84 },
+    jump: { x: 92, y: 25, size: 0.96, opacity: 0.84 },
+    skill: { x: 25, y: 45, size: 0.9, opacity: 0.84 },
+    reload: { x: 74, y: 42, size: 0.88, opacity: 0.8 },
+    crouch: { x: 81, y: 74, size: 0.94, opacity: 0.84 },
+    prone: { x: 92, y: 74, size: 0.9, opacity: 0.82 },
+    gloo: { x: 75, y: 58, size: 0.98, opacity: 0.9 },
+    medkit: { x: 6, y: 44, size: 0.88, opacity: 0.84 },
+    frag: { x: 25, y: 58, size: 0.84, opacity: 0.8 },
+    smoke: { x: 25, y: 74, size: 0.84, opacity: 0.78 },
   },
 };
 
@@ -111,6 +159,7 @@ export function cloneHudLayout(layout: HudLayoutConfig): HudLayoutConfig {
 }
 
 export const DEFAULT_SETTINGS: GameSettings = {
+  language: 'en',
   sensitivity: 1.0,
   adsSensitivity: 0.85,
   sfxVolume: 0.78,
@@ -128,7 +177,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   hudLayout: cloneHudLayout(DEFAULT_HUD_PRESETS.thumb),
 };
 
-export const VAULT_COLORS: Record<keyof CharacterLook, string[]> = {
+export const VAULT_COLORS: Record<'hair' | 'glasses' | 'scarf' | 'jacket' | 'pants' | 'boots', string[]> = {
   hair: ['#111218', '#3e2c20', '#d8b44c', '#b81d2c', '#e6e8f0', '#2e6fe0', '#f06ba2', '#28b86a', '#8b4be2'],
   glasses: ['none', '#111418', '#c8242c', '#2b8ed0', '#f0b818', '#f06ba2', '#28b86a', '#e6e8f0', '#8b4be2'],
   scarf: ['#c8192b', '#f2bd14', '#2b8ed0', '#28b86a', '#e6e8f0', '#8b4be2', '#f2721a', '#181a20', '#f06ba2'],
@@ -139,14 +188,14 @@ export const VAULT_COLORS: Record<keyof CharacterLook, string[]> = {
 
 export const PRESET_OUTFITS: Array<{ name: string; look: CharacterLook }> = [
   { name: 'Crimson Operative', look: DEFAULT_LOOK },
-  { name: 'Blood Captain', look: { hair: '#111218', jacket: '#522026', scarf: '#f2bd14', pants: '#1a1c20', boots: '#8c1018', glasses: '#c8242c' } },
-  { name: 'Jungle Scout', look: { hair: '#3e2c20', jacket: '#1f3e2e', scarf: '#e6e8f0', pants: '#3d422c', boots: '#2c3d2c', glasses: 'none' } },
-  { name: 'Arctic Ghost', look: { hair: '#e6e8f0', jacket: '#6d707a', scarf: '#2b8ed0', pants: '#4e505a', boots: '#e6e8f0', glasses: '#2b8ed0' } },
-  { name: 'Golden Striker', look: { hair: '#d8b44c', jacket: '#20334f', scarf: '#f2bd14', pants: '#2a3650', boots: '#16181e', glasses: 'none' } },
-  { name: 'Neon Viper', look: { hair: '#f06ba2', jacket: '#1c1d21', scarf: '#28b86a', pants: '#1a1c20', boots: '#28b86a', glasses: '#28b86a' } },
-  { name: 'Desert Nomad', look: { hair: '#3e2c20', jacket: '#5f4f2d', scarf: '#f2721a', pants: '#5d553a', boots: '#3c2b1b', glasses: '#111418' } },
-  { name: 'Shadow Violet', look: { hair: '#2e6fe0', jacket: '#232832', scarf: '#8b4be2', pants: '#282e38', boots: '#16181e', glasses: '#8b4be2' } },
-  { name: 'Ember Knight', look: { hair: '#b81d2c', jacket: '#522026', scarf: '#f2721a', pants: '#402424', boots: '#6d2d1d', glasses: 'none' } },
+  { name: 'Phantom Ronin', look: { hair: '#111218', jacket: '#4d141c', scarf: '#f5c400', pants: '#17191f', boots: '#7c1018', glasses: 'none', outfitStyle: 'samurai', headgear: 'crown', mask: 'cyber', backpack: 'katana', scarfStyle: 'cape' } },
+  { name: 'Valkyrie Exo', look: { hair: '#e6e8f0', jacket: '#1c2b42', scarf: '#38bdf8', pants: '#1b2230', boots: '#16181e', glasses: 'none', outfitStyle: 'exo', headgear: 'helmet', mask: 'cyber', backpack: 'wings', scarfStyle: 'collar' } },
+  { name: 'Urban Wraith', look: { hair: '#181a20', jacket: '#2a2e38', scarf: '#e0202a', pants: '#181a20', boots: '#14161c', glasses: 'none', outfitStyle: 'hoodie', headgear: 'hood', mask: 'half', backpack: 'pack', scarfStyle: 'scarf' } },
+  { name: 'Arctic Officer', look: { hair: '#e6e8f0', jacket: '#5a6470', scarf: '#2b8ed0', pants: '#343b46', boots: '#e6e8f0', glasses: '#2b8ed0', outfitStyle: 'trench', headgear: 'beret', mask: 'none', backpack: 'shield', scarfStyle: 'cape' } },
+  { name: 'Desert Stalker', look: { hair: '#3e2c20', jacket: '#5f4f2d', scarf: '#f2721a', pants: '#453e2b', boots: '#3c2b1b', glasses: '#111418', outfitStyle: 'trench', headgear: 'cap', mask: 'gasmask', backpack: 'pack', scarfStyle: 'scarf' } },
+  { name: 'Shadow Striker', look: { hair: '#2e6fe0', jacket: '#20242e', scarf: '#8b4be2', pants: '#1b1d26', boots: '#16181e', glasses: '#8b4be2', outfitStyle: 'exo', headgear: 'hood', mask: 'gasmask', backpack: 'katana', scarfStyle: 'cape' } },
+  { name: 'Jungle Scout', look: { hair: '#3e2c20', jacket: '#1f3e2e', scarf: '#e6e8f0', pants: '#2f3823', boots: '#243024', glasses: 'none', outfitStyle: 'tactical', headgear: 'helmet', mask: 'half', backpack: 'pack', scarfStyle: 'collar' } },
+  { name: 'Ember Knight', look: { hair: '#b81d2c', jacket: '#4d1e23', scarf: '#f2721a', pants: '#301b1b', boots: '#5c2618', glasses: 'none', outfitStyle: 'samurai', headgear: 'beret', mask: 'cyber', backpack: 'wings', scarfStyle: 'cape' } },
 ];
 
 export const OPERATORS: OperatorDef[] = [

@@ -122,6 +122,14 @@ export interface OperatorDef {
   defaultLook: CharacterLook;
 }
 
+export type LanguageId = 'en' | 'id';
+
+export type OutfitStyle = 'tactical' | 'hoodie' | 'trench' | 'exo' | 'samurai';
+export type HeadgearStyle = 'hair' | 'helmet' | 'cap' | 'beret' | 'hood' | 'crown';
+export type MaskStyle = 'half' | 'none' | 'cyber' | 'gasmask';
+export type BackpackStyle = 'pack' | 'none' | 'wings' | 'katana' | 'shield';
+export type ScarfStyle = 'scarf' | 'cape' | 'collar';
+
 export interface CharacterLook {
   hair: string;
   jacket: string;
@@ -129,6 +137,11 @@ export interface CharacterLook {
   pants: string;
   boots: string;
   glasses: string;
+  outfitStyle?: OutfitStyle;
+  headgear?: HeadgearStyle;
+  mask?: MaskStyle;
+  backpack?: BackpackStyle;
+  scarfStyle?: ScarfStyle;
 }
 
 export type GameModeId = 'br-ranked' | 'br-classic' | 'cs-ranked' | 'cs' | 'lone-wolf' | 'training';
@@ -213,6 +226,7 @@ export interface HudControlConfig {
 export type HudLayoutConfig = Record<HudControlId, HudControlConfig>;
 
 export interface GameSettings {
+  language: LanguageId;
   sensitivity: number; // 0.4 - 2.4
   adsSensitivity: number; // 0.3 - 2.0
   sfxVolume: number; // 0 - 1
@@ -509,7 +523,7 @@ export interface DamageIndicator {
 export interface MinimapEntity {
   x: number; // -1 to 1 normalized
   z: number; // -1 to 1 normalized
-  type: 'bot' | 'loot' | 'airdrop' | 'firing' | 'gloo' | 'vehicle' | 'deathbox' | 'scan' | 'smoke' | 'barrel';
+  type: 'bot' | 'ally' | 'loot' | 'airdrop' | 'firing' | 'gloo' | 'vehicle' | 'deathbox' | 'scan' | 'smoke' | 'barrel';
 }
 
 export type MatchPhase = 'plane' | 'skydive' | 'parachute' | 'combat' | 'buy';
@@ -631,6 +645,11 @@ export interface MatchHudState {
     roundsToWin: number;
     cash: number;
     buyTimeLeft: number;
+    roundTimer: number;
+    aliveAllies: number;
+    aliveEnemies: number;
+    lossStreak: number;
+    weaponPairLabel: string | null;
     roundResult: string | null;
   } | null;
   fps: number;
