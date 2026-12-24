@@ -10,6 +10,7 @@ export function AuthChoiceBundle({
   onGoGuest,
   onGoChoice,
   onQuickTest,
+  onGoogleSignIn,
   onLogin,
   onRegister,
   onGuestContinue,
@@ -22,6 +23,7 @@ export function AuthChoiceBundle({
   onGoGuest: () => void;
   onGoChoice: () => void;
   onQuickTest: () => void;
+  onGoogleSignIn: () => Promise<string | null>;
   onLogin: (email: string, password: string) => Promise<string | null>;
   onRegister: (nickname: string, email: string, password: string) => Promise<string | null>;
   onGuestContinue: (nickname: string) => Promise<string | null>;
@@ -34,11 +36,14 @@ export function AuthChoiceBundle({
         onChangeLang={onChangeLang}
         onLoginChoice={onGoLogin}
         onGuestChoice={onGoGuest}
+        onGoogleSignIn={onGoogleSignIn}
         onQuickTest={onQuickTest}
       />
     );
   }
-  if (page === 'login') return <LoginScreen lang={lang} onBack={onGoChoice} onLogin={onLogin} onRegister={onRegister} />;
+  if (page === 'login') {
+    return <LoginScreen lang={lang} onBack={onGoChoice} onLogin={onLogin} onRegister={onRegister} onGoogleSignIn={onGoogleSignIn} />;
+  }
   if (page === 'guest') return <GuestScreen lang={lang} onBack={onGoChoice} onContinue={onGuestContinue} />;
   return null;
 }

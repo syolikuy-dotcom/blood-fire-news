@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   X,
   Coins,
@@ -41,6 +41,12 @@ import {
 } from '../data/catalog';
 import { audio } from '../services/audio';
 import { getT } from '../services/i18n';
+import {
+  createAdminRedeemCode,
+  listAdminRedeemCodes,
+  toggleAdminRedeemCode,
+  type RedeemCodeDoc,
+} from '../services/storage';
 import type {
   AvatarId,
   CharacterLook,
@@ -327,22 +333,22 @@ export function HubModals({
     >
       {/* ==================== MODES, RULES & RANKED LADDER ==================== */}
       {activeModal === 'modes' && (
-        <div className="w-full max-w-4xl max-h-[94dvh] tac-panel-accent flex flex-col shadow-2xl overflow-hidden">
-          <div className="px-3 sm:px-5 py-2.5 sm:py-3.5 short:py-1.5 bg-[#0a0d13] border-b border-white/12 flex items-center justify-between gap-2 shrink-0">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <RankEmblem rank={profile.rank} className="w-8 h-9 sm:w-10 sm:h-11 short:w-7 short:h-8 shrink-0" />
+        <div className="w-full max-w-4xl short:max-w-[92vw] max-h-[94dvh] tac-panel-accent flex flex-col shadow-2xl overflow-hidden">
+          <div className="px-3 sm:px-5 py-2.5 sm:py-3.5 short:py-1.5 short:px-3 bg-[#0a0d13] border-b border-white/12 flex items-center justify-between gap-2 shrink-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <RankEmblem rank={profile.rank} className="w-8 h-9 sm:w-10 sm:h-11 short:w-6 short:h-7 shrink-0" />
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="text-sm sm:text-lg font-black italic tracking-wide leading-none" style={{ color: rankInfo.tier.color, fontFamily: 'var(--font-tech)' }}>
+                  <span className="text-sm sm:text-lg short:text-xs font-black italic tracking-wide leading-none" style={{ color: rankInfo.tier.color, fontFamily: 'var(--font-tech)' }}>
                     {rankInfo.label}
                   </span>
-                  <span className="text-[11px] font-mono tabular-nums text-white/65">{profile.rankPoints} RP</span>
+                  <span className="text-[11px] short:text-[9.5px] font-mono tabular-nums text-white/65">{profile.rankPoints} RP</span>
                 </div>
-                <div className="flex items-center gap-2 mt-1 w-32 sm:w-52">
-                  <div className="flex-1 h-1.5 bg-white/12 overflow-hidden">
+                <div className="flex items-center gap-2 mt-1 short:mt-0.5 w-32 sm:w-52 short:w-28">
+                  <div className="flex-1 h-1.5 short:h-1 bg-white/12 overflow-hidden">
                     <div className="h-full transition-all duration-300" style={{ width: `${rankInfo.progressPct}%`, backgroundColor: rankInfo.tier.color }} />
                   </div>
-                  <span className="text-[9.5px] font-mono tabular-nums text-white/55 whitespace-nowrap">
+                  <span className="text-[9.5px] short:text-[8.5px] font-mono tabular-nums text-white/55 whitespace-nowrap">
                     {rankInfo.nextTier ? `-${rankInfo.pointsNeeded} RP` : 'MAX'}
                   </span>
                 </div>
@@ -359,7 +365,7 @@ export function HubModals({
                   <button
                     key={id}
                     onClick={() => setModesTab(id)}
-                    className={`px-2.5 sm:px-3.5 h-7 text-[10px] sm:text-xs font-black whitespace-nowrap chamfer-sm transition-colors ${
+                    className={`px-2.5 sm:px-3.5 h-7 short:h-6 short:px-2.5 text-[10px] sm:text-xs short:text-[9.5px] font-black whitespace-nowrap chamfer-sm transition-colors ${
                       modesTab === id ? 'bg-[#f5c400] text-[#0c0e13]' : 'text-white/70 hover:text-white'
                     }`}
                   >
@@ -367,15 +373,15 @@ export function HubModals({
                   </button>
                 ))}
               </div>
-              <button onClick={onClose} aria-label={t.close} className="w-7 h-7 flex items-center justify-center text-white/65 hover:text-white">
+              <button onClick={onClose} aria-label={t.close} className="w-7 h-7 short:w-6 short:h-6 flex items-center justify-center text-white/65 hover:text-white">
                 <X className="w-4 h-4 sm:w-5 sm:h-5" />
               </button>
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-3 sm:p-4 short:p-2.5">
+          <div className="flex-1 overflow-y-auto p-3 sm:p-4 short:p-2">
             {modesTab === 'modes' && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 short:gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 short:grid-cols-3 gap-2.5 short:gap-1.5">
                 {GAME_MODES.map((m) => {
                   const sel = selectedModeId === m.id;
                   const accent = m.id === 'lone-wolf' ? '#f97316' : m.id === 'training' ? '#38bdf8' : m.ranked ? '#f5c400' : '#e0202a';
@@ -387,12 +393,12 @@ export function HubModals({
                         onSelectMode(m.id);
                         onClose();
                       }}
-                      className={`p-3 sm:p-3.5 short:p-2.5 tac-card text-left flex flex-col justify-between min-h-[118px] short:min-h-[88px] ${
+                      className={`p-3 sm:p-3.5 short:p-2 tac-card text-left flex flex-col justify-between min-h-[118px] short:min-h-[68px] ${
                         sel ? 'border-[#f5c400] bg-[#1e1a10]' : 'hover:border-white/35'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[10px] font-bold tracking-wide text-white/60">
+                        <span className="text-[10px] short:text-[8.5px] font-bold tracking-wide text-white/60">
                           {m.ranked
                             ? (isId ? 'Musim 1 Ranked' : 'Season 1 Ranked')
                             : m.id === 'lone-wolf'
@@ -402,26 +408,26 @@ export function HubModals({
                                 : (isId ? 'Mode Kasual' : 'Casual')}
                         </span>
                         {m.id === 'lone-wolf' ? (
-                          <Swords className="w-4 h-4 shrink-0" style={{ color: accent }} />
+                          <Swords className="w-4 h-4 short:w-3.5 short:h-3.5 shrink-0" style={{ color: accent }} />
                         ) : m.id === 'training' ? (
-                          <Target className="w-4 h-4 shrink-0" style={{ color: accent }} />
+                          <Target className="w-4 h-4 short:w-3.5 short:h-3.5 shrink-0" style={{ color: accent }} />
                         ) : m.ranked ? (
-                          <Trophy className="w-4 h-4 shrink-0" style={{ color: accent }} />
+                          <Trophy className="w-4 h-4 short:w-3.5 short:h-3.5 shrink-0" style={{ color: accent }} />
                         ) : (
-                          <Crosshair className="w-4 h-4 shrink-0" style={{ color: accent }} />
+                          <Crosshair className="w-4 h-4 short:w-3.5 short:h-3.5 shrink-0" style={{ color: accent }} />
                         )}
                       </div>
-                      <div className="mt-2.5 short:mt-1.5">
-                        <div className="flex items-baseline justify-between gap-2">
-                          <span className="text-lg sm:text-xl short:text-base font-black italic leading-none" style={{ fontFamily: 'var(--font-tech)' }}>
+                      <div className="mt-2.5 short:mt-1">
+                        <div className="flex items-baseline justify-between gap-1.5">
+                          <span className="text-lg sm:text-xl short:text-sm font-black italic leading-none" style={{ fontFamily: 'var(--font-tech)' }}>
                             {m.title}
                           </span>
                           {sel && (
-                            <span className="text-[9.5px] font-black text-[#f5c400]">{t.active}</span>
+                            <span className="text-[9.5px] short:text-[8px] font-black text-[#f5c400]">{t.active}</span>
                           )}
                         </div>
-                        <div className="text-[11px] font-semibold text-white/85 mt-1">{m.subtitle}</div>
-                        <div className="text-[10px] text-white/55 mt-0.5 tabular-nums">
+                        <div className="text-[11px] short:text-[9.5px] font-semibold text-white/85 mt-1 short:mt-0.5 truncate">{m.subtitle}</div>
+                        <div className="text-[10px] short:text-[8.5px] text-white/55 mt-0.5 tabular-nums truncate">
                           {m.id === 'cs-ranked'
                             ? (isId ? '4v4 · Tim AI · First to 4' : '4v4 · AI Squad · First to 4')
                             : m.id === 'cs'
@@ -536,32 +542,32 @@ export function HubModals({
 
       {/* ==================== SHOP HUB ==================== */}
       {activeModal === 'shop' && (
-        <div className="w-full max-w-4xl max-h-[94dvh] tac-panel-accent flex flex-col shadow-2xl overflow-hidden">
-          <div className="px-3 sm:px-5 py-2.5 sm:py-3 short:py-2 bg-[#0a0d13] border-b border-white/12 flex flex-wrap items-center justify-between gap-2">
+        <div className="w-full max-w-4xl short:max-w-[92vw] max-h-[94dvh] tac-panel-accent flex flex-col shadow-2xl overflow-hidden">
+          <div className="px-3 sm:px-5 py-2.5 sm:py-3 short:py-1.5 short:px-3 bg-[#0a0d13] border-b border-white/12 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-3 min-w-0">
-              <h3 className="text-lg sm:text-xl short:text-base font-black italic text-[#f5c400] whitespace-nowrap" style={{ fontFamily: 'var(--font-tech)' }}>
+              <h3 className="text-lg sm:text-xl short:text-sm font-black italic text-[#f5c400] whitespace-nowrap" style={{ fontFamily: 'var(--font-tech)' }}>
                 {isId ? 'TOKO ARMORY' : 'ARMORY SHOP'}
               </h3>
-              <div className="hidden sm:flex items-center gap-3 text-xs font-bold tabular-nums font-mono">
-                <span className="flex items-center gap-1"><Coins className="w-3.5 h-3.5 text-[#f5c400]" />{profile.gold.toLocaleString('en-US')}</span>
-                <span className="flex items-center gap-1"><Gem className="w-3.5 h-3.5 text-[#c084fc]" />{profile.ruby.toLocaleString('en-US')}</span>
+              <div className="hidden sm:flex items-center gap-3 text-xs short:text-[10px] font-bold tabular-nums font-mono">
+                <span className="flex items-center gap-1"><Coins className="w-3.5 h-3.5 short:w-3 short:h-3 text-[#f5c400]" />{profile.gold.toLocaleString('en-US')}</span>
+                <span className="flex items-center gap-1"><Gem className="w-3.5 h-3.5 short:w-3 short:h-3 text-[#c084fc]" />{profile.ruby.toLocaleString('en-US')}</span>
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <div className="flex items-center tac-card px-2 h-7 sm:h-8 w-36 sm:w-48">
-                <Search className="w-3.5 h-3.5 text-white/45 mr-1.5 shrink-0" />
+              <div className="flex items-center tac-card px-2 h-7 sm:h-8 short:h-6 w-36 sm:w-48 short:w-36">
+                <Search className="w-3.5 h-3.5 short:w-3 short:h-3 text-white/45 mr-1.5 shrink-0" />
                 <input
                   value={shopSearch}
                   onChange={(e) => setShopSearch(e.target.value)}
                   placeholder={isId ? 'Cari skin...' : 'Search items...'}
-                  className="bg-transparent outline-none text-[11px] text-white w-full placeholder:text-white/40"
+                  className="bg-transparent outline-none text-[11px] short:text-[10px] text-white w-full placeholder:text-white/40"
                 />
               </div>
-              <button onClick={onClose} aria-label={t.close} className="w-7 h-7 flex items-center justify-center text-white/60 hover:text-white"><X className="w-4 h-4" /></button>
+              <button onClick={onClose} aria-label={t.close} className="w-7 h-7 short:w-6 short:h-6 flex items-center justify-center text-white/60 hover:text-white"><X className="w-4 h-4" /></button>
             </div>
           </div>
 
-          <div className="px-3 sm:px-5 py-2 short:py-1.5 bg-[#0c1017] border-b border-white/10 flex items-center gap-1.5 overflow-x-auto">
+          <div className="px-3 sm:px-5 py-2 short:py-1 short:px-3 bg-[#0c1017] border-b border-white/10 flex items-center gap-1.5 overflow-x-auto">
             {([
               ['Semua', isId ? 'SEMUA' : 'ALL'],
               ['Senjata', isId ? 'SENJATA' : 'WEAPONS'],
@@ -574,7 +580,7 @@ export function HubModals({
                   audio.click();
                   setShopCat(cat);
                 }}
-                className={`px-3 h-7 text-[10.5px] font-black whitespace-nowrap chamfer-sm transition-colors ${
+                className={`px-3 h-7 short:h-6 short:px-2.5 text-[10.5px] short:text-[9.5px] font-black whitespace-nowrap chamfer-sm transition-colors ${
                   shopCat === cat ? 'bg-[#f5c400] text-[#0c0e13]' : 'bg-white/6 text-white/70 hover:text-white'
                 }`}
               >
@@ -583,16 +589,16 @@ export function HubModals({
             ))}
           </div>
 
-          <div className="flex-1 overflow-y-auto p-3 sm:p-4 short:p-2.5 space-y-3">
+          <div className="flex-1 overflow-y-auto p-3 sm:p-4 short:p-2 space-y-2.5 short:space-y-1.5">
             {shopCat === 'Semua' && !shopSearch.trim() && featuredItem && (() => {
               const featOwned = profile.ownedItems.includes(featuredItem.id);
               return (
-                <div className="p-3.5 sm:p-4 short:p-2.5 tac-card border-[#f5c400]/55 bg-gradient-to-r from-[#2c1518] via-[#1b1624] to-[#111722] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                <div className="p-3.5 sm:p-4 short:px-3 short:py-1.5 tac-card border-[#f5c400]/55 bg-gradient-to-r from-[#2c1518] via-[#1b1624] to-[#111722] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="text-[10px] font-black text-[#f5c400] tracking-wider">
+                    <div className="text-[10px] short:text-[8.5px] font-black text-[#f5c400] tracking-wider">
                       {isId ? 'UNGGULAN MUSIM INI' : 'SEASON SPOTLIGHT'} · {rarityLabel[featuredItem.rarity]}
                     </div>
-                    <h4 className="text-lg sm:text-2xl short:text-base font-black italic text-white mt-0.5 leading-tight" style={{ fontFamily: 'var(--font-tech)' }}>
+                    <h4 className="text-lg sm:text-2xl short:text-sm font-black italic text-white mt-0.5 leading-tight" style={{ fontFamily: 'var(--font-tech)' }}>
                       {featuredItem.name}
                     </h4>
                     <p className="text-[11px] text-white/70 mt-0.5 max-w-md short:hidden">{featuredItem.description}</p>
@@ -600,14 +606,14 @@ export function HubModals({
                   <button
                     disabled={featOwned}
                     onClick={() => onBuyShopItem(featuredItem)}
-                    className={`h-9 short:h-8 px-5 text-xs font-black flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 ${
+                    className={`h-9 short:h-7 px-5 short:px-3.5 text-xs short:text-[10px] font-black flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 ${
                       featOwned ? 'bg-white/10 text-white/45 cursor-not-allowed chamfer-sm' : 'tac-btn-primary'
                     }`}
                   >
                     {featOwned ? (
-                      <><Check className="w-4 h-4" /><span>{isId ? 'DIMILIKI' : 'OWNED'}</span></>
+                      <><Check className="w-3.5 h-3.5" /><span>{isId ? 'DIMILIKI' : 'OWNED'}</span></>
                     ) : (
-                      <><Gem className="w-3.5 h-3.5" /><span>{t.buy} {featuredItem.priceRuby} RUBY</span></>
+                      <><Gem className="w-3 h-3" /><span>{t.buy} {featuredItem.priceRuby} R</span></>
                     )}
                   </button>
                 </div>
@@ -619,7 +625,7 @@ export function HubModals({
                 {isId ? 'Item yang kamu cari tidak ditemukan.' : 'No matching items found.'}
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 short:grid-cols-3 gap-2.5 short:gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 short:grid-cols-4 gap-2.5 short:gap-1.5">
                 {filteredShop.map((item) => {
                   const owned = item.weaponUnlock
                     ? profile.unlockedSkins.includes(`${item.weaponUnlock.weapon}:${item.weaponUnlock.skin}`)
@@ -631,38 +637,38 @@ export function HubModals({
                     <div key={item.id} className="tac-card flex flex-col justify-between overflow-hidden">
                       <div>
                         <div className="h-1 w-full" style={{ backgroundColor: rColor }} />
-                        <div className="h-16 short:h-12 bg-[#0b0f17] flex items-center justify-center p-2.5">
+                        <div className="h-16 short:h-10 bg-[#0b0f17] flex items-center justify-center p-2 short:p-1">
                           {item.weaponUnlock ? (
                             <WeaponSilhouette weaponId={item.weaponUnlock.weapon} skinId={item.weaponUnlock.skin} className="w-full h-full" />
                           ) : item.outfitUnlock ? (
-                            <div className="flex gap-1.5">
+                            <div className="flex gap-1">
                               {[item.outfitUnlock.jacket, item.outfitUnlock.scarf, item.outfitUnlock.pants, item.outfitUnlock.boots].map((c, i) => (
-                                <span key={i} className="w-7 h-7 short:w-5 short:h-5 border border-white/25 chamfer-sm" style={{ backgroundColor: c }} />
+                                <span key={i} className="w-6 h-6 short:w-4 short:h-4 border border-white/25 chamfer-sm" style={{ backgroundColor: c }} />
                               ))}
                             </div>
                           ) : item.bonusGold ? (
-                            <div className="flex items-center gap-1.5 text-[#f5c400] font-black text-base tabular-nums font-mono">
-                              <Coins className="w-5 h-5" /><span>+{item.bonusGold.toLocaleString('en-US')}</span>
+                            <div className="flex items-center gap-1 text-[#f5c400] font-black text-sm short:text-xs tabular-nums font-mono">
+                              <Coins className="w-4 h-4 short:w-3.5 short:h-3.5" /><span>+{item.bonusGold.toLocaleString('en-US')}</span>
                             </div>
                           ) : (
-                            <div className="flex items-center gap-1.5 text-[#c084fc] font-black text-base tabular-nums font-mono">
-                              <Gem className="w-5 h-5" /><span>+{item.bonusRuby}</span>
+                            <div className="flex items-center gap-1 text-[#c084fc] font-black text-sm short:text-xs tabular-nums font-mono">
+                              <Gem className="w-4 h-4 short:w-3.5 short:h-3.5" /><span>+{item.bonusRuby}</span>
                             </div>
                           )}
                         </div>
-                        <div className="p-2.5 short:p-2">
-                          <div className="text-[9.5px] font-black tracking-wide" style={{ color: rColor }}>
+                        <div className="p-2 short:px-2 short:py-1">
+                          <div className="text-[9px] short:text-[8px] font-black tracking-wide leading-none" style={{ color: rColor }}>
                             {rarityLabel[item.rarity]}
                           </div>
-                          <div className="text-xs font-black text-white truncate">{item.name}</div>
-                          <div className="text-[10.5px] text-white/60 mt-0.5 line-clamp-2 short:hidden">{item.description}</div>
+                          <div className="text-[11px] short:text-[10px] font-black text-white truncate mt-0.5">{item.name}</div>
+                          <div className="text-[10px] text-white/60 mt-0.5 line-clamp-1 short:hidden">{item.description}</div>
                         </div>
                       </div>
-                      <div className="p-2.5 pt-0 short:p-2 short:pt-0">
+                      <div className="p-2 pt-0 short:px-1.5 short:pb-1.5">
                         <button
                           disabled={owned}
                           onClick={() => onBuyShopItem(item)}
-                          className={`h-8 w-full font-black text-[11px] flex items-center justify-center gap-1.5 chamfer-sm transition-colors ${
+                          className={`h-7 short:h-6 w-full font-black text-[10.5px] short:text-[9.5px] flex items-center justify-center gap-1 chamfer-sm transition-colors ${
                             owned
                               ? 'bg-white/10 text-white/45 cursor-not-allowed'
                               : item.priceGold
@@ -671,11 +677,11 @@ export function HubModals({
                           }`}
                         >
                           {owned ? (
-                            <><Check className="w-3.5 h-3.5" /><span>{isId ? 'DIMILIKI' : 'OWNED'}</span></>
+                            <><Check className="w-3 h-3" /><span>{isId ? 'DIMILIKI' : 'OWNED'}</span></>
                           ) : item.priceGold ? (
-                            <><Coins className="w-3.5 h-3.5" /><span>{item.priceGold.toLocaleString('en-US')} G</span></>
+                            <><Coins className="w-3 h-3" /><span>{item.priceGold.toLocaleString('en-US')} G</span></>
                           ) : (
-                            <><Gem className="w-3.5 h-3.5" /><span>{item.priceRuby} R</span></>
+                            <><Gem className="w-3 h-3" /><span>{item.priceRuby} R</span></>
                           )}
                         </button>
                       </div>
@@ -690,32 +696,32 @@ export function HubModals({
 
       {/* ==================== LUCK ROYALE HUB ==================== */}
       {activeModal === 'luckRoyale' && (
-        <div className="w-full max-w-4xl max-h-[94dvh] tac-panel-accent flex flex-col shadow-2xl overflow-hidden">
-          <div className="px-3 sm:px-5 py-2.5 short:py-1.5 bg-[#0a0d13] border-b border-white/12 flex flex-wrap items-center justify-between gap-2">
+        <div className="w-full max-w-4xl short:max-w-[90vw] max-h-[94dvh] tac-panel-accent flex flex-col shadow-2xl overflow-hidden">
+          <div className="px-3 sm:px-5 py-2.5 short:py-1.5 short:px-3 bg-[#0a0d13] border-b border-white/12 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Sparkles className="w-4 h-4 sm:w-5 sm:h-5 text-[#f5c400]" />
-              <h3 className="text-lg sm:text-xl short:text-base font-black italic text-[#f5c400]" style={{ fontFamily: 'var(--font-tech)' }}>
+              <Sparkles className="w-4 h-4 sm:w-5 sm:h-5 short:w-3.5 short:h-3.5 text-[#f5c400]" />
+              <h3 className="text-lg sm:text-xl short:text-sm font-black italic text-[#f5c400]" style={{ fontFamily: 'var(--font-tech)' }}>
                 {t.luckRoyale}
               </h3>
             </div>
             <div className="flex items-center gap-2">
-              <div className="hidden sm:flex items-center gap-3 text-xs font-bold tabular-nums font-mono">
-                <span className="flex items-center gap-1"><Coins className="w-3.5 h-3.5 text-[#f5c400]" />{profile.gold.toLocaleString('en-US')}</span>
-                <span className="flex items-center gap-1"><Gem className="w-3.5 h-3.5 text-[#c084fc]" />{profile.ruby.toLocaleString('en-US')}</span>
+              <div className="hidden sm:flex items-center gap-3 text-xs short:text-[10px] font-bold tabular-nums font-mono">
+                <span className="flex items-center gap-1"><Coins className="w-3.5 h-3.5 short:w-3 short:h-3 text-[#f5c400]" />{profile.gold.toLocaleString('en-US')}</span>
+                <span className="flex items-center gap-1"><Gem className="w-3.5 h-3.5 short:w-3 short:h-3 text-[#c084fc]" />{profile.ruby.toLocaleString('en-US')}</span>
               </div>
               <button
                 onClick={() => setShowOdds((v) => !v)}
-                className="h-7 px-2.5 tac-card text-[10px] font-black flex items-center gap-1 whitespace-nowrap"
+                className="h-7 short:h-6 px-2.5 tac-card text-[10px] short:text-[9px] font-black flex items-center gap-1 whitespace-nowrap"
               >
                 <Percent className="w-3 h-3" />
                 <span>{isId ? 'PELUANG' : 'ODDS'}</span>
               </button>
-              <button disabled={spinning} onClick={onClose} aria-label={t.close} className="w-7 h-7 flex items-center justify-center text-white/60 hover:text-white"><X className="w-4 h-4" /></button>
+              <button disabled={spinning} onClick={onClose} aria-label={t.close} className="w-7 h-7 short:w-6 short:h-6 flex items-center justify-center text-white/60 hover:text-white"><X className="w-4 h-4" /></button>
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto grid grid-cols-1 md:grid-cols-[190px_1fr] short:grid-cols-[160px_1fr]">
-            <div className="flex md:flex-col short:flex-col gap-1.5 p-2.5 bg-[#0a0d13] border-b md:border-b-0 md:border-r short:border-b-0 short:border-r border-white/10 overflow-x-auto">
+          <div className="flex-1 overflow-y-auto grid grid-cols-1 md:grid-cols-[190px_1fr] short:grid-cols-[142px_1fr]">
+            <div className="flex md:flex-col short:flex-col gap-1.5 short:gap-1 p-2.5 short:p-1.5 bg-[#0a0d13] border-b md:border-b-0 md:border-r short:border-b-0 short:border-r border-white/10 overflow-x-auto">
               {(['gold', 'diamond', 'weapon'] as RoyaleBannerId[]).map((bId) => {
                 const b = ROYALE_BANNERS[bId];
                 const active = royaleBanner === bId;
@@ -728,26 +734,26 @@ export function HubModals({
                       setRoyaleBanner(bId);
                       setSpinResults(null);
                     }}
-                    className={`shrink-0 md:w-full short:w-full p-2.5 short:p-2 text-left tac-card ${
+                    className={`shrink-0 md:w-full short:w-full p-2.5 short:p-1.5 text-left tac-card ${
                       active ? 'border-white/50 bg-[#181e2c]' : ''
                     }`}
                   >
-                    <div className="text-[11px] font-black italic whitespace-nowrap" style={{ color: b.accent, fontFamily: 'var(--font-tech)' }}>
+                    <div className="text-[11px] short:text-[9.5px] font-black italic whitespace-nowrap" style={{ color: b.accent, fontFamily: 'var(--font-tech)' }}>
                       {b.title}
                     </div>
-                    <div className="text-[9.5px] text-white/55 tabular-nums font-mono mt-0.5 whitespace-nowrap">
+                    <div className="text-[9.5px] short:text-[8.5px] text-white/55 tabular-nums font-mono mt-0.5 whitespace-nowrap">
                       {b.costSingle} {b.currency === 'gold' ? 'G' : 'R'} / spin
                     </div>
                   </button>
                 );
               })}
 
-              <div className="hidden md:block short:block mt-auto p-2.5 tac-card">
-                <div className="flex justify-between text-[9.5px] font-bold mb-1 tabular-nums">
+              <div className="hidden md:block short:block mt-auto p-2.5 short:p-1.5 tac-card">
+                <div className="flex justify-between text-[9.5px] short:text-[8.5px] font-bold mb-1 tabular-nums">
                   <span className="text-white/65">{isId ? 'Pity Epik+' : 'Epic+ Pity'}</span>
                   <span style={{ color: activeBannerDef.accent }}>{currentPity}/20</span>
                 </div>
-                <div className="h-1.5 bg-white/12 overflow-hidden">
+                <div className="h-1.5 short:h-1 bg-white/12 overflow-hidden">
                   <div className="h-full transition-all duration-300" style={{ width: `${(currentPity / 20) * 100}%`, backgroundColor: activeBannerDef.accent }} />
                 </div>
                 <p className="text-[9px] text-white/45 mt-1 leading-snug short:hidden">
@@ -756,20 +762,20 @@ export function HubModals({
               </div>
             </div>
 
-            <div className="p-3 sm:p-4 short:p-2.5 flex flex-col items-center justify-between gap-2.5">
+            <div className="p-3 sm:p-4 short:p-2 flex flex-col items-center justify-between gap-2.5 short:gap-1.5">
               <div className="w-full text-center">
-                <h4 className="text-lg sm:text-xl short:text-sm font-black italic tracking-wide" style={{ color: activeBannerDef.accent, fontFamily: 'var(--font-tech)' }}>
+                <h4 className="text-lg sm:text-xl short:text-xs font-black italic tracking-wide" style={{ color: activeBannerDef.accent, fontFamily: 'var(--font-tech)' }}>
                   {activeBannerDef.title}
                 </h4>
                 <p className="text-[10.5px] text-white/60 short:hidden">{activeBannerDef.subtitle}</p>
               </div>
 
-              <div className="w-full flex flex-col short:flex-row items-center justify-center gap-2.5 short:gap-4">
+              <div className="w-full flex flex-col short:flex-row items-center justify-center gap-2.5 short:gap-3">
                 {showOdds ? (
-                  <div className="w-full max-w-md tac-card p-3 space-y-1.5 max-h-[210px] short:max-h-[168px] overflow-y-auto">
-                    <div className="text-[11px] font-black text-white mb-1">{isId ? 'Transparansi Peluang' : 'Drop Rate Transparency'}</div>
+                  <div className="w-full max-w-md tac-card p-3 short:p-2 space-y-1.5 max-h-[210px] short:max-h-[145px] overflow-y-auto">
+                    <div className="text-[11px] short:text-[10px] font-black text-white mb-1">{isId ? 'Transparansi Peluang' : 'Drop Rate Transparency'}</div>
                     {activeBannerDef.prizes.map((p) => (
-                      <div key={p.id} className="flex items-center justify-between text-[11px] py-0.5 border-b border-white/8 last:border-b-0">
+                      <div key={p.id} className="flex items-center justify-between text-[11px] short:text-[9.5px] py-0.5 border-b border-white/8 last:border-b-0">
                         <span className="flex items-center gap-2">
                           <span className="w-2 h-2 shrink-0" style={{ backgroundColor: RARITY_COLOR[p.rarity] }} />
                           <span className="text-white/90 font-semibold">{p.label}</span>
@@ -779,7 +785,7 @@ export function HubModals({
                     ))}
                   </div>
                 ) : (
-                  <div className="relative w-44 h-44 sm:w-56 sm:h-56 short:w-36 short:h-36 shrink-0">
+                  <div className="relative w-44 h-44 sm:w-56 sm:h-56 short:w-32 short:h-32 shrink-0">
                     <div
                       className="absolute -top-2 left-1/2 -translate-x-1/2 z-10 w-0 h-0 border-l-[9px] border-r-[9px] border-t-[15px] border-l-transparent border-r-transparent"
                       style={{ borderTopColor: activeBannerDef.accent }}
@@ -874,11 +880,11 @@ export function HubModals({
 
       {/* ==================== MISSIONS & STRIKE PASS ==================== */}
       {activeModal === 'misi' && (
-        <div className="w-full max-w-3xl max-h-[94dvh] tac-panel-accent flex flex-col shadow-2xl overflow-hidden">
-          <div className="px-3 sm:px-5 py-2.5 short:py-2 bg-[#0a0d13] border-b border-white/12 flex flex-wrap items-center justify-between gap-2">
+        <div className="w-full max-w-3xl short:max-w-[90vw] max-h-[94dvh] tac-panel-accent flex flex-col shadow-2xl overflow-hidden">
+          <div className="px-3 sm:px-5 py-2.5 short:py-1.5 short:px-3 bg-[#0a0d13] border-b border-white/12 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <ListChecks className="w-4 h-4 sm:w-5 sm:h-5 text-[#f5c400]" />
-              <h3 className="text-lg sm:text-xl short:text-base font-black italic text-[#f5c400]" style={{ fontFamily: 'var(--font-tech)' }}>
+              <ListChecks className="w-4 h-4 sm:w-5 sm:h-5 short:w-3.5 short:h-3.5 text-[#f5c400]" />
+              <h3 className="text-lg sm:text-xl short:text-sm font-black italic text-[#f5c400]" style={{ fontFamily: 'var(--font-tech)' }}>
                 {isId ? 'MISI & STRIKE PASS' : 'MISSIONS & STRIKE PASS'}
               </h3>
             </div>
@@ -890,16 +896,16 @@ export function HubModals({
                       dailyClaimable.map((m) => ({ id: m.id, gold: m.rewardGold, ruby: m.rewardRuby, exp: m.rewardExp })),
                     )
                   }
-                  className="h-7 px-3 tac-btn-primary text-[10px]"
+                  className="h-7 short:h-6 px-3 short:px-2.5 tac-btn-primary text-[10px] short:text-[9px]"
                 >
                   {t.claimAll} ({dailyClaimable.length})
                 </button>
               )}
-              <button onClick={onClose} aria-label={t.close} className="w-7 h-7 flex items-center justify-center text-white/60 hover:text-white"><X className="w-4 h-4" /></button>
+              <button onClick={onClose} aria-label={t.close} className="w-7 h-7 short:w-6 short:h-6 flex items-center justify-center text-white/60 hover:text-white"><X className="w-4 h-4" /></button>
             </div>
           </div>
 
-          <div className="px-3 sm:px-5 py-2 short:py-1.5 bg-[#0c1017] border-b border-white/10 flex gap-1.5 overflow-x-auto">
+          <div className="px-3 sm:px-5 py-2 short:py-1 short:px-3 bg-[#0c1017] border-b border-white/10 flex gap-1.5 overflow-x-auto">
             {([
               ['daily', isId ? 'HARIAN' : 'DAILY'],
               ['career', isId ? 'KARIER' : 'CAREER'],
@@ -911,7 +917,7 @@ export function HubModals({
                   audio.click();
                   setMisiTab(id);
                 }}
-                className={`px-3.5 h-7 text-[10.5px] font-black whitespace-nowrap chamfer-sm ${
+                className={`px-3.5 h-7 short:h-6 short:px-2.5 text-[10.5px] short:text-[9.5px] font-black whitespace-nowrap chamfer-sm ${
                   misiTab === id ? 'bg-[#f5c400] text-[#0c0e13]' : 'bg-white/6 text-white/70 hover:text-white'
                 }`}
               >
@@ -920,102 +926,108 @@ export function HubModals({
             ))}
           </div>
 
-          <div className="flex-1 overflow-y-auto p-3 sm:p-4 short:p-2.5 space-y-2">
-            {misiTab === 'daily' &&
-              DAILY_MISSIONS.map((m) => {
-                const rawVal = m.progressKey === 'loginDone' ? (profile.missionProgress.loginDone ? 1 : 0) : profile.missionProgress[m.progressKey];
-                const pct = Math.min(100, Math.round((rawVal / m.goal) * 100));
-                const done = rawVal >= m.goal;
-                const claimed = profile.claimedMissions.includes(m.id);
-                return (
-                  <div key={m.id} className="p-3 short:p-2 tac-card flex items-center justify-between gap-3">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs sm:text-sm font-black text-white truncate">{m.title}</span>
-                        <span className="text-[10.5px] font-mono tabular-nums text-white/55">{Math.min(rawVal, m.goal)}/{m.goal}</span>
+          <div className="flex-1 overflow-y-auto p-3 sm:p-4 short:p-2 space-y-2 short:space-y-1.5">
+            {misiTab === 'daily' && (
+              <div className="grid grid-cols-1 short:grid-cols-2 gap-2 short:gap-1.5">
+                {DAILY_MISSIONS.map((m) => {
+                  const rawVal = m.progressKey === 'loginDone' ? (profile.missionProgress.loginDone ? 1 : 0) : profile.missionProgress[m.progressKey];
+                  const pct = Math.min(100, Math.round((rawVal / m.goal) * 100));
+                  const done = rawVal >= m.goal;
+                  const claimed = profile.claimedMissions.includes(m.id);
+                  return (
+                    <div key={m.id} className="p-3 short:p-2 tac-card flex items-center justify-between gap-2.5">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs sm:text-sm short:text-[11px] font-black text-white truncate">{m.title}</span>
+                          <span className="text-[10.5px] short:text-[9px] font-mono tabular-nums text-white/55">{Math.min(rawVal, m.goal)}/{m.goal}</span>
+                        </div>
+                        <div className="text-[10.5px] text-white/60 short:hidden">{m.description}</div>
+                        <div className="h-1.5 short:h-1 bg-white/10 mt-1.5 short:mt-1 overflow-hidden">
+                          <div className="h-full bg-[#f5c400]" style={{ width: `${pct}%` }} />
+                        </div>
+                        <div className="text-[10px] short:text-[8.5px] font-bold text-[#f5c400] font-mono tabular-nums mt-1 short:mt-0.5">
+                          +{m.rewardGold}G · +{m.rewardRuby}R · +{m.rewardExp} XP
+                        </div>
                       </div>
-                      <div className="text-[10.5px] text-white/60 short:hidden">{m.description}</div>
-                      <div className="h-1.5 bg-white/10 mt-1.5 overflow-hidden">
-                        <div className="h-full bg-[#f5c400]" style={{ width: `${pct}%` }} />
-                      </div>
-                      <div className="text-[10px] font-bold text-[#f5c400] font-mono tabular-nums mt-1">
-                        +{m.rewardGold}G · +{m.rewardRuby}R · +{m.rewardExp} EXP
-                      </div>
+                      <button
+                        disabled={!done || claimed}
+                        onClick={() => onClaimMission(m.id, m.rewardGold, m.rewardRuby, m.rewardExp)}
+                        className={`h-8 short:h-6 px-3.5 short:px-2.5 text-[10.5px] short:text-[9px] font-black shrink-0 chamfer-sm ${
+                          claimed ? 'bg-white/8 text-white/40' : done ? 'bg-[#f5c400] text-[#0c0e13]' : 'bg-white/10 text-white/45'
+                        }`}
+                      >
+                        {claimed ? t.claimed : t.claim}
+                      </button>
                     </div>
-                    <button
-                      disabled={!done || claimed}
-                      onClick={() => onClaimMission(m.id, m.rewardGold, m.rewardRuby, m.rewardExp)}
-                      className={`h-8 px-3.5 text-[10.5px] font-black shrink-0 chamfer-sm ${
-                        claimed ? 'bg-white/8 text-white/40' : done ? 'bg-[#f5c400] text-[#0c0e13]' : 'bg-white/10 text-white/45'
-                      }`}
-                    >
-                      {claimed ? t.claimed : t.claim}
-                    </button>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
+            )}
 
-            {misiTab === 'career' &&
-              CAREER_MISSIONS.map((m) => {
-                const rawVal = m.statKey === 'unlockedSkins' ? profile.unlockedSkins.length : profile[m.statKey];
-                const pct = Math.min(100, Math.round((rawVal / m.goal) * 100));
-                const done = rawVal >= m.goal;
-                const claimed = profile.claimedMissions.includes(m.id);
-                return (
-                  <div key={m.id} className="p-3 short:p-2 tac-card flex items-center justify-between gap-3">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs sm:text-sm font-black text-white truncate">{m.title}</span>
-                        <span className="text-[10.5px] font-mono tabular-nums text-white/55">{Math.min(rawVal, m.goal)}/{m.goal}</span>
+            {misiTab === 'career' && (
+              <div className="grid grid-cols-1 short:grid-cols-2 gap-2 short:gap-1.5">
+                {CAREER_MISSIONS.map((m) => {
+                  const rawVal = m.statKey === 'unlockedSkins' ? profile.unlockedSkins.length : profile[m.statKey];
+                  const pct = Math.min(100, Math.round((rawVal / m.goal) * 100));
+                  const done = rawVal >= m.goal;
+                  const claimed = profile.claimedMissions.includes(m.id);
+                  return (
+                    <div key={m.id} className="p-3 short:p-2 tac-card flex items-center justify-between gap-2.5">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs sm:text-sm short:text-[11px] font-black text-white truncate">{m.title}</span>
+                          <span className="text-[10.5px] short:text-[9px] font-mono tabular-nums text-white/55">{Math.min(rawVal, m.goal)}/{m.goal}</span>
+                        </div>
+                        <div className="h-1.5 short:h-1 bg-white/10 mt-1.5 short:mt-1 overflow-hidden">
+                          <div className="h-full bg-[#38bdf8]" style={{ width: `${pct}%` }} />
+                        </div>
+                        <div className="text-[10px] short:text-[8.5px] font-bold text-[#38bdf8] font-mono tabular-nums mt-1 short:mt-0.5">
+                          +{m.rewardGold}G · +{m.rewardRuby}R · +{m.rewardExp} XP
+                        </div>
                       </div>
-                      <div className="h-1.5 bg-white/10 mt-1.5 overflow-hidden">
-                        <div className="h-full bg-[#38bdf8]" style={{ width: `${pct}%` }} />
-                      </div>
-                      <div className="text-[10px] font-bold text-[#38bdf8] font-mono tabular-nums mt-1">
-                        +{m.rewardGold}G · +{m.rewardRuby}R · +{m.rewardExp} EXP
-                      </div>
+                      <button
+                        disabled={!done || claimed}
+                        onClick={() => onClaimMission(m.id, m.rewardGold, m.rewardRuby, m.rewardExp)}
+                        className={`h-8 short:h-6 px-3.5 short:px-2.5 text-[10.5px] short:text-[9px] font-black shrink-0 chamfer-sm ${
+                          claimed ? 'bg-white/8 text-white/40' : done ? 'bg-[#38bdf8] text-[#0c0e13]' : 'bg-white/10 text-white/45'
+                        }`}
+                      >
+                        {claimed ? t.claimed : t.claim}
+                      </button>
                     </div>
-                    <button
-                      disabled={!done || claimed}
-                      onClick={() => onClaimMission(m.id, m.rewardGold, m.rewardRuby, m.rewardExp)}
-                      className={`h-8 px-3.5 text-[10.5px] font-black shrink-0 chamfer-sm ${
-                        claimed ? 'bg-white/8 text-white/40' : done ? 'bg-[#38bdf8] text-[#0c0e13]' : 'bg-white/10 text-white/45'
-                      }`}
-                    >
-                      {claimed ? t.claimed : t.claim}
-                    </button>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
+            )}
 
             {misiTab === 'pass' && (
-              <div className="space-y-2">
-                <div className="p-3 tac-card tac-rail-gold flex items-center justify-between gap-3">
+              <div className="space-y-2 short:space-y-1.5">
+                <div className="p-3 short:px-3 short:py-1.5 tac-card tac-rail-gold flex items-center justify-between gap-3">
                   <div>
-                    <div className="text-[10px] font-black text-[#f5c400]">{isId ? 'MUSIM 1 · STRIKE PASS' : 'SEASON 1 · STRIKE PASS'}</div>
-                    <div className="text-base font-black italic text-white" style={{ fontFamily: 'var(--font-tech)' }}>
+                    <div className="text-[10px] short:text-[8.5px] font-black text-[#f5c400]">{isId ? 'MUSIM 1 · STRIKE PASS' : 'SEASON 1 · STRIKE PASS'}</div>
+                    <div className="text-base short:text-xs font-black italic text-white" style={{ fontFamily: 'var(--font-tech)' }}>
                       {isId ? `Level Akun: Lv.${profile.level}` : `Account Level: Lv.${profile.level}`}
                     </div>
                   </div>
-                  <Star className="w-7 h-7 text-[#f5c400] shrink-0" fill="#f5c400" />
+                  <Star className="w-7 h-7 short:w-5 short:h-5 text-[#f5c400] shrink-0" fill="#f5c400" />
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 short:grid-cols-3 gap-2 short:gap-1.5">
                   {STRIKE_PASS_TIERS.map((tier) => {
                     const unlocked = profile.level >= tier.level;
                     const claimed = profile.claimedMissions.includes(tier.id);
                     return (
-                      <div key={tier.id} className={`p-3 tac-card flex items-center justify-between gap-2 ${unlocked && !claimed ? 'border-[#f5c400]/65' : ''}`}>
+                      <div key={tier.id} className={`p-3 short:p-2 tac-card flex items-center justify-between gap-2 ${unlocked && !claimed ? 'border-[#f5c400]/65' : ''}`}>
                         <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="text-xs font-mono font-bold text-[#f5c400]">Lv.{tier.level}</span>
-                            <span className="text-xs font-black text-white truncate">{tier.label}</span>
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-xs short:text-[10px] font-mono font-bold text-[#f5c400]">Lv.{tier.level}</span>
+                            <span className="text-xs short:text-[10px] font-black text-white truncate">{tier.label}</span>
                           </div>
-                          <div className="text-[10px] text-white/65 font-mono mt-0.5">+{tier.rewardGold}G · +{tier.rewardRuby}R</div>
+                          <div className="text-[10px] short:text-[8.5px] text-white/65 font-mono mt-0.5">+{tier.rewardGold}G · +{tier.rewardRuby}R</div>
                         </div>
                         <button
                           disabled={!unlocked || claimed}
                           onClick={() => onClaimMission(tier.id, tier.rewardGold, tier.rewardRuby, 0)}
-                          className={`h-7 px-3 text-[10px] font-black chamfer-sm shrink-0 ${
+                          className={`h-7 short:h-6 px-3 short:px-2 text-[10px] short:text-[8.5px] font-black chamfer-sm shrink-0 ${
                             claimed ? 'bg-white/10 text-white/40' : unlocked ? 'bg-[#f5c400] text-[#0c0e13]' : 'bg-white/10 text-white/40'
                           }`}
                         >
@@ -1033,18 +1045,18 @@ export function HubModals({
 
       {/* ==================== EVENT CENTER ==================== */}
       {activeModal === 'event' && (
-        <div className="w-full max-w-3xl max-h-[94dvh] tac-panel-accent flex flex-col shadow-2xl overflow-hidden">
-          <div className="px-3 sm:px-5 py-2.5 short:py-2 bg-[#0a0d13] border-b border-white/12 flex items-center justify-between gap-2">
+        <div className="w-full max-w-3xl short:max-w-[90vw] max-h-[94dvh] tac-panel-accent flex flex-col shadow-2xl overflow-hidden">
+          <div className="px-3 sm:px-5 py-2.5 short:py-1.5 short:px-3 bg-[#0a0d13] border-b border-white/12 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Calendar className="w-4 h-4 sm:w-5 sm:h-5 text-[#e0202a]" />
-              <h3 className="text-lg sm:text-xl short:text-base font-black italic text-white" style={{ fontFamily: 'var(--font-tech)' }}>
+              <Calendar className="w-4 h-4 sm:w-5 sm:h-5 short:w-3.5 short:h-3.5 text-[#e0202a]" />
+              <h3 className="text-lg sm:text-xl short:text-sm font-black italic text-white" style={{ fontFamily: 'var(--font-tech)' }}>
                 {isId ? 'PUSAT EVENT' : 'EVENT CENTER'}
               </h3>
             </div>
-            <button onClick={onClose} aria-label={t.close} className="w-7 h-7 flex items-center justify-center text-white/60 hover:text-white"><X className="w-4 h-4" /></button>
+            <button onClick={onClose} aria-label={t.close} className="w-7 h-7 short:w-6 short:h-6 flex items-center justify-center text-white/60 hover:text-white"><X className="w-4 h-4" /></button>
           </div>
 
-          <div className="px-3 sm:px-5 py-2 short:py-1.5 bg-[#0c1017] border-b border-white/10 flex gap-1.5 overflow-x-auto">
+          <div className="px-3 sm:px-5 py-2 short:py-1 short:px-3 bg-[#0c1017] border-b border-white/10 flex gap-1.5 overflow-x-auto">
             {([
               ['login', isId ? 'LOGIN 7 HARI' : '7-DAY LOGIN'],
               ['launch', isId ? 'PELUNCURAN' : 'LAUNCH BONUS'],
@@ -1056,7 +1068,7 @@ export function HubModals({
                   audio.click();
                   setEventTab(id);
                 }}
-                className={`px-3.5 h-7 text-[10.5px] font-black whitespace-nowrap chamfer-sm ${
+                className={`px-3.5 h-7 short:h-6 short:px-2.5 text-[10.5px] short:text-[9.5px] font-black whitespace-nowrap chamfer-sm ${
                   eventTab === id ? 'bg-[#e0202a] text-white' : 'bg-white/6 text-white/70 hover:text-white'
                 }`}
               >
@@ -1065,27 +1077,27 @@ export function HubModals({
             ))}
           </div>
 
-          <div className="flex-1 overflow-y-auto p-3 sm:p-4 short:p-2.5">
+          <div className="flex-1 overflow-y-auto p-3 sm:p-4 short:p-2">
             {eventTab === 'login' && (
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 short:grid-cols-4 gap-2 short:gap-1.5">
                 {LOGIN_STREAK_REWARDS.map((d) => {
                   const claimed = profile.claimedMissions.includes(d.id);
                   const prevClaimed = d.day === 1 || profile.claimedMissions.includes(`login-d${d.day - 1}`);
                   const unlocked = d.day === 1 || (prevClaimed && profile.matches >= d.day - 1);
                   return (
-                    <div key={d.id} className={`p-2.5 tac-card flex flex-col justify-between gap-2 ${d.day === 7 ? 'col-span-2' : ''} ${unlocked && !claimed ? 'border-[#f5c400]' : ''}`}>
+                    <div key={d.id} className={`p-2.5 short:p-1.5 tac-card flex flex-col justify-between gap-2 short:gap-1 ${d.day === 7 ? 'col-span-2' : ''} ${unlocked && !claimed ? 'border-[#f5c400]' : ''}`}>
                       <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-black text-[#f5c400]">{d.label}</span>
-                        <Gift className="w-3.5 h-3.5 text-white/60" />
+                        <span className="text-[11px] short:text-[9.5px] font-black text-[#f5c400]">{d.label}</span>
+                        <Gift className="w-3.5 h-3.5 short:w-3 short:h-3 text-white/60" />
                       </div>
-                      <div className="text-[11px] font-mono font-bold tabular-nums text-white">
-                        <div>+{d.gold.toLocaleString('en-US')} G</div>
-                        <div className="text-[#c084fc]">+{d.ruby} R</div>
+                      <div className="text-[11px] short:text-[9.5px] font-mono font-bold tabular-nums text-white leading-tight">
+                        <span>+{d.gold.toLocaleString('en-US')} G</span>
+                        <span className="text-[#c084fc] ml-1.5 short:ml-1">+{d.ruby} R</span>
                       </div>
                       <button
                         disabled={claimed || !unlocked}
                         onClick={() => onClaimMission(d.id, d.gold, d.ruby, d.exp)}
-                        className={`h-7 w-full text-[10px] font-black chamfer-sm ${
+                        className={`h-7 short:h-6 w-full text-[10px] short:text-[9px] font-black chamfer-sm ${
                           claimed ? 'bg-white/10 text-white/40' : unlocked ? 'bg-[#f5c400] text-[#0c0e13]' : 'bg-white/10 text-white/45'
                         }`}
                       >
@@ -1099,8 +1111,8 @@ export function HubModals({
 
             {eventTab === 'launch' && (
               <div className="p-5 short:p-3 tac-card border-[#e0202a]/55 bg-gradient-to-br from-[#291115] to-[#111620] text-center">
-                <Flame className="w-10 h-10 short:w-8 short:h-8 text-[#f5c400] mx-auto mb-1.5" fill="#e0202a" />
-                <h4 className="text-xl sm:text-2xl short:text-lg font-black italic text-white mb-1" style={{ fontFamily: 'var(--font-tech)' }}>
+                <Flame className="w-10 h-10 short:w-7 short:h-7 text-[#f5c400] mx-auto mb-1.5" fill="#e0202a" />
+                <h4 className="text-xl sm:text-2xl short:text-base font-black italic text-white mb-1" style={{ fontFamily: 'var(--font-tech)' }}>
                   STRIKEPOINT LAUNCH
                 </h4>
                 <p className="text-xs text-white/70 max-w-md mx-auto mb-3 short:hidden">
@@ -1108,14 +1120,14 @@ export function HubModals({
                     ? 'Rayakan peluncuran Solara Island, Red Canyon, 4v4 Clash Squad, dan duel Iron Cage!'
                     : 'Celebrate the launch of Solara Island, Red Canyon, 4v4 Clash Squad, and Iron Cage 1v1!'}
                 </p>
-                <div className="flex justify-center gap-5 mb-4 text-sm font-black font-mono tabular-nums">
-                  <span className="flex items-center gap-1.5 text-[#f5c400]"><Coins className="w-4 h-4" />+1,000 G</span>
-                  <span className="flex items-center gap-1.5 text-[#c084fc]"><Gem className="w-4 h-4" />+50 R</span>
+                <div className="flex justify-center gap-5 mb-4 short:mb-2.5 text-sm short:text-xs font-black font-mono tabular-nums">
+                  <span className="flex items-center gap-1.5 text-[#f5c400]"><Coins className="w-4 h-4 short:w-3.5 short:h-3.5" />+1,000 G</span>
+                  <span className="flex items-center gap-1.5 text-[#c084fc]"><Gem className="w-4 h-4 short:w-3.5 short:h-3.5" />+50 R</span>
                 </div>
                 <button
                   disabled={profile.claimedMissions.includes('event-launch-3d')}
                   onClick={onClaimEvent}
-                  className="h-10 px-8 tac-btn-danger disabled:opacity-45 text-xs"
+                  className="h-10 short:h-8 px-8 tac-btn-danger disabled:opacity-45 text-xs short:text-[10.5px]"
                 >
                   {profile.claimedMissions.includes('event-launch-3d') ? t.claimed : t.claim}
                 </button>
@@ -1123,7 +1135,7 @@ export function HubModals({
             )}
 
             {eventTab === 'ranked' && (
-              <div className="space-y-2">
+              <div className="grid grid-cols-1 short:grid-cols-3 gap-2 short:gap-1.5">
                 {[
                   { id: 'ev-rk-silver', title: isId ? 'Capai Silver (400 RP)' : 'Reach Silver (400 RP)', goal: 400, gold: 800, ruby: 20 },
                   { id: 'ev-rk-gold', title: isId ? 'Capai Gold (900 RP)' : 'Reach Gold (900 RP)', goal: 900, gold: 1500, ruby: 40 },
@@ -1132,17 +1144,20 @@ export function HubModals({
                   const ok = profile.rankPoints >= ev.goal;
                   const claimed = profile.claimedMissions.includes(ev.id);
                   return (
-                    <div key={ev.id} className="p-3 tac-card flex items-center justify-between gap-3">
-                      <div>
-                        <div className="text-xs sm:text-sm font-black text-white">{ev.title}</div>
-                        <div className="text-[11px] text-[#f5c400] font-mono tabular-nums mt-0.5">
-                          +{ev.gold.toLocaleString('en-US')} G · +{ev.ruby} R ({Math.min(profile.rankPoints, ev.goal)}/{ev.goal} RP)
+                    <div key={ev.id} className="p-3 short:p-2 tac-card flex short:flex-col items-center short:items-stretch justify-between gap-2.5">
+                      <div className="min-w-0">
+                        <div className="text-xs sm:text-sm short:text-[10.5px] font-black text-white truncate">{ev.title}</div>
+                        <div className="text-[11px] short:text-[9px] text-[#f5c400] font-mono tabular-nums mt-0.5">
+                          +{ev.gold.toLocaleString('en-US')} G · +{ev.ruby} R
+                        </div>
+                        <div className="text-[9.5px] short:text-[8.5px] text-white/50 font-mono">
+                          {Math.min(profile.rankPoints, ev.goal)}/{ev.goal} RP
                         </div>
                       </div>
                       <button
                         disabled={!ok || claimed}
                         onClick={() => onClaimMission(ev.id, ev.gold, ev.ruby, 120)}
-                        className={`h-8 px-3.5 text-[10.5px] font-black chamfer-sm shrink-0 ${
+                        className={`h-8 short:h-6 px-3.5 short:px-2 text-[10.5px] short:text-[9px] font-black chamfer-sm shrink-0 ${
                           claimed ? 'bg-white/10 text-white/40' : ok ? 'bg-[#f5c400] text-[#0c0e13]' : 'bg-white/10 text-white/45'
                         }`}
                       >
@@ -1221,11 +1236,11 @@ export function HubModals({
 
       {/* ==================== OPERATORS ==================== */}
       {activeModal === 'operators' && (
-        <div className="w-full max-w-2xl max-h-[94dvh] tac-panel-accent flex flex-col shadow-2xl overflow-hidden">
-          <div className="px-4 py-3 short:py-2 bg-[#0a0d13] border-b border-white/12 flex items-center justify-between">
+        <div className="w-full max-w-2xl short:max-w-[90vw] max-h-[94dvh] tac-panel-accent flex flex-col shadow-2xl overflow-hidden">
+          <div className="px-4 py-3 short:py-1.5 short:px-3 bg-[#0a0d13] border-b border-white/12 flex items-center justify-between">
             <div>
-              <h3 className="text-lg short:text-base font-black italic text-[#f5c400] flex items-center gap-2" style={{ fontFamily: 'var(--font-tech)' }}>
-                <Zap className="w-4 h-4" />
+              <h3 className="text-lg short:text-sm font-black italic text-[#f5c400] flex items-center gap-2" style={{ fontFamily: 'var(--font-tech)' }}>
+                <Zap className="w-4 h-4 short:w-3.5 short:h-3.5" />
                 <span>{isId ? 'OPERATOR & SKILL AKTIF' : 'OPERATORS & SKILLS'}</span>
               </h3>
               <p className="text-[10.5px] text-white/60 short:hidden">
@@ -1234,26 +1249,26 @@ export function HubModals({
             </div>
             <button onClick={onClose} aria-label={t.close} className="text-white/60 hover:text-white"><X className="w-4 h-4" /></button>
           </div>
-          <div className="flex-1 overflow-y-auto p-3 sm:p-4 short:p-2.5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div className="flex-1 overflow-y-auto p-3 sm:p-4 short:p-2 grid grid-cols-1 sm:grid-cols-2 short:grid-cols-4 gap-2.5 short:gap-1.5">
             {OPERATORS.map((op) => {
               const active = (profile.operatorSkill || 'kira') === op.id;
               return (
-                <div key={op.id} className={`p-3 short:p-2.5 tac-card flex flex-col justify-between gap-2.5 ${active ? 'border-[#f5c400] bg-[#1a1812]' : ''}`}>
+                <div key={op.id} className={`p-3 short:p-2 tac-card flex flex-col justify-between gap-2 short:gap-1.5 ${active ? 'border-[#f5c400] bg-[#1a1812]' : ''}`}>
                   <div>
                     <div className="flex items-center justify-between">
-                      <span className="text-sm sm:text-base font-black italic" style={{ color: op.color, fontFamily: 'var(--font-tech)' }}>{op.name}</span>
-                      <span className="text-[9.5px] font-mono text-white/55">{op.role} · CD {op.cooldownSec}s</span>
+                      <span className="text-sm sm:text-base short:text-xs font-black italic" style={{ color: op.color, fontFamily: 'var(--font-tech)' }}>{op.name}</span>
+                      <span className="text-[9.5px] short:text-[8px] font-mono text-white/55">{op.cooldownSec}s</span>
                     </div>
-                    <div className="text-xs font-bold text-white mt-0.5">{op.skillName}</div>
-                    <p className="text-[10.5px] text-white/65 mt-0.5">{op.description}</p>
-                    <p className="text-[10px] text-[#f5c400]/90 mt-1">{isId ? 'Pasif' : 'Passive'}: {op.passive}</p>
+                    <div className="text-xs short:text-[10px] font-bold text-white mt-0.5 truncate">{op.skillName}</div>
+                    <p className="text-[10.5px] short:text-[9px] text-white/65 mt-0.5 line-clamp-2">{op.description}</p>
+                    <p className="text-[10px] short:text-[8.5px] text-[#f5c400]/90 mt-1 line-clamp-1">{op.passive}</p>
                   </div>
                   <button
                     onClick={() => {
                       audio.click(820);
                       onSelectOperator(op.id);
                     }}
-                    className={`h-8 w-full font-black text-[11px] chamfer-sm ${
+                    className={`h-8 short:h-6 w-full font-black text-[11px] short:text-[9px] chamfer-sm ${
                       active ? 'bg-[#f5c400] text-[#0c0e13]' : 'bg-white/10 hover:bg-white/20 text-white'
                     }`}
                   >
@@ -1497,17 +1512,194 @@ export function HubModals({
 
       {/* ==================== ADMIN ==================== */}
       {activeModal === 'admin' && (
-        <div className="w-full max-w-xs tac-panel-accent p-5 text-center shadow-2xl">
-          <h3 className="text-lg font-black italic text-[#f5c400] mb-4" style={{ fontFamily: 'var(--font-tech)' }}>
+        <AdminPanelModal
+          lang={lang}
+          onAdminBoost={onAdminBoost}
+          onAdminReset={onAdminReset}
+          onClose={onClose}
+        />
+      )}
+    </div>
+  );
+}
+
+function AdminPanelModal({
+  lang,
+  onAdminBoost,
+  onAdminReset,
+  onClose,
+}: {
+  lang: 'en' | 'id';
+  onAdminBoost: () => void;
+  onAdminReset: () => void;
+  onClose: () => void;
+}) {
+  const t = getT(lang);
+  const [codeInput, setCodeInput] = useState('SP2026BONUS');
+  const [goldInput, setGoldInput] = useState(1000);
+  const [rubyInput, setRubyInput] = useState(50);
+  const [maxUsesInput, setMaxUsesInput] = useState(100);
+  const [daysInput, setDaysInput] = useState(7);
+  const [codes, setCodes] = useState<RedeemCodeDoc[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [statusText, setStatusText] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    listAdminRedeemCodes().then((rows) => {
+      if (active) setCodes(rows);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setStatusText('');
+    try {
+      const created = await createAdminRedeemCode({
+        code: codeInput,
+        gold: Number(goldInput) || 0,
+        ruby: Number(rubyInput) || 0,
+        maxUses: Number(maxUsesInput) || 1,
+        expiresInDays: Number(daysInput) || 7,
+      });
+      setCodes((prev) => [created, ...prev.filter((c) => c.code !== created.code)]);
+      setStatusText(lang === 'id' ? `Kode ${created.code} berhasil dibuat!` : `Code ${created.code} created!`);
+      audio.victory();
+    } catch (err) {
+      setStatusText((err as Error).message || 'Gagal membuat kode.');
+    }
+    setBusy(false);
+  };
+
+  const handleToggle = async (c: RedeemCodeDoc) => {
+    try {
+      await toggleAdminRedeemCode(c.code, !c.active);
+      setCodes((prev) => prev.map((x) => (x.code === c.code ? { ...x, active: !x.active } : x)));
+    } catch {
+      setStatusText(lang === 'id' ? 'Gagal mengubah status kode.' : 'Failed to toggle code.');
+    }
+  };
+
+  return (
+    <div className="w-full max-w-2xl short:max-w-[92vw] max-h-[88vh] tac-panel-accent p-4 short:p-2.5 flex flex-col gap-3 short:gap-2 overflow-hidden shadow-2xl">
+      <div className="flex items-center justify-between border-b border-white/15 pb-2 short:pb-1">
+        <div className="flex items-center gap-2">
+          <Shield className="w-4 h-4 text-[#f5c400]" />
+          <h3 className="text-lg short:text-sm font-black italic text-[#f5c400]" style={{ fontFamily: 'var(--font-tech)' }}>
             {t.adminPanel}
           </h3>
-          <div className="space-y-2.5">
-            <button onClick={onAdminBoost} className="w-full h-10 tac-btn-danger text-xs">MAX CURRENCY & LV.99</button>
-            <button onClick={onAdminReset} className="w-full h-10 bg-white/10 text-white text-xs font-bold chamfer-sm">RESET CURRENCY</button>
-            <button onClick={onClose} className="w-full h-9 text-xs text-white/65">{t.close.toUpperCase()}</button>
-          </div>
         </div>
-      )}
+        <button onClick={onClose} className="w-7 h-7 bg-white/10 hover:bg-white/20 flex items-center justify-center chamfer-sm">
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      <div className="flex-1 overflow-y-auto grid grid-cols-1 md:grid-cols-2 short:grid-cols-2 gap-3 short:gap-2 pr-1">
+        <form onSubmit={handleCreate} className="tac-card p-3 short:p-2 space-y-2 short:space-y-1.5">
+          <div className="text-xs short:text-[10px] font-black text-white tracking-wider">
+            {lang === 'id' ? 'BUAT KODE REDEEM BARU' : 'CREATE REDEEM CODE'}
+          </div>
+          <input
+            type="text"
+            value={codeInput}
+            maxLength={32}
+            onChange={(e) => setCodeInput(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''))}
+            placeholder="KODE_REWARD"
+            className="w-full h-8 short:h-7 px-2.5 bg-[#090c12] border border-white/20 text-xs font-mono font-bold text-white chamfer-sm outline-none focus:border-[#f5c400]"
+          />
+          <div className="grid grid-cols-2 gap-2 short:gap-1.5">
+            <label className="text-[10px] text-white/65">
+              Gold
+              <input
+                type="number"
+                min={0}
+                max={50000}
+                value={goldInput}
+                onChange={(e) => setGoldInput(Number(e.target.value))}
+                className="mt-0.5 w-full h-8 short:h-7 px-2 bg-[#090c12] border border-white/20 text-xs font-mono text-[#f5c400] chamfer-sm outline-none"
+              />
+            </label>
+            <label className="text-[10px] text-white/65">
+              Ruby
+              <input
+                type="number"
+                min={0}
+                max={5000}
+                value={rubyInput}
+                onChange={(e) => setRubyInput(Number(e.target.value))}
+                className="mt-0.5 w-full h-8 short:h-7 px-2 bg-[#090c12] border border-white/20 text-xs font-mono text-[#c084fc] chamfer-sm outline-none"
+              />
+            </label>
+            <label className="text-[10px] text-white/65">
+              {lang === 'id' ? 'Kuota Klaim' : 'Max Uses'}
+              <input
+                type="number"
+                min={1}
+                max={100000}
+                value={maxUsesInput}
+                onChange={(e) => setMaxUsesInput(Number(e.target.value))}
+                className="mt-0.5 w-full h-8 short:h-7 px-2 bg-[#090c12] border border-white/20 text-xs font-mono text-white chamfer-sm outline-none"
+              />
+            </label>
+            <label className="text-[10px] text-white/65">
+              {lang === 'id' ? 'Berlaku (hari)' : 'Valid (days)'}
+              <input
+                type="number"
+                min={1}
+                max={365}
+                value={daysInput}
+                onChange={(e) => setDaysInput(Number(e.target.value))}
+                className="mt-0.5 w-full h-8 short:h-7 px-2 bg-[#090c12] border border-white/20 text-xs font-mono text-white chamfer-sm outline-none"
+              />
+            </label>
+          </div>
+          <button type="submit" disabled={busy} className="w-full h-8 short:h-7 tac-btn-primary text-xs short:text-[10.5px]">
+            {busy ? (lang === 'id' ? 'MENYIMPAN...' : 'SAVING...') : (lang === 'id' ? 'TERBITKAN KODE' : 'PUBLISH CODE')}
+          </button>
+          {statusText && <p className="text-[10px] text-[#86efac] font-semibold">{statusText}</p>}
+
+          <div className="pt-2 border-t border-white/10 grid grid-cols-2 gap-1.5">
+            <button type="button" onClick={onAdminBoost} className="h-7 tac-btn-danger text-[9.5px]">MAX LV.99</button>
+            <button type="button" onClick={onAdminReset} className="h-7 bg-white/10 text-white text-[9.5px] font-bold chamfer-sm">RESET BAL</button>
+          </div>
+        </form>
+
+        <div className="tac-card p-3 short:p-2 flex flex-col gap-1.5 max-h-[260px] short:max-h-[210px] overflow-y-auto">
+          <div className="text-xs short:text-[10px] font-black text-white tracking-wider">
+            {lang === 'id' ? `KODE AKTIF (${codes.length})` : `CODES (${codes.length})`}
+          </div>
+          {codes.length === 0 ? (
+            <p className="text-[10px] text-white/45 py-4 text-center">
+              {lang === 'id' ? 'Belum ada kode dinamis.' : 'No dynamic codes yet.'}
+            </p>
+          ) : (
+            codes.map((c) => (
+              <div key={c.code} className="flex items-center justify-between gap-2 bg-[#090c12] border border-white/10 px-2 py-1.5 chamfer-sm text-[10px]">
+                <div className="min-w-0">
+                  <div className="font-mono font-bold text-white truncate">{c.code}</div>
+                  <div className="text-white/55 font-mono text-[9px]">
+                    +{c.gold}G · +{c.ruby}R · {c.usedCount}/{c.maxUses}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleToggle(c)}
+                  className={`px-2 py-0.5 font-bold text-[9px] chamfer-sm shrink-0 ${
+                    c.active ? 'bg-[#166534] text-[#bbf7d0]' : 'bg-[#7f1d1d] text-[#fecaca]'
+                  }`}
+                >
+                  {c.active ? 'ON' : 'OFF'}
+                </button>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
     </div>
   );
 }

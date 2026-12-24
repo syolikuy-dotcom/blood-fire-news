@@ -483,6 +483,40 @@ export function disposeCachedTextures(): void {
   _miscTexCache.clear();
 }
 
-export function afterDraw(_renderer: THREE.WebGLRenderer, cb: () => void): number {
-  return window.requestAnimationFrame(cb);
+export function afterDraw(
+  renderer: THREE.WebGLRenderer,
+  cb: () => void,
+  shouldCancel?: () => boolean,
+): number {
+  const gl = renderer.getContext() as WebGL2RenderingContext | null;
+  if (!gl || typeof gl.fenceSync !== 'function') {
+    return window.setTimeout(() => {
+      if (!shouldCancel?.()) cb();
+    }, 80);
+  }
+  const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  if (!sync) {
+    return window.setTimeout(() => {
+      if (!shouldCancel?.()) cb();
+    }, 80);
+  }
+  gl.flush();
+  let timer = 0;
+  const poll = () => {
+    if (shouldCancel?.()) {
+      gl.deleteSync(sync);
+      return;
+    }
+    const state = gl.getSyncParameter(sync, gl.SYNC_STATUS);
+    if (state === gl.UNSIGNALED) {
+      timer = window.setTimeout(poll, 5);
+    } else {
+      gl.deleteSync(sync);
+      timer = window.setTimeout(() => {
+        if (!shouldCancel?.()) cb();
+      }, 80);
+    }
+  };
+  timer = window.setTimeout(poll, 5);
+  return timer;
 }

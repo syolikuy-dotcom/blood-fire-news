@@ -109,55 +109,55 @@ export function FreeFireHubs({
     >
       {/* ==================== PET COMPANION ==================== */}
       {activeModal === 'pet' && (
-        <div className="w-full max-w-3xl tac-panel-accent overflow-hidden shadow-2xl max-h-[92dvh] flex flex-col">
-          <div className="h-12 short:h-10 px-5 bg-[#090c12] border-b border-white/12 flex items-center justify-between shrink-0">
-            <div className="flex items-center gap-2 text-base font-black italic tracking-widest text-[#f5c400]" style={{ fontFamily: 'var(--font-tech)' }}>
-              <PawPrint className="w-5 h-5" />
+        <div className="w-full max-w-3xl short:max-w-[90vw] tac-panel-accent overflow-hidden shadow-2xl max-h-[92dvh] flex flex-col">
+          <div className="h-12 short:h-8 px-5 short:px-3 bg-[#090c12] border-b border-white/12 flex items-center justify-between shrink-0">
+            <div className="flex items-center gap-2 text-base short:text-xs font-black italic tracking-widest text-[#f5c400]" style={{ fontFamily: 'var(--font-tech)' }}>
+              <PawPrint className="w-5 h-5 short:w-3.5 short:h-3.5" />
               <span>{t.petTitle}</span>
             </div>
             <button onClick={onClose} aria-label={t.close} className="text-white/60 hover:text-white">
-              <X className="w-5 h-5" />
+              <X className="w-5 h-5 short:w-4 short:h-4" />
             </button>
           </div>
 
-          <div className="p-4 sm:p-5 short:p-2.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 short:grid-cols-3 gap-3 short:gap-2 overflow-y-auto">
+          <div className="p-4 sm:p-5 short:p-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 short:grid-cols-4 gap-3 short:gap-1.5 overflow-y-auto">
             {PETS.map((pet) => {
               const eq = activePet === pet.id;
               return (
                 <div
                   key={pet.id}
-                  className={`p-4 short:p-3 tac-card flex flex-col justify-between transition-colors ${
+                  className={`p-4 short:p-2 tac-card flex flex-col justify-between transition-colors ${
                     eq ? 'border-[#f5c400] bg-[#1e1b11] tac-rail-gold' : 'hover:border-white/30'
                   }`}
                 >
                   <div>
                     <div
-                      className="h-20 short:h-14 mb-3 flex items-center justify-center border border-white/10 chamfer-sm"
+                      className="h-20 short:h-10 mb-3 short:mb-1.5 flex items-center justify-center border border-white/10 chamfer-sm"
                       style={{ background: `linear-gradient(135deg, ${pet.accent}, #0c1018)` }}
                     >
-                      <PawPrint className="w-10 h-10 short:w-8 short:h-8" style={{ color: pet.color }} />
+                      <PawPrint className="w-10 h-10 short:w-6 short:h-6" style={{ color: pet.color }} />
                     </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="text-base font-black italic" style={{ color: pet.color }}>
+                    <div className="flex items-center justify-between gap-1.5">
+                      <div className="text-base short:text-xs font-black italic truncate" style={{ color: pet.color }}>
                         {pet.name}
                       </div>
-                      <span className="text-[10px] font-bold text-white/55">{pet.title}</span>
+                      <span className="text-[10px] short:text-[8px] font-bold text-white/55 truncate">{pet.title}</span>
                     </div>
-                    <div className="text-xs font-bold text-white mt-1">{pet.skillName}</div>
-                    <p className="text-[11px] text-white/65 leading-relaxed mt-1">{pet.description}</p>
+                    <div className="text-xs short:text-[10px] font-bold text-white mt-1 short:mt-0.5 truncate">{pet.skillName}</div>
+                    <p className="text-[11px] short:text-[9px] text-white/65 leading-snug mt-1 short:mt-0.5 line-clamp-2">{pet.description}</p>
                   </div>
                   <button
                     onClick={() => {
                       audio.click(860);
                       onSelectPet(pet.id);
                     }}
-                    className={`mt-4 h-9 w-full font-black text-xs flex items-center justify-center gap-1.5 ${
+                    className={`mt-4 short:mt-2 h-9 short:h-6 w-full font-black text-xs short:text-[9.5px] flex items-center justify-center gap-1 ${
                       eq ? 'tac-btn-primary' : 'bg-white/10 hover:bg-white/20 text-white chamfer-sm'
                     }`}
                   >
                     {eq ? (
                       <>
-                        <Check className="w-3.5 h-3.5" />
+                        <Check className="w-3.5 h-3.5 short:w-3 short:h-3" />
                         <span>{t.equipped}</span>
                       </>
                     ) : (
@@ -173,23 +173,23 @@ export function FreeFireHubs({
 
       {/* ==================== PRE-MATCH LOADOUT ==================== */}
       {activeModal === 'loadout' && (
-        <div className="w-full max-w-3xl tac-panel-accent overflow-hidden shadow-2xl max-h-[92dvh] flex flex-col">
-          <div className="h-12 short:h-10 px-5 bg-[#090c12] border-b border-white/12 flex items-center justify-between shrink-0">
-            <div className="flex items-center gap-2 text-base font-black italic tracking-widest text-[#f5c400]" style={{ fontFamily: 'var(--font-tech)' }}>
-              <Package className="w-5 h-5" />
+        <div className="w-full max-w-3xl short:max-w-[90vw] tac-panel-accent overflow-hidden shadow-2xl max-h-[92dvh] flex flex-col">
+          <div className="h-12 short:h-8 px-5 short:px-3 bg-[#090c12] border-b border-white/12 flex items-center justify-between shrink-0">
+            <div className="flex items-center gap-2 text-base short:text-xs font-black italic tracking-widest text-[#f5c400]" style={{ fontFamily: 'var(--font-tech)' }}>
+              <Package className="w-5 h-5 short:w-3.5 short:h-3.5" />
               <span>{t.loadoutTitle}</span>
             </div>
             <button onClick={onClose} aria-label={t.close} className="text-white/60 hover:text-white">
-              <X className="w-5 h-5" />
+              <X className="w-5 h-5 short:w-4 short:h-4" />
             </button>
           </div>
-          <div className="px-5 py-2 bg-[#080b10] border-b border-white/10 text-xs text-white/65 shrink-0">
+          <div className="px-5 py-2 short:hidden bg-[#080b10] border-b border-white/10 text-xs text-white/65 shrink-0">
             {lang === 'id'
               ? 'Pilih 1 perlengkapan tempur yang otomatis aktif sejak awal pertandingan BR, CS, & Lone Wolf.'
               : 'Equip 1 tactical perk active automatically at the start of BR, CS, and Lone Wolf matches.'}
           </div>
 
-          <div className="p-4 sm:p-5 short:p-2.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 short:grid-cols-3 gap-3 short:gap-2 overflow-y-auto">
+          <div className="p-4 sm:p-5 short:p-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 short:grid-cols-4 gap-3 short:gap-1.5 overflow-y-auto">
             {LOADOUT_PERKS.map((lk) => {
               const eq = activeLoadout === lk.id;
               return (
@@ -202,21 +202,21 @@ export function FreeFireHubs({
                   role="button"
                   tabIndex={0}
                   onKeyDown={(e) => e.key === 'Enter' && onSelectLoadout(lk.id)}
-                  className={`p-4 short:p-3 tac-card cursor-pointer flex flex-col justify-between transition-colors ${
+                  className={`p-4 short:p-2 tac-card cursor-pointer flex flex-col justify-between transition-colors ${
                     eq ? 'border-[#f5c400] bg-[#1e1b11] tac-rail-gold' : 'hover:border-white/35'
                   }`}
                 >
                   <div>
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-[10px] font-black px-2 py-0.5 text-[#090c12] chamfer-sm" style={{ backgroundColor: lk.color }}>
+                    <div className="flex items-center justify-between mb-2 short:mb-1">
+                      <span className="text-[10px] short:text-[8px] font-black px-2 short:px-1.5 py-0.5 text-[#090c12] chamfer-sm" style={{ backgroundColor: lk.color }}>
                         {lk.shortTag}
                       </span>
-                      <span className="text-[10px] text-white/50 font-bold uppercase">{lk.category}</span>
+                      <span className="text-[10px] short:text-[8px] text-white/50 font-bold uppercase">{lk.category}</span>
                     </div>
-                    <div className="text-sm font-black italic text-white">{lk.name}</div>
-                    <p className="text-[11px] text-white/65 leading-relaxed mt-1">{lk.description}</p>
+                    <div className="text-sm short:text-[10.5px] font-black italic text-white truncate">{lk.name}</div>
+                    <p className="text-[11px] short:text-[9px] text-white/65 leading-snug mt-1 short:mt-0.5 line-clamp-2">{lk.description}</p>
                   </div>
-                  <div className={`mt-4 h-8 w-full flex items-center justify-center text-xs font-black ${eq ? 'tac-btn-primary' : 'bg-white/10 text-white/80 chamfer-sm'}`}>
+                  <div className={`mt-4 short:mt-2 h-8 short:h-6 w-full flex items-center justify-center text-xs short:text-[9px] font-black ${eq ? 'tac-btn-primary' : 'bg-white/10 text-white/80 chamfer-sm'}`}>
                     {eq ? t.equipped : t.select}
                   </div>
                 </div>
@@ -228,60 +228,60 @@ export function FreeFireHubs({
 
       {/* ==================== GUILD / CLAN ==================== */}
       {activeModal === 'guild' && (
-        <div className="w-full max-w-2xl tac-panel-accent overflow-hidden shadow-2xl max-h-[92dvh] flex flex-col">
-          <div className="h-12 short:h-10 px-5 bg-[#090c12] border-b border-white/12 flex items-center justify-between shrink-0">
-            <div className="flex items-center gap-2 text-base font-black italic tracking-widest text-[#f5c400]" style={{ fontFamily: 'var(--font-tech)' }}>
-              <Shield className="w-5 h-5" />
+        <div className="w-full max-w-2xl short:max-w-[90vw] tac-panel-accent overflow-hidden shadow-2xl max-h-[92dvh] flex flex-col">
+          <div className="h-12 short:h-8 px-5 short:px-3 bg-[#090c12] border-b border-white/12 flex items-center justify-between shrink-0">
+            <div className="flex items-center gap-2 text-base short:text-xs font-black italic tracking-widest text-[#f5c400]" style={{ fontFamily: 'var(--font-tech)' }}>
+              <Shield className="w-5 h-5 short:w-3.5 short:h-3.5" />
               <span>{t.guildTitle}</span>
             </div>
             <button onClick={onClose} aria-label={t.close} className="text-white/60 hover:text-white">
-              <X className="w-5 h-5" />
+              <X className="w-5 h-5 short:w-4 short:h-4" />
             </button>
           </div>
 
-          <div className="p-5 short:p-3 overflow-y-auto">
+          <div className="p-5 short:p-2 overflow-y-auto">
             {!profile.guild ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <form onSubmit={handleGuildSubmit} className="tac-card p-4 space-y-3">
-                  <div className="text-sm font-black italic text-[#f5c400] flex items-center gap-1.5">
-                    <Plus className="w-4 h-4" /> {lang === 'id' ? 'BUAT GUILD BARU' : 'CREATE CLAN'}
+              <div className="grid grid-cols-1 md:grid-cols-2 short:grid-cols-2 gap-4 short:gap-2">
+                <form onSubmit={handleGuildSubmit} className="tac-card p-4 short:p-2.5 space-y-3 short:space-y-1.5">
+                  <div className="text-sm short:text-xs font-black italic text-[#f5c400] flex items-center gap-1.5">
+                    <Plus className="w-4 h-4 short:w-3.5 short:h-3.5" /> {lang === 'id' ? 'BUAT GUILD BARU' : 'CREATE CLAN'}
                   </div>
                   <div>
-                    <label className="text-[11px] text-white/60 block mb-1">{lang === 'id' ? 'Nama Guild' : 'Clan Name'}</label>
+                    <label className="text-[11px] short:text-[9.5px] text-white/60 block mb-1 short:mb-0.5">{lang === 'id' ? 'Nama Guild' : 'Clan Name'}</label>
                     <input
                       value={guildName}
                       onChange={(e) => setGuildName(e.target.value)}
                       placeholder="Garuda Esports"
                       maxLength={18}
-                      className="w-full h-9 px-3 bg-[#090c12] border border-white/15 text-xs text-white outline-none focus:border-[#f5c400]"
+                      className="w-full h-9 short:h-7 px-3 short:px-2 bg-[#090c12] border border-white/15 text-xs short:text-[11px] text-white outline-none focus:border-[#f5c400]"
                     />
                   </div>
                   <div>
-                    <label className="text-[11px] text-white/60 block mb-1">{lang === 'id' ? 'Tag (2–4 Huruf)' : 'Tag (2–4 Chars)'}</label>
+                    <label className="text-[11px] short:text-[9.5px] text-white/60 block mb-1 short:mb-0.5">{lang === 'id' ? 'Tag (2–4 Huruf)' : 'Tag (2–4 Chars)'}</label>
                     <input
                       value={guildTag}
                       onChange={(e) => setGuildTag(e.target.value.toUpperCase())}
                       placeholder="GRD"
                       maxLength={4}
-                      className="w-full h-9 px-3 bg-[#090c12] border border-white/15 text-xs font-mono text-white uppercase outline-none focus:border-[#f5c400]"
+                      className="w-full h-9 short:h-7 px-3 short:px-2 bg-[#090c12] border border-white/15 text-xs short:text-[11px] font-mono text-white uppercase outline-none focus:border-[#f5c400]"
                     />
                   </div>
                   <div>
-                    <label className="text-[11px] text-white/60 block mb-1">{lang === 'id' ? 'Slogan' : 'Motto'}</label>
+                    <label className="text-[11px] short:text-[9.5px] text-white/60 block mb-1 short:mb-0.5">{lang === 'id' ? 'Slogan' : 'Motto'}</label>
                     <input
                       value={guildMotto}
                       onChange={(e) => setGuildMotto(e.target.value)}
                       maxLength={48}
-                      className="w-full h-9 px-3 bg-[#090c12] border border-white/15 text-xs text-white outline-none focus:border-[#f5c400]"
+                      className="w-full h-9 short:h-7 px-3 short:px-2 bg-[#090c12] border border-white/15 text-xs short:text-[11px] text-white outline-none focus:border-[#f5c400]"
                     />
                   </div>
-                  <button type="submit" className="w-full h-10 tac-btn-primary text-xs tracking-wider">
+                  <button type="submit" className="w-full h-10 short:h-7 tac-btn-primary text-xs short:text-[10px] tracking-wider">
                     {lang === 'id' ? 'DIRIKAN GUILD (GRATIS)' : 'FOUND CLAN (FREE)'}
                   </button>
                 </form>
 
-                <div className="space-y-2.5">
-                  <div className="text-xs font-black tracking-wider text-white/65">
+                <div className="space-y-2.5 short:space-y-1.5">
+                  <div className="text-xs short:text-[10px] font-black tracking-wider text-white/65">
                     {lang === 'id' ? 'GUILD REKOMENDASI' : 'FEATURED CLANS'}
                   </div>
                   {[
@@ -289,17 +289,17 @@ export function FreeFireHubs({
                     { name: 'Viper Elite', tag: 'VPR', motto: 'Clash Squad & Lone Wolf specialists.' },
                     { name: 'Solara Kings', tag: 'SLR', motto: 'Tactical drops and clean rotations.' },
                   ].map((g) => (
-                    <div key={g.tag} className="p-3.5 tac-card flex items-center justify-between gap-3">
+                    <div key={g.tag} className="p-3.5 short:p-2 tac-card flex items-center justify-between gap-2.5">
                       <div className="min-w-0">
-                        <div className="text-sm font-black italic text-white">
+                        <div className="text-sm short:text-xs font-black italic text-white truncate">
                           <span className="text-[#f5c400] mr-1.5">[{g.tag}]</span>
                           {g.name}
                         </div>
-                        <div className="text-[11px] text-white/55 truncate">{g.motto}</div>
+                        <div className="text-[11px] short:text-[9px] text-white/55 truncate">{g.motto}</div>
                       </div>
                       <button
                         onClick={() => onCreateGuild(g.name, g.tag, g.motto)}
-                        className="h-8 px-3 tac-btn-danger text-[11px] shrink-0"
+                        className="h-8 short:h-6 px-3 short:px-2.5 tac-btn-danger text-[11px] short:text-[9.5px] shrink-0"
                       >
                         {lang === 'id' ? 'GABUNG' : 'JOIN'}
                       </button>
@@ -372,14 +372,14 @@ export function FreeFireHubs({
 
       {/* ==================== LEADERBOARD ==================== */}
       {activeModal === 'leaderboard' && (
-        <div className="w-full max-w-2xl tac-panel-accent overflow-hidden shadow-2xl max-h-[92dvh] flex flex-col">
-          <div className="h-12 short:h-10 px-5 bg-[#090c12] border-b border-white/12 flex items-center justify-between shrink-0">
-            <div className="flex items-center gap-2 text-base font-black italic tracking-widest text-[#f5c400]" style={{ fontFamily: 'var(--font-tech)' }}>
-              <Trophy className="w-5 h-5" />
+        <div className="w-full max-w-2xl short:max-w-[90vw] tac-panel-accent overflow-hidden shadow-2xl max-h-[92dvh] flex flex-col">
+          <div className="h-12 short:h-8 px-5 short:px-3 bg-[#090c12] border-b border-white/12 flex items-center justify-between shrink-0">
+            <div className="flex items-center gap-2 text-base short:text-xs font-black italic tracking-widest text-[#f5c400]" style={{ fontFamily: 'var(--font-tech)' }}>
+              <Trophy className="w-5 h-5 short:w-3.5 short:h-3.5" />
               <span>{t.leaderboardTitle}</span>
             </div>
             <button onClick={onClose} aria-label={t.close} className="text-white/60 hover:text-white">
-              <X className="w-5 h-5" />
+              <X className="w-5 h-5 short:w-4 short:h-4" />
             </button>
           </div>
 
@@ -395,7 +395,7 @@ export function FreeFireHubs({
                   audio.click();
                   setLbTab(tb.id as 'br' | 'cs' | 'kills');
                 }}
-                className={`flex-1 h-10 short:h-8 text-xs font-bold tracking-wider border-b-2 ${
+                className={`flex-1 h-10 short:h-7 text-xs short:text-[10px] font-bold tracking-wider border-b-2 ${
                   lbTab === tb.id ? 'border-[#f5c400] text-[#f5c400] bg-white/5' : 'border-transparent text-white/60 hover:text-white'
                 }`}
                 style={{ fontFamily: 'var(--font-tech)' }}
@@ -405,7 +405,7 @@ export function FreeFireHubs({
             ))}
           </div>
 
-          <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-1.5">
+          <div className="flex-1 overflow-y-auto p-3 sm:p-4 short:p-2 space-y-1.5 short:space-y-1">
             {standings.map((row, idx) => {
               const info = getRankInfo(lbTab === 'cs' ? row.csPoints : row.rankPoints);
               const val =
@@ -417,29 +417,29 @@ export function FreeFireHubs({
               return (
                 <div
                   key={row.uid}
-                  className={`px-3.5 py-2.5 tac-card flex items-center justify-between gap-3 ${
+                  className={`px-3.5 py-2.5 short:px-2.5 short:py-1.5 tac-card flex items-center justify-between gap-3 ${
                     row.isPlayer ? 'bg-[#261f0e] border-[#f5c400] tac-rail-gold' : idx < 3 ? 'border-white/20' : ''
                   }`}
                 >
-                  <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex items-center gap-3 short:gap-2 min-w-0">
                     <span
-                      className="w-7 text-center font-black italic text-sm tabular-nums font-mono shrink-0"
+                      className="w-7 short:w-6 text-center font-black italic text-sm short:text-xs tabular-nums font-mono shrink-0"
                       style={{ color: idx === 0 ? '#f5c400' : idx === 1 ? '#cbd5e1' : idx === 2 ? '#cd7f32' : '#64748b' }}
                     >
                       #{idx + 1}
                     </span>
                     <div className="min-w-0">
-                      <div className="text-xs sm:text-sm font-black truncate">
+                      <div className="text-xs sm:text-sm short:text-[11px] font-black truncate">
                         {row.guildTag !== '-' && <span className="text-[#f5c400] mr-1">[{row.guildTag}]</span>}
                         {row.name}
-                        {row.isPlayer && <span className="ml-1.5 text-[10px] text-[#f5c400]">({lang === 'id' ? 'KAMU' : 'YOU'})</span>}
+                        {row.isPlayer && <span className="ml-1.5 text-[10px] short:text-[8.5px] text-[#f5c400]">({lang === 'id' ? 'KAMU' : 'YOU'})</span>}
                       </div>
-                      <div className="text-[11px] text-white/55 tabular-nums font-mono">
+                      <div className="text-[11px] short:text-[9px] text-white/55 tabular-nums font-mono">
                         {info.label} · {row.wins} Wins
                       </div>
                     </div>
                   </div>
-                  <div className="text-xs sm:text-sm font-black text-[#f5c400] tabular-nums font-mono shrink-0">{val}</div>
+                  <div className="text-xs sm:text-sm short:text-[11px] font-black text-[#f5c400] tabular-nums font-mono shrink-0">{val}</div>
                 </div>
               );
             })}
@@ -449,31 +449,31 @@ export function FreeFireHubs({
 
       {/* ==================== MAIL / INBOX ==================== */}
       {activeModal === 'mail' && (
-        <div className="w-full max-w-2xl tac-panel-accent overflow-hidden shadow-2xl max-h-[92dvh] flex flex-col">
-          <div className="h-12 short:h-10 px-5 bg-[#090c12] border-b border-white/12 flex items-center justify-between gap-2 shrink-0">
-            <div className="flex items-center gap-2 text-base font-black italic tracking-widest text-[#f5c400]" style={{ fontFamily: 'var(--font-tech)' }}>
-              <Mail className="w-5 h-5" />
+        <div className="w-full max-w-2xl short:max-w-[90vw] tac-panel-accent overflow-hidden shadow-2xl max-h-[92dvh] flex flex-col">
+          <div className="h-12 short:h-8 px-5 short:px-3 bg-[#090c12] border-b border-white/12 flex items-center justify-between gap-2 shrink-0">
+            <div className="flex items-center gap-2 text-base short:text-xs font-black italic tracking-widest text-[#f5c400]" style={{ fontFamily: 'var(--font-tech)' }}>
+              <Mail className="w-5 h-5 short:w-3.5 short:h-3.5" />
               <span>{t.mailTitle}</span>
             </div>
             <div className="flex items-center gap-2">
               {unclaimedMails.length > 0 && (
-                <button onClick={() => onClaimAllMails(unclaimedMails)} className="h-8 px-3 tac-btn-primary text-[11px]">
+                <button onClick={() => onClaimAllMails(unclaimedMails)} className="h-8 short:h-6 px-3 short:px-2.5 tac-btn-primary text-[11px] short:text-[9px]">
                   {t.claimAll} ({unclaimedMails.length})
                 </button>
               )}
               <button onClick={onClose} aria-label={t.close} className="text-white/60 hover:text-white">
-                <X className="w-5 h-5" />
+                <X className="w-5 h-5 short:w-4 short:h-4" />
               </button>
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
+          <div className="flex-1 overflow-y-auto p-4 short:p-2 space-y-2.5 short:space-y-1.5">
             {SYSTEM_MAILS.map((m) => {
               const claimed = claimedMailIds.includes(m.id);
               return (
                 <div
                   key={m.id}
-                  className={`p-4 tac-card ${claimed ? 'opacity-70' : 'border-[#f5c400]/45 tac-rail-gold'}`}
+                  className={`p-4 short:p-2.5 tac-card ${claimed ? 'opacity-70' : 'border-[#f5c400]/45 tac-rail-gold'}`}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">

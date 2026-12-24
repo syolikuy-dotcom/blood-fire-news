@@ -1,10 +1,14 @@
 import { initializeApp, type FirebaseApp } from 'firebase/app';
 import {
+  browserLocalPersistence,
   createUserWithEmailAndPassword,
   getAuth,
+  GoogleAuthProvider,
   onAuthStateChanged,
+  setPersistence,
   signInAnonymously,
   signInWithEmailAndPassword,
+  signInWithPopup,
   signOut,
   updateProfile,
   type Auth,
@@ -24,13 +28,14 @@ import {
   onSnapshot,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
+  Timestamp,
   updateDoc,
   where,
   writeBatch,
   type Firestore,
-  type Timestamp,
   type Unsubscribe,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
@@ -73,9 +78,27 @@ let db: Firestore | null = null;
 try {
   app = initializeApp(firebaseConfig);
   auth = getAuth(app);
+  // Persist session in localStorage/IndexedDB so users never have to re-login or recreate guest accounts
+  setPersistence(auth, browserLocalPersistence).catch(() => {});
   db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 } catch (err) {
   console.warn('Firebase init fallback to local:', err);
+}
+
+export function getFirebaseInstances(): { app: FirebaseApp | null; auth: Auth | null; db: Firestore | null } {
+  return { app, auth, db };
+}
+
+export interface RedeemCodeDoc {
+  code: string;
+  gold: number;
+  ruby: number;
+  maxUses: number;
+  usedCount: number;
+  active: boolean;
+  expiresAtMs: number;
+  createdBy: string;
+  createdAtMs: number;
 }
 
 export function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null): never {
@@ -172,6 +195,9 @@ export function friendlyError(err: unknown): string {
     'auth/weak-password': 'Password minimal 6 karakter.',
     'auth/too-many-requests': 'Terlalu banyak percobaan. Coba lagi nanti.',
     'auth/network-request-failed': 'Koneksi internet bermasalah.',
+    'auth/popup-closed-by-user': 'Login Google dibatalkan.',
+    'auth/popup-blocked': 'Popup login diblokir browser. Izinkan popup lalu coba lagi.',
+    'auth/unauthorized-domain': 'Domain ini belum diizinkan di Firebase Console.',
     timeout: 'Server lambat merespons. Menggunakan mode lokal yang stabil.',
     'permission-denied': 'Akses Firestore ditolak.',
   };
@@ -214,6 +240,14 @@ export function cleanLook(raw?: Partial<CharacterLook> | null): CharacterLook {
   const scarfAllowed = ['scarf', 'cape', 'collar'] as const;
   if (typeof raw.scarfStyle === 'string' && (scarfAllowed as readonly string[]).includes(raw.scarfStyle)) {
     out.scarfStyle = raw.scarfStyle;
+  }
+  const bodyAllowed = ['male', 'female'] as const;
+  if (typeof raw.bodyType === 'string' && (bodyAllowed as readonly string[]).includes(raw.bodyType)) {
+    out.bodyType = raw.bodyType;
+  }
+  const hairStyleAllowed = ['spiky', 'ponytail', 'twintails', 'bob'] as const;
+  if (typeof raw.hairStyle === 'string' && (hairStyleAllowed as readonly string[]).includes(raw.hairStyle)) {
+    out.hairStyle = raw.hairStyle;
   }
   return out;
 }
@@ -442,6 +476,17 @@ export async function registerEmail(nickname: string, email: string, password: s
   return prof;
 }
 
+export async function signInWithGoogle(): Promise<PlayerProfile> {
+  if (!auth) throw { code: 'auth/network-request-failed', message: 'Layanan login Google tidak tersedia.' };
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  const cred = await signInWithPopup(auth, provider);
+  const nick = sanitizeNick(cred.user.displayName || (cred.user.email || 'Pejuang').split('@')[0]);
+  const prof = await ensureRemotePlayer(cred.user, nick, 'email', cred.user.email || undefined);
+  saveLocalProfile(prof);
+  return prof;
+}
+
 export async function signInGuest(nickname: string): Promise<PlayerProfile> {
   const safeNick = sanitizeNick(nickname);
   if (!auth) {
@@ -571,28 +616,190 @@ export async function postGlobalChat(profile: PlayerProfile, text: string): Prom
   return msg;
 }
 
-export async function claimRemoteRedeem(profile: PlayerProfile, code: string, gold: number, ruby: number): Promise<boolean> {
-  if (!db || !auth?.currentUser || profile.accountType === 'local') return true;
-  const safeCode = sanitizeCode(code);
-  if (safeCode.length < 3) return false;
-  const uid = auth.currentUser.uid;
-  const redeemPath = `redeems/${uid}_${safeCode}`;
+export async function createAdminRedeemCode(input: {
+  code: string;
+  gold: number;
+  ruby: number;
+  maxUses: number;
+  expiresInDays: number;
+}): Promise<RedeemCodeDoc> {
+  if (!db || !auth?.currentUser) {
+    throw new Error('Masuk dengan akun admin terlebih dahulu.');
+  }
+  const safeCode = sanitizeCode(input.code).toUpperCase();
+  if (safeCode.length < 4 || safeCode.length > 32) {
+    throw new Error('Kode redeem harus 4–32 karakter (huruf/angka/_/-).');
+  }
+  const gold = clampInt(input.gold, 0, 50000);
+  const ruby = clampInt(input.ruby, 0, 5000);
+  if (gold === 0 && ruby === 0) {
+    throw new Error('Minimal salah satu hadiah Gold atau Ruby harus > 0.');
+  }
+  const maxUses = clampInt(input.maxUses, 1, 100000);
+  const expiresDays = clampInt(input.expiresInDays, 1, 365);
+  const expiresAtDate = new Date(Date.now() + expiresDays * 86400 * 1000);
+  const path = `redeemCodes/${safeCode}`;
   try {
-    const ref = doc(db, 'redeems', `${uid}_${safeCode}`);
-    const snap = await withTimeout(getDoc(ref), 5000);
-    if (snap.exists()) return false;
+    await setDoc(doc(db, 'redeemCodes', safeCode), {
+      code: safeCode,
+      gold,
+      ruby,
+      maxUses,
+      usedCount: 0,
+      active: true,
+      expiresAt: Timestamp.fromDate(expiresAtDate),
+      createdBy: auth.currentUser.uid,
+      createdAt: serverTimestamp(),
+    });
+    return {
+      code: safeCode,
+      gold,
+      ruby,
+      maxUses,
+      usedCount: 0,
+      active: true,
+      expiresAtMs: expiresAtDate.getTime(),
+      createdBy: auth.currentUser.uid,
+      createdAtMs: Date.now(),
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+export async function listAdminRedeemCodes(): Promise<RedeemCodeDoc[]> {
+  if (!db || !auth?.currentUser) return [];
+  try {
+    const snap = await withTimeout(getDocs(query(collection(db, 'redeemCodes'), orderBy('createdAt', 'desc'), limit(40))), 6000);
+    return snap.docs.map((d) => {
+      const v = d.data();
+      return {
+        code: String(v.code || d.id),
+        gold: Number(v.gold || 0),
+        ruby: Number(v.ruby || 0),
+        maxUses: Number(v.maxUses || 1),
+        usedCount: Number(v.usedCount || 0),
+        active: Boolean(v.active),
+        expiresAtMs: toMillis(v.expiresAt),
+        createdBy: String(v.createdBy || ''),
+        createdAtMs: toMillis(v.createdAt),
+      };
+    });
+  } catch (err) {
+    logFirestoreWarning(err, OperationType.LIST, 'redeemCodes');
+    return [];
+  }
+}
+
+export async function toggleAdminRedeemCode(code: string, active: boolean): Promise<void> {
+  if (!db || !auth?.currentUser) return;
+  const safeCode = sanitizeCode(code).toUpperCase();
+  if (!safeCode) return;
+  try {
+    await updateDoc(doc(db, 'redeemCodes', safeCode), { active });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `redeemCodes/${safeCode}`);
+  }
+}
+
+export async function redeemDynamicOrLegacyCode(
+  profile: PlayerProfile,
+  rawCode: string,
+  legacyReward: [number, number] | null,
+): Promise<{ ok: boolean; gold: number; ruby: number; error?: string }> {
+  const safeCode = sanitizeCode(rawCode).toUpperCase();
+  if (safeCode.length < 4) return { ok: false, gold: 0, ruby: 0, error: 'Kode tidak valid.' };
+  if (profile.redeemedCodes.includes(safeCode)) {
+    return { ok: false, gold: 0, ruby: 0, error: 'Kode sudah pernah diklaim di akun ini.' };
+  }
+
+  // Local offline account fallback supports legacy catalog codes only
+  if (!db || !auth?.currentUser || profile.accountType === 'local') {
+    if (!legacyReward) return { ok: false, gold: 0, ruby: 0, error: 'Masuk dengan akun Google/Email untuk kode event online.' };
+    return { ok: true, gold: legacyReward[0], ruby: legacyReward[1] };
+  }
+
+  const uid = auth.currentUser.uid;
+  const claimRef = doc(db, 'redeems', `${uid}_${safeCode}`);
+  const codeRef = doc(db, 'redeemCodes', safeCode);
+  const playerRef = doc(db, 'players', uid);
+
+  // 1. Check dynamic Firestore redeem code created by Admin via atomic transaction
+  try {
+    const dynamicResult = await withTimeout(
+      runTransaction(db, async (tx) => {
+        const claimSnap = await tx.get(claimRef);
+        if (claimSnap.exists()) {
+          return { status: 'already' as const, gold: 0, ruby: 0 };
+        }
+        const codeSnap = await tx.get(codeRef);
+        if (!codeSnap.exists()) {
+          return { status: 'notfound' as const, gold: 0, ruby: 0 };
+        }
+        const cd = codeSnap.data();
+        if (!cd.active) return { status: 'inactive' as const, gold: 0, ruby: 0 };
+        const expMs = toMillis(cd.expiresAt);
+        if (expMs < Date.now()) return { status: 'expired' as const, gold: 0, ruby: 0 };
+        const maxUses = Number(cd.maxUses || 0);
+        const usedCount = Number(cd.usedCount || 0);
+        if (usedCount >= maxUses) return { status: 'quota' as const, gold: 0, ruby: 0 };
+
+        const gold = clampInt(Number(cd.gold || 0), 0, 50000);
+        const ruby = clampInt(Number(cd.ruby || 0), 0, 5000);
+
+        tx.set(claimRef, { uid, code: safeCode, t: serverTimestamp() });
+        tx.update(codeRef, { usedCount: usedCount + 1 });
+        tx.update(playerRef, {
+          gold: increment(gold),
+          ruby: increment(ruby),
+          lastRedeem: safeCode,
+        });
+        return { status: 'ok' as const, gold, ruby };
+      }),
+      8000,
+    );
+
+    if (dynamicResult.status === 'ok') {
+      return { ok: true, gold: dynamicResult.gold, ruby: dynamicResult.ruby };
+    }
+    if (dynamicResult.status === 'already') {
+      return { ok: false, gold: 0, ruby: 0, error: 'Kode sudah pernah diklaim di akun ini.' };
+    }
+    if (dynamicResult.status === 'inactive') {
+      return { ok: false, gold: 0, ruby: 0, error: 'Kode sedang dinonaktifkan.' };
+    }
+    if (dynamicResult.status === 'expired') {
+      return { ok: false, gold: 0, ruby: 0, error: 'Kode sudah kedaluwarsa.' };
+    }
+    if (dynamicResult.status === 'quota') {
+      return { ok: false, gold: 0, ruby: 0, error: 'Kuota klaim kode sudah habis.' };
+    }
+  } catch (err) {
+    logFirestoreWarning(err, OperationType.WRITE, `redeemCodes/${safeCode}`);
+    if (!legacyReward) {
+      return { ok: false, gold: 0, ruby: 0, error: 'Gagal memverifikasi kode ke server.' };
+    }
+  }
+
+  // 2. Fall back to legacy static catalog codes with atomic claim ledger
+  if (!legacyReward) {
+    return { ok: false, gold: 0, ruby: 0, error: 'Kode tidak ditemukan atau sudah kedaluwarsa.' };
+  }
+  try {
+    const snap = await withTimeout(getDoc(claimRef), 5000);
+    if (snap.exists()) return { ok: false, gold: 0, ruby: 0, error: 'Kode sudah pernah diklaim di akun ini.' };
     const batch = writeBatch(db);
-    batch.set(ref, { uid, code: safeCode, t: serverTimestamp() });
-    batch.update(doc(db, 'players', uid), {
-      gold: increment(clampInt(gold, 0, 50000)),
-      ruby: increment(clampInt(ruby, 0, 5000)),
+    batch.set(claimRef, { uid, code: safeCode, t: serverTimestamp() });
+    batch.update(playerRef, {
+      gold: increment(clampInt(legacyReward[0], 0, 50000)),
+      ruby: increment(clampInt(legacyReward[1], 0, 5000)),
       lastRedeem: safeCode,
     });
     await withTimeout(batch.commit(), 8000);
-    return true;
+    return { ok: true, gold: legacyReward[0], ruby: legacyReward[1] };
   } catch (err) {
-    logFirestoreWarning(err, OperationType.WRITE, redeemPath);
-    return true;
+    logFirestoreWarning(err, OperationType.WRITE, `redeems/${uid}_${safeCode}`);
+    return { ok: false, gold: 0, ruby: 0, error: 'Gagal mengklaim kode. Coba lagi.' };
   }
 }
 

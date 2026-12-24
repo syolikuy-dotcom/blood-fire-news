@@ -24,12 +24,13 @@ import { audio } from './services/audio';
 import { getT } from './services/i18n';
 import { loadSettings, saveSettings } from './services/settings';
 import {
-  claimRemoteRedeem,
   createLocalProfile,
   ensureRemotePlayer,
   friendlyError,
+  getFirebaseInstances,
   loadLocalProfile,
   postGlobalChat,
+  redeemDynamicOrLegacyCode,
   registerEmail,
   respondFriendReq,
   respondTeamInvite,
@@ -38,12 +39,24 @@ import {
   sendTeamInvite,
   signInEmail,
   signInGuest,
+  signInWithGoogle,
   signOutAccount,
   subscribeGlobalChat,
   subscribeSocial,
   syncRemoteProfile,
   watchAuth,
 } from './services/storage';
+import {
+  finishMatchRoom,
+  joinOrCreateMatchRoom,
+  leaveMatchRoom,
+  pushLocalPlayerState,
+  sendCombatEvent,
+  startMatchRoom,
+  subscribeCombatEvents,
+  subscribeMatchRoom,
+  type RoomSummary,
+} from './services/multiplayer';
 import { LobbySceneController, type LobbyCameraMode } from './three/lobbyScene';
 import { MatchEngine3D } from './three/matchEngine';
 import type {
@@ -111,6 +124,36 @@ export default function App() {
   // Match engine HUD
   const [matchHud, setMatchHud] = useState<MatchHudState | null>(null);
   const [matchKey, setMatchKey] = useState(0);
+
+  // Real-time multiplayer matchmaking state
+  const [mmOpen, setMmOpen] = useState(false);
+  const [mmModeId, setMmModeId] = useState<GameModeId>('br-ranked');
+  const [mmCountdown, setMmCountdown] = useState(8);
+  const [mmRoom, setMmRoom] = useState<RoomSummary | null>(null);
+  const [mmIsHost, setMmIsHost] = useState(false);
+  const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
+  const activeRoomRef = useRef<string | null>(null);
+  activeRoomRef.current = activeRoomId;
+  const mmUnsubRef = useRef<(() => void) | null>(null);
+  const lastSyncPayloadRef = useRef('');
+
+  // Android Portrait -> Landscape helper state
+  const [isPortraitMobile, setIsPortraitMobile] = useState(false);
+  const [portraitPromptDismissed, setPortraitPromptDismissed] = useState(false);
+  useEffect(() => {
+    const check = () => {
+      const portrait = window.innerHeight > window.innerWidth;
+      const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+      setIsPortraitMobile(portrait && (coarse || window.innerWidth < 768));
+    };
+    check();
+    window.addEventListener('resize', check);
+    window.addEventListener('orientationchange', check);
+    return () => {
+      window.removeEventListener('resize', check);
+      window.removeEventListener('orientationchange', check);
+    };
+  }, []);
 
   const lobbyMountRef = useRef<HTMLDivElement>(null);
   const lobbyCtrlRef = useRef<LobbySceneController | null>(null);
@@ -224,7 +267,14 @@ export default function App() {
       equippedLoadout: profileRef.current.equippedLoadout || 'armor-crate',
       settings,
       onHudUpdate: (state) => setMatchHud(state),
+      onLocalCombatEvent: (evt) => {
+        const rid = activeRoomRef.current;
+        if (rid) void sendCombatEvent(rid, evt);
+      },
       onMatchEnd: (res) => {
+        if (activeRoomRef.current) {
+          void finishMatchRoom(activeRoomRef.current);
+        }
         updateProfile((p) => {
           const newRp = Math.max(0, p.rankPoints + res.rankDelta);
           const withExp = applyExpAndLevel(p, res.expEarned);
@@ -269,8 +319,46 @@ export default function App() {
       engine.dispose();
       matchCtrlRef.current = null;
       setMatchHud(null);
+      if (activeRoomRef.current) {
+        const rid = activeRoomRef.current;
+        void leaveMatchRoom(rid);
+        setActiveRoomId(null);
+      }
     };
   }, [page, selectedModeId, matchKey, updateProfile]);
+
+  // Live Firestore room & combat sync during an active multiplayer match
+  useEffect(() => {
+    if (page !== 'match' || !activeRoomId) return;
+    const { auth } = getFirebaseInstances();
+    const selfUid = auth?.currentUser?.uid || profileRef.current.uid;
+    lastSyncPayloadRef.current = '';
+
+    const unsubRoom = subscribeMatchRoom(activeRoomId, (summary) => {
+      if (!summary) return;
+      matchCtrlRef.current?.syncRemotePlayers(summary.players, selfUid);
+    });
+    const unsubEvents = subscribeCombatEvents(activeRoomId, selfUid, (evt) => {
+      matchCtrlRef.current?.applyRemoteEvent(evt, selfUid);
+    });
+
+    // Throttled ~6 Hz delta-checked position & state push
+    const timer = window.setInterval(() => {
+      const eng = matchCtrlRef.current;
+      if (!eng) return;
+      const st = eng.getLocalSyncState();
+      const sig = `${Math.round(st.x * 5)},${Math.round(st.y * 5)},${Math.round(st.z * 5)},${Math.round(st.yaw * 10)},${st.hp},${st.crouching ? 1 : 0},${st.prone ? 1 : 0},${st.alive ? 1 : 0},${st.weapon}`;
+      if (sig === lastSyncPayloadRef.current) return;
+      lastSyncPayloadRef.current = sig;
+      void pushLocalPlayerState(activeRoomId, st);
+    }, 170);
+
+    return () => {
+      window.clearInterval(timer);
+      unsubRoom();
+      unsubEvents();
+    };
+  }, [page, activeRoomId]);
 
   // Subscribe to Global Chat & Social when in Lobby
   useEffect(() => {
@@ -401,6 +489,22 @@ export default function App() {
       saveLocalProfile(prof);
       setPage('lobby');
       pushToast(settings.language === 'id' ? 'Akun STRIKEPOINT berhasil dibuat!' : 'STRIKEPOINT account created!', 'success');
+      return null;
+    } catch (e) {
+      return friendlyError(e);
+    }
+  };
+
+  const handleGoogleSignIn = async (): Promise<string | null> => {
+    try {
+      const prof = await signInWithGoogle();
+      setProfile(prof);
+      saveLocalProfile(prof);
+      setPage('lobby');
+      pushToast(
+        settings.language === 'id' ? `Login Google berhasil: ${prof.nickname}!` : `Signed in with Google: ${prof.nickname}!`,
+        'success',
+      );
       return null;
     } catch (e) {
       return friendlyError(e);
@@ -549,16 +653,40 @@ export default function App() {
     pushToast(settings.language === 'id' ? 'Hadiah mingguan Guild diklaim! +800 Gold, +25 Ruby' : 'Weekly Guild rewards claimed! +800 Gold, +25 Ruby', 'success');
   };
 
+  const tryLockLandscape = async () => {
+    try {
+      const ori = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
+      if (ori && typeof ori.lock === 'function') {
+        await ori.lock('landscape');
+      }
+    } catch {
+      // Orientation lock requires fullscreen on Android Chrome and may be blocked in iframes/iOS
+    }
+  };
+
   const handleToggleFullscreen = async () => {
     try {
       if (!document.fullscreenElement) {
         await document.documentElement.requestFullscreen();
+        await tryLockLandscape();
       } else {
         await document.exitFullscreen();
       }
     } catch {
       // safe in restricted iframes
     }
+  };
+
+  const handleEnterLandscape = async () => {
+    try {
+      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+        await document.documentElement.requestFullscreen();
+      }
+      await tryLockLandscape();
+    } catch {
+      // safe fallback
+    }
+    setPortraitPromptDismissed(true);
   };
 
   const handleUpdateLook = (patch: Partial<CharacterLook>) => {
@@ -741,17 +869,20 @@ export default function App() {
     pushToast(settings.language === 'id' ? 'Hadiah Event diklaim! +1.000 Gold, +50 Ruby' : 'Event reward claimed! +1,000 Gold, +50 Ruby', 'success');
   };
 
-  const handleRedeem = async (code: string, gold: number, ruby: number): Promise<boolean> => {
-    const ok = await claimRemoteRedeem(profile, code, gold, ruby);
-    if (!ok) return false;
+  const handleRedeem = async (
+    code: string,
+    legacyReward: [number, number] | null,
+  ): Promise<{ ok: boolean; gold: number; ruby: number; error?: string }> => {
+    const res = await redeemDynamicOrLegacyCode(profile, code, legacyReward);
+    if (!res.ok) return res;
     updateProfile((p) => ({
       ...p,
-      gold: p.gold + gold,
-      ruby: p.ruby + ruby,
-      redeemedCodes: [...p.redeemedCodes, code],
+      gold: p.gold + res.gold,
+      ruby: p.ruby + res.ruby,
+      redeemedCodes: Array.from(new Set([...p.redeemedCodes, code])),
     }));
     audio.victory();
-    return true;
+    return res;
   };
 
   const handleInviteFriend = async (f: FriendItem) => {
@@ -790,12 +921,89 @@ export default function App() {
     pushToast(settings.language === 'id' ? 'Keluar dari akun' : 'Signed out', 'info');
   };
 
-  const startMatch = (modeOverride?: GameModeId) => {
-    if (modeOverride) setSelectedModeId(modeOverride);
+  const enterMatchImmediate = useCallback((modeId: GameModeId, roomId: string | null) => {
+    if (mmUnsubRef.current) {
+      mmUnsubRef.current();
+      mmUnsubRef.current = null;
+    }
+    setMmOpen(false);
+    setMmRoom(null);
+    setSelectedModeId(modeId);
+    setActiveRoomId(roomId);
     setActiveModal(null);
     setEmoteWheelOpen(false);
     setMatchKey((k) => k + 1);
     setPage('match');
+    void tryLockLandscape();
+  }, []);
+
+  const cancelMatchmaking = useCallback(() => {
+    if (mmUnsubRef.current) {
+      mmUnsubRef.current();
+      mmUnsubRef.current = null;
+    }
+    const rid = mmRoom?.roomId;
+    setMmOpen(false);
+    setMmRoom(null);
+    if (rid) void leaveMatchRoom(rid);
+  }, [mmRoom]);
+
+  // Countdown tick for online matchmaking queue
+  useEffect(() => {
+    if (!mmOpen) return;
+    const t = window.setInterval(() => {
+      setMmCountdown((prev) => {
+        if (prev <= 1) {
+          window.clearInterval(t);
+          if (mmRoom && mmIsHost) {
+            void startMatchRoom(mmRoom.roomId);
+          }
+          enterMatchImmediate(mmModeId, mmRoom?.roomId || null);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(t);
+  }, [mmOpen, mmRoom, mmIsHost, mmModeId, enterMatchImmediate]);
+
+  const startMatch = async (modeOverride?: GameModeId) => {
+    const modeId = modeOverride || selectedModeId;
+    setActiveModal(null);
+    setEmoteWheelOpen(false);
+
+    // Training or offline local profile enters match immediately
+    if (modeId === 'training' || profile.accountType === 'local') {
+      enterMatchImmediate(modeId, null);
+      return;
+    }
+
+    // Real-time online matchmaking via Firestore matchRooms
+    setMmModeId(modeId);
+    setMmCountdown(7);
+    setMmRoom(null);
+    setMmIsHost(false);
+    setMmOpen(true);
+
+    const joined = await joinOrCreateMatchRoom(profile, modeId);
+    if (!joined) {
+      // Network/rules unavailable -> seamlessly enter match with AI bots
+      enterMatchImmediate(modeId, null);
+      pushToast(
+        settings.language === 'id' ? 'Matchmaking offline — bermain dengan bot AI.' : 'Matchmaking offline — playing with AI bots.',
+        'info',
+      );
+      return;
+    }
+    setMmIsHost(joined.isHost);
+    if (mmUnsubRef.current) mmUnsubRef.current();
+    mmUnsubRef.current = subscribeMatchRoom(joined.roomId, (summary) => {
+      if (!summary) return;
+      setMmRoom(summary);
+      if (summary.status === 'active' || summary.playerCount >= summary.maxRealPlayers) {
+        enterMatchImmediate(modeId, summary.roomId);
+      }
+    });
   };
 
   return (
@@ -820,6 +1028,7 @@ export default function App() {
         onGoGuest={() => setPage('guest')}
         onGoChoice={() => setPage('choice')}
         onQuickTest={handleQuickTest}
+        onGoogleSignIn={handleGoogleSignIn}
         onLogin={handleLogin}
         onRegister={handleRegister}
         onGuestContinue={handleGuestContinue}
@@ -1114,6 +1323,86 @@ export default function App() {
           </div>
         ))}
       </div>
+
+      {/* Real-time Online Matchmaking Overlay */}
+      {mmOpen && (
+        <div className="fixed inset-0 z-[78] bg-black/78 flex items-center justify-center p-4">
+          <div className="w-full max-w-sm tac-panel-accent p-5 short:p-3 text-center shadow-2xl space-y-3 short:space-y-2">
+            <div className="text-[10px] font-bold tracking-[0.22em] text-[#f5c400]" style={{ fontFamily: 'var(--font-tech)' }}>
+              {settings.language === 'id' ? 'MATCHMAKING REAL-TIME' : 'REAL-TIME MATCHMAKING'}
+            </div>
+            <h3 className="text-2xl short:text-lg font-black italic text-white" style={{ fontFamily: 'var(--font-display)' }}>
+              {GAME_MODES.find((m) => m.id === mmModeId)?.title || mmModeId.toUpperCase()}
+            </h3>
+            <div className="flex items-center justify-center gap-4 text-xs font-mono tabular-nums py-2 tac-card">
+              <span>
+                {settings.language === 'id' ? 'PEMAIN' : 'PLAYERS'}:{' '}
+                <strong className="text-[#34d399]">
+                  {mmRoom?.playerCount || 1}/{mmRoom?.maxRealPlayers || 8}
+                </strong>
+              </span>
+              <span className="text-white/25">|</span>
+              <span>
+                {settings.language === 'id' ? 'MULAI' : 'START'}:{' '}
+                <strong className="text-[#f5c400]">{mmCountdown}s</strong>
+              </span>
+            </div>
+            <p className="text-[10.5px] text-white/65">
+              {settings.language === 'id'
+                ? 'Menunggu pemain asli di server. Slot kosong akan diisi bot AI saat waktu habis.'
+                : 'Searching for live players. Remaining slots fill with AI bots when countdown ends.'}
+            </p>
+            <div className="flex gap-2">
+              <button
+                onClick={cancelMatchmaking}
+                className="flex-1 h-9 short:h-8 bg-white/10 hover:bg-white/20 text-white text-xs font-bold chamfer-sm"
+              >
+                {settings.language === 'id' ? 'BATAL' : 'CANCEL'}
+              </button>
+              <button
+                onClick={() => {
+                  if (mmRoom && mmIsHost) void startMatchRoom(mmRoom.roomId);
+                  enterMatchImmediate(mmModeId, mmRoom?.roomId || null);
+                }}
+                className="flex-1 h-9 short:h-8 tac-btn-primary text-xs"
+              >
+                {settings.language === 'id' ? 'MULAI SEKARANG' : 'START NOW'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Android Portrait Auto-Landscape helper (non-blocking, dismissible) */}
+      {isPortraitMobile && !portraitPromptDismissed && (
+        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[75] w-[min(92vw,340px)] tac-panel-accent px-3 py-2 flex items-center justify-between gap-2.5 shadow-2xl">
+          <div className="min-w-0">
+            <div className="text-[11px] font-black text-[#f5c400] tracking-wide">
+              {settings.language === 'id' ? 'MODE LANDSCAPE' : 'LANDSCAPE MODE'}
+            </div>
+            <div className="text-[9.5px] text-white/65 truncate">
+              {settings.language === 'id'
+                ? 'Putar layar atau ketuk untuk fullscreen otomatis'
+                : 'Rotate device or tap for fullscreen landscape'}
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              onClick={handleEnterLandscape}
+              className="h-7 px-3 tac-btn-primary text-[10px] whitespace-nowrap"
+            >
+              {settings.language === 'id' ? 'PUTAR' : 'ROTATE'}
+            </button>
+            <button
+              onClick={() => setPortraitPromptDismissed(true)}
+              aria-label="Dismiss"
+              className="h-7 w-7 bg-white/10 hover:bg-white/20 text-white/70 text-xs font-bold chamfer-sm"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

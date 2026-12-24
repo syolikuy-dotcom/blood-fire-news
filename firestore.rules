@@ -54,13 +54,23 @@ service cloud.firestore {
     function isValidLook(look) {
       return look is map &&
         look.keys().hasAll(['hair', 'jacket', 'scarf', 'pants', 'boots', 'glasses']) &&
-        look.keys().hasOnly(['hair', 'jacket', 'scarf', 'pants', 'boots', 'glasses']) &&
+        look.keys().hasOnly([
+          'hair', 'jacket', 'scarf', 'pants', 'boots', 'glasses',
+          'bodyType', 'hairStyle', 'outfitStyle', 'headgear', 'mask', 'backpack', 'scarfStyle'
+        ]) &&
         isValidHex(look.hair) &&
         isValidHex(look.jacket) &&
         isValidHex(look.scarf) &&
         isValidHex(look.pants) &&
         isValidHex(look.boots) &&
-        (isValidHex(look.glasses) || look.glasses == 'none');
+        (isValidHex(look.glasses) || look.glasses == 'none') &&
+        (!('bodyType' in look) || look.bodyType in ['male', 'female']) &&
+        (!('hairStyle' in look) || look.hairStyle in ['spiky', 'ponytail', 'twintails', 'bob']) &&
+        (!('outfitStyle' in look) || look.outfitStyle in ['tactical', 'hoodie', 'trench', 'exo', 'samurai']) &&
+        (!('headgear' in look) || look.headgear in ['hair', 'helmet', 'cap', 'beret', 'hood', 'crown']) &&
+        (!('mask' in look) || look.mask in ['half', 'cyber', 'gasmask', 'none']) &&
+        (!('backpack' in look) || look.backpack in ['pack', 'wings', 'katana', 'shield', 'none']) &&
+        (!('scarfStyle' in look) || look.scarfStyle in ['scarf', 'cape', 'collar']);
     }
 
     // ==================== ENTITY VALIDATION BLUEPRINTS ====================
@@ -128,6 +138,85 @@ service cloud.firestore {
         data.t is timestamp;
     }
 
+    function isValidRedeemCode(data) {
+      return data.keys().hasAll(['code', 'gold', 'ruby', 'maxUses', 'usedCount', 'active', 'expiresAt', 'createdBy', 'createdAt']) &&
+        data.keys().hasOnly(['code', 'gold', 'ruby', 'maxUses', 'usedCount', 'active', 'expiresAt', 'createdBy', 'createdAt']) &&
+        data.code is string && data.code.size() >= 4 && data.code.size() <= 32 && data.code.matches('^[A-Z0-9_\\-]+$') &&
+        data.gold is int && data.gold >= 0 && data.gold <= 50000 &&
+        data.ruby is int && data.ruby >= 0 && data.ruby <= 5000 &&
+        data.maxUses is int && data.maxUses >= 1 && data.maxUses <= 100000 &&
+        data.usedCount is int && data.usedCount >= 0 && data.usedCount <= data.maxUses &&
+        data.active is bool &&
+        data.expiresAt is timestamp &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidMatchQueue(data) {
+      return data.keys().hasAll(['uid', 'nickname', 'modeId', 'roomId', 'status', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'nickname', 'modeId', 'roomId', 'status', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.nickname is string && data.nickname.size() >= 1 && data.nickname.size() <= 24 &&
+        data.modeId is string && data.modeId.size() >= 2 && data.modeId.size() <= 24 &&
+        isValidId(data.roomId) &&
+        data.status in ['waiting', 'matched'] &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMatchRoom(data) {
+      return data.keys().hasAll(['roomId', 'hostUid', 'modeId', 'status', 'maxRealPlayers', 'playerCount', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['roomId', 'hostUid', 'modeId', 'status', 'maxRealPlayers', 'playerCount', 'createdAt', 'updatedAt']) &&
+        isValidId(data.roomId) &&
+        isValidId(data.hostUid) &&
+        data.modeId is string && data.modeId.size() >= 2 && data.modeId.size() <= 24 &&
+        data.status in ['waiting', 'active', 'finished'] &&
+        data.maxRealPlayers is int && data.maxRealPlayers >= 2 && data.maxRealPlayers <= 12 &&
+        data.playerCount is int && data.playerCount >= 1 && data.playerCount <= data.maxRealPlayers &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRoomPlayer(data) {
+      return data.keys().hasAll(['uid', 'name', 'team', 'look', 'weapon', 'skin', 'x', 'y', 'z', 'yaw', 'hp', 'crouching', 'prone', 'alive', 'kills', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'name', 'team', 'look', 'weapon', 'skin', 'x', 'y', 'z', 'yaw', 'hp', 'crouching', 'prone', 'alive', 'kills', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 24 &&
+        data.team in ['ally', 'enemy'] &&
+        isValidLook(data.look) &&
+        data.weapon is string && data.weapon.size() >= 2 && data.weapon.size() <= 16 &&
+        data.skin is int && data.skin >= 0 && data.skin <= 10 &&
+        data.x is number && data.x >= -260 && data.x <= 260 &&
+        data.y is number && data.y >= -20 && data.y <= 150 &&
+        data.z is number && data.z >= -260 && data.z <= 260 &&
+        data.yaw is number && data.yaw >= -100 && data.yaw <= 100 &&
+        data.hp is int && data.hp >= 0 && data.hp <= 250 &&
+        data.crouching is bool &&
+        data.prone is bool &&
+        data.alive is bool &&
+        data.kills is int && data.kills >= 0 && data.kills <= 999 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCombatEvent(data) {
+      return data.keys().hasAll(['senderUid', 'senderName', 'kind', 'x', 'y', 'z', 't']) &&
+        data.keys().hasOnly(['senderUid', 'senderName', 'kind', 'targetUid', 'damage', 'isHead', 'x', 'y', 'z', 'tx', 'ty', 'tz', 'yaw', 'weapon', 't']) &&
+        isValidId(data.senderUid) &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 24 &&
+        data.kind in ['fire', 'hit', 'kill', 'gloo'] &&
+        (!('targetUid' in data) || (data.targetUid is string && data.targetUid.size() <= 128)) &&
+        (!('damage' in data) || (data.damage is int && data.damage >= 0 && data.damage <= 250)) &&
+        (!('isHead' in data) || data.isHead is bool) &&
+        data.x is number && data.x >= -260 && data.x <= 260 &&
+        data.y is number && data.y >= -20 && data.y <= 150 &&
+        data.z is number && data.z >= -260 && data.z <= 260 &&
+        (!('tx' in data) || (data.tx is number && data.tx >= -350 && data.tx <= 350)) &&
+        (!('ty' in data) || (data.ty is number && data.ty >= -50 && data.ty <= 200)) &&
+        (!('tz' in data) || (data.tz is number && data.tz >= -350 && data.tz <= 350)) &&
+        (!('yaw' in data) || (data.yaw is number && data.yaw >= -100 && data.yaw <= 100)) &&
+        (!('weapon' in data) || (data.weapon is string && data.weapon.size() <= 24)) &&
+        data.t is timestamp;
+    }
+
     function isValidFriendReq(data) {
       return data.keys().hasAll(['from', 'fromName', 'fromPid', 'to', 'toName', 'toPid', 'status', 't']) &&
         data.keys().hasOnly(['from', 'fromName', 'fromPid', 'to', 'toName', 'toPid', 'status', 't']) &&
@@ -174,7 +263,7 @@ service cloud.firestore {
         isSignedIn() &&
         isValidPlayer(incoming()) && (
           isAdmin() ||
-          // Action: Player progress & profile sync (cannot change role, uid, playerId, accountType, email, createdAt)
+          // Action: Player progress & profile sync with sanity delta bounds
           (
             isOwner(uid) &&
             incoming().uid == existing().uid &&
@@ -183,6 +272,13 @@ service cloud.firestore {
             incoming().role == existing().role &&
             incoming().createdAt == existing().createdAt &&
             (!('email' in existing()) || incoming().email == existing().email) &&
+            incoming().gold <= existing().gold + 50000 &&
+            incoming().ruby <= existing().ruby + 5000 &&
+            incoming().level >= existing().level &&
+            incoming().level <= existing().level + 5 &&
+            (!('matches' in existing()) || incoming().matches >= existing().matches) &&
+            (!('wins' in existing()) || incoming().wins >= existing().wins) &&
+            (!('totalKills' in existing()) || incoming().totalKills >= existing().totalKills) &&
             incoming().lastLogin == request.time &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'nickname', 'gold', 'ruby', 'level', 'exp', 'rank',
@@ -278,6 +374,148 @@ service cloud.firestore {
 
       allow update: if false;
       allow delete: if false;
+    }
+
+    // ==================== /redeemCodes/{code} (ADMIN CREATED, EXACT-ID READ) ====================
+    match /redeemCodes/{code} {
+      allow get: if isValidId(code) && isSignedIn();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(code) &&
+        isAdmin() &&
+        isValidRedeemCode(incoming()) &&
+        incoming().code == code &&
+        incoming().usedCount == 0 &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time;
+
+      allow update: if isValidId(code) &&
+        isSignedIn() &&
+        isValidRedeemCode(incoming()) && (
+          isAdmin() ||
+          (
+            existing().active == true &&
+            existing().usedCount < existing().maxUses &&
+            incoming().usedCount == existing().usedCount + 1 &&
+            incoming().code == existing().code &&
+            incoming().gold == existing().gold &&
+            incoming().ruby == existing().ruby &&
+            incoming().maxUses == existing().maxUses &&
+            incoming().active == existing().active &&
+            incoming().expiresAt == existing().expiresAt &&
+            incoming().createdBy == existing().createdBy &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['usedCount']) &&
+            existsAfter(/databases/$(database)/documents/redeems/$(request.auth.uid + '_' + code))
+          )
+        );
+
+      allow delete: if isValidId(code) && isAdmin();
+    }
+
+    // ==================== /matchQueue/{uid} ====================
+    match /matchQueue/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+
+      allow create, update: if isValidId(uid) &&
+        isOwner(uid) &&
+        isValidMatchQueue(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().updatedAt == request.time;
+
+      allow delete: if isValidId(uid) && (isOwner(uid) || isAdmin());
+    }
+
+    // ==================== /matchRooms/{roomId} ====================
+    match /matchRooms/{roomId} {
+      allow get: if isValidId(roomId) && isSignedIn();
+      allow list: if isSignedIn() && (
+        resource.data.status == 'waiting' ||
+        resource.data.hostUid == request.auth.uid ||
+        isAdmin()
+      );
+
+      allow create: if isValidId(roomId) &&
+        isSignedIn() &&
+        isValidMatchRoom(incoming()) &&
+        incoming().roomId == roomId &&
+        incoming().hostUid == request.auth.uid &&
+        incoming().status == 'waiting' &&
+        incoming().playerCount == 1 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(roomId) &&
+        isSignedIn() &&
+        isValidMatchRoom(incoming()) && (
+          isAdmin() ||
+          (
+            existing().status != 'finished' &&
+            incoming().roomId == existing().roomId &&
+            incoming().hostUid == existing().hostUid &&
+            incoming().modeId == existing().modeId &&
+            incoming().maxRealPlayers == existing().maxRealPlayers &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time &&
+            (
+              // Action: Player joins waiting room
+              (
+                existing().status == 'waiting' &&
+                existing().playerCount < existing().maxRealPlayers &&
+                incoming().playerCount == existing().playerCount + 1 &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['playerCount', 'updatedAt'])
+              ) ||
+              // Action: Host starts or finishes room
+              (
+                existing().hostUid == request.auth.uid &&
+                incoming().status in ['active', 'finished'] &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+              )
+            )
+          )
+        );
+
+      allow delete: if isValidId(roomId) && isSignedIn() && (existing().hostUid == request.auth.uid || isAdmin());
+
+      // ---- /matchRooms/{roomId}/players/{uid} ----
+      match /players/{uid} {
+        allow get: if isValidId(roomId) && isValidId(uid) && isSignedIn() &&
+          exists(/databases/$(database)/documents/matchRooms/$(roomId));
+        allow list: if isValidId(roomId) && isSignedIn() &&
+          exists(/databases/$(database)/documents/matchRooms/$(roomId)) &&
+          (request.query.limit != null && request.query.limit <= 16);
+
+        allow create, update: if isValidId(roomId) &&
+          isValidId(uid) &&
+          isOwner(uid) &&
+          isValidRoomPlayer(incoming()) &&
+          incoming().uid == request.auth.uid &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/matchRooms/$(roomId));
+
+        allow delete: if isValidId(roomId) && isValidId(uid) && (isOwner(uid) || isAdmin());
+      }
+
+      // ---- /matchRooms/{roomId}/events/{eventId} ----
+      match /events/{eventId} {
+        allow get: if isValidId(roomId) && isValidId(eventId) && isSignedIn() &&
+          exists(/databases/$(database)/documents/matchRooms/$(roomId));
+        allow list: if isValidId(roomId) && isSignedIn() &&
+          exists(/databases/$(database)/documents/matchRooms/$(roomId)) &&
+          (request.query.limit != null && request.query.limit <= 50);
+
+        allow create: if isValidId(roomId) &&
+          isValidId(eventId) &&
+          isSignedIn() &&
+          isValidCombatEvent(incoming()) &&
+          incoming().senderUid == request.auth.uid &&
+          incoming().t == request.time &&
+          exists(/databases/$(database)/documents/matchRooms/$(roomId));
+
+        allow update: if false;
+        allow delete: if false;
+      }
     }
 
     // ==================== /friendReqs/{reqId} ====================

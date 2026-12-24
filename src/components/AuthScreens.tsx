@@ -63,15 +63,30 @@ export function ChoiceScreen({
   onChangeLang,
   onLoginChoice,
   onGuestChoice,
+  onGoogleSignIn,
   onQuickTest,
 }: {
   lang?: LanguageId;
   onChangeLang: (l: LanguageId) => void;
   onLoginChoice: () => void;
   onGuestChoice: () => void;
+  onGoogleSignIn: () => Promise<string | null>;
   onQuickTest: () => void;
 }) {
   const t = getT(lang);
+  const [gBusy, setGBusy] = useState(false);
+  const [gErr, setGErr] = useState('');
+
+  const handleGoogle = async () => {
+    if (gBusy) return;
+    audio.unlock();
+    audio.click(860);
+    setGBusy(true);
+    setGErr('');
+    const err = await onGoogleSignIn();
+    setGBusy(false);
+    if (err) setGErr(err);
+  };
 
   return (
     <div className="absolute inset-0 z-20 flex flex-col justify-between items-center md:items-end px-6 sm:px-12 short:px-6 pt-4 pb-10 sm:pb-14 short:pb-5 safe-pad pointer-events-none">
@@ -105,6 +120,25 @@ export function ChoiceScreen({
           {t.choiceTagline}
         </p>
 
+        <button
+          type="button"
+          onClick={handleGoogle}
+          disabled={gBusy}
+          className="w-full h-11 short:h-9 mb-2.5 short:mb-2 flex items-center justify-center gap-2.5 bg-white hover:bg-white/92 text-[#111827] font-bold text-sm short:text-xs chamfer-sm shadow-lg transition-colors disabled:opacity-60"
+        >
+          <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0" aria-hidden="true">
+            <path fill="#4285F4" d="M23.49 12.27c0-.81-.07-1.59-.2-2.34H12v4.43h6.45a5.52 5.52 0 0 1-2.39 3.62v3.01h3.87c2.27-2.09 3.56-5.17 3.56-8.72z" />
+            <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3.01c-1.07.72-2.44 1.15-4.06 1.15-3.12 0-5.76-2.11-6.71-4.95H1.29v3.1A12 12 0 0 0 12 24z" />
+            <path fill="#FBBC05" d="M5.29 14.28A7.2 7.2 0 0 1 4.91 12c0-.79.14-1.56.38-2.28V6.62H1.29A12 12 0 0 0 0 12c0 1.94.46 3.77 1.29 5.38l4-3.1z" />
+            <path fill="#EA4335" d="M12 4.77c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.29 6.62l4 3.1c.95-2.84 3.59-4.95 6.71-4.95z" />
+          </svg>
+          <span className="whitespace-nowrap">
+            {gBusy
+              ? (lang === 'id' ? 'Menghubungkan Google...' : 'Connecting Google...')
+              : (lang === 'id' ? 'Masuk / Daftar dengan Google' : 'Continue with Google')}
+          </span>
+        </button>
+
         <div className="flex items-center gap-3 w-full">
           <button
             onClick={() => {
@@ -131,6 +165,8 @@ export function ChoiceScreen({
           </button>
         </div>
 
+        {gErr && <p className="mt-2 text-xs text-[#fca5a5] text-center md:text-right">{gErr}</p>}
+
         <button
           onClick={() => {
             audio.unlock();
@@ -153,11 +189,13 @@ export function LoginScreen({
   onBack,
   onLogin,
   onRegister,
+  onGoogleSignIn,
 }: {
   lang?: LanguageId;
   onBack: () => void;
   onLogin: (email: string, password: string) => Promise<string | null>;
   onRegister: (nickname: string, email: string, password: string) => Promise<string | null>;
+  onGoogleSignIn: () => Promise<string | null>;
 }) {
   const t = getT(lang);
   const [tab, setTab] = useState<'login' | 'register'>('login');
@@ -272,6 +310,36 @@ export function LoginScreen({
           }`}
         >
           {busy ? t.processing : tab === 'login' ? t.loginTab : t.createAccount}
+        </button>
+
+        <div className="my-3 short:my-2 flex items-center gap-2 text-[10px] text-white/40">
+          <span className="h-px flex-1 bg-white/15" />
+          <span>{lang === 'id' ? 'ATAU' : 'OR'}</span>
+          <span className="h-px flex-1 bg-white/15" />
+        </div>
+
+        <button
+          type="button"
+          disabled={busy}
+          onClick={async () => {
+            if (busy) return;
+            audio.unlock();
+            audio.click(860);
+            setBusy(true);
+            setMsg(lang === 'id' ? 'Membuka login Google...' : 'Opening Google sign-in...');
+            const err = await onGoogleSignIn();
+            setBusy(false);
+            if (err) setMsg(err);
+          }}
+          className="w-full h-10 short:h-8 flex items-center justify-center gap-2 bg-white hover:bg-white/92 text-[#111827] font-bold text-xs chamfer-sm transition-colors disabled:opacity-60"
+        >
+          <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 shrink-0" aria-hidden="true">
+            <path fill="#4285F4" d="M23.49 12.27c0-.81-.07-1.59-.2-2.34H12v4.43h6.45a5.52 5.52 0 0 1-2.39 3.62v3.01h3.87c2.27-2.09 3.56-5.17 3.56-8.72z" />
+            <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3.01c-1.07.72-2.44 1.15-4.06 1.15-3.12 0-5.76-2.11-6.71-4.95H1.29v3.1A12 12 0 0 0 12 24z" />
+            <path fill="#FBBC05" d="M5.29 14.28A7.2 7.2 0 0 1 4.91 12c0-.79.14-1.56.38-2.28V6.62H1.29A12 12 0 0 0 0 12c0 1.94.46 3.77 1.29 5.38l4-3.1z" />
+            <path fill="#EA4335" d="M12 4.77c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.29 6.62l4 3.1c.95-2.84 3.59-4.95 6.71-4.95z" />
+          </svg>
+          <span>{lang === 'id' ? 'Lanjutkan dengan Google' : 'Continue with Google'}</span>
         </button>
 
         {msg && <p className="mt-3 text-center text-xs text-[#ff8a8a] min-h-[16px]">{msg}</p>}

@@ -4,6 +4,7 @@ import { DEFAULT_LOOK, EMOTES } from '../data/catalog';
 import type { CharacterLook, EquippedWeapon, GameSettings, PetId, TeamMember, WeaponId, WeaponSkinId } from '../types/game';
 import { createCharacterRig, type CharacterRig } from './character';
 import {
+  afterDraw,
   createContactShadowTexture,
   createLobbyFloorTexture,
   createSkyGradientTexture,
@@ -197,7 +198,14 @@ export class LobbySceneController {
     // Triple counter-rotating glowing energy rings
     this.ringOuter = new THREE.Mesh(
       new THREE.RingGeometry(1.88, 1.98, 48),
-      new THREE.MeshBasicMaterial({ color: '#38bdf8', transparent: true, opacity: 0.78 }),
+      new THREE.MeshBasicMaterial({
+        color: '#38bdf8',
+        transparent: true,
+        opacity: 0.78,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      }),
     );
     this.ringOuter.rotation.x = -Math.PI / 2;
     this.ringOuter.position.y = 0.02;
@@ -205,7 +213,15 @@ export class LobbySceneController {
 
     this.ringMid = new THREE.Mesh(
       new THREE.RingGeometry(1.52, 1.6, 36, 1, 0, Math.PI * 1.6),
-      new THREE.MeshBasicMaterial({ color: '#facc15', transparent: true, opacity: 0.85, side: THREE.DoubleSide }),
+      new THREE.MeshBasicMaterial({
+        color: '#facc15',
+        transparent: true,
+        opacity: 0.85,
+        side: THREE.DoubleSide,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      }),
     );
     this.ringMid.rotation.x = -Math.PI / 2;
     this.ringMid.position.y = 0.105;
@@ -213,7 +229,14 @@ export class LobbySceneController {
 
     this.ringInner = new THREE.Mesh(
       new THREE.RingGeometry(1.18, 1.24, 48),
-      new THREE.MeshBasicMaterial({ color: '#f43f5e', transparent: true, opacity: 0.72 }),
+      new THREE.MeshBasicMaterial({
+        color: '#f43f5e',
+        transparent: true,
+        opacity: 0.72,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      }),
     );
     this.ringInner.rotation.x = -Math.PI / 2;
     this.ringInner.position.y = 0.175;
@@ -227,6 +250,9 @@ export class LobbySceneController {
         transparent: true,
         depthWrite: false,
         opacity: 0.52,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
       }),
     );
     shadowPlane.rotation.x = -Math.PI / 2;
@@ -705,7 +731,11 @@ export class LobbySceneController {
       }
 
       this.renderer.render(this.scene, this.camera);
-      this.frameId = requestAnimationFrame(tick);
+      if (this.isSoftwareGl) {
+        this.frameId = afterDraw(this.renderer, tick, () => this.disposed);
+      } else {
+        this.frameId = requestAnimationFrame(tick);
+      }
     };
 
     this.frameId = requestAnimationFrame(tick);

@@ -490,7 +490,7 @@ export function MatchHUD({
       {/* Center Dynamic Crosshair & Hitmarker (when not using 4x/8x scope) */}
       {!hud.paused && !hud.finished && hud.phase === 'combat' && !hud.vehicle && !(hud.ads && hud.activeScope >= 4) && (
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none">
-          <div className="relative w-10 h-10 flex items-center justify-center">
+          <div className="relative w-6 h-6 flex items-center justify-center">
             {(() => {
               const lockColor = hud.aimLockHead
                 ? '#facc15'
@@ -498,43 +498,47 @@ export function MatchHUD({
                   ? '#ff2b2b'
                   : settings.crosshairColor;
               const tighten = hud.ads || hud.aimLocked;
+              const tickShadow = '0 0 2px rgba(0,0,0,0.9)';
               return (
                 <>
                   <span
-                    className={`rounded-full transition-all ${hud.aimLocked ? 'w-1.5 h-1.5' : 'w-1 h-1'}`}
-                    style={{ backgroundColor: hud.ads || hud.aimLocked ? lockColor : settings.crosshairColor }}
+                    className={`rounded-full transition-all ${hud.aimLocked ? 'w-1 h-1' : 'w-[3px] h-[3px]'}`}
+                    style={{
+                      backgroundColor: hud.ads || hud.aimLocked ? lockColor : settings.crosshairColor,
+                      boxShadow: tickShadow,
+                    }}
                   />
                   <span
-                    className={`absolute top-1 w-0.5 h-2.5 transition-transform ${tighten ? 'translate-y-1' : ''}`}
-                    style={{ backgroundColor: lockColor, opacity: 0.95 }}
+                    className={`absolute top-0.5 w-[1.5px] h-1.5 transition-transform ${tighten ? 'translate-y-[2px]' : ''}`}
+                    style={{ backgroundColor: lockColor, opacity: 0.95, boxShadow: tickShadow }}
                   />
                   <span
-                    className={`absolute bottom-1 w-0.5 h-2.5 transition-transform ${tighten ? '-translate-y-1' : ''}`}
-                    style={{ backgroundColor: lockColor, opacity: 0.95 }}
+                    className={`absolute bottom-0.5 w-[1.5px] h-1.5 transition-transform ${tighten ? '-translate-y-[2px]' : ''}`}
+                    style={{ backgroundColor: lockColor, opacity: 0.95, boxShadow: tickShadow }}
                   />
                   <span
-                    className={`absolute left-1 h-0.5 w-2.5 transition-transform ${tighten ? 'translate-x-1' : ''}`}
-                    style={{ backgroundColor: lockColor, opacity: 0.95 }}
+                    className={`absolute left-0.5 h-[1.5px] w-1.5 transition-transform ${tighten ? 'translate-x-[2px]' : ''}`}
+                    style={{ backgroundColor: lockColor, opacity: 0.95, boxShadow: tickShadow }}
                   />
                   <span
-                    className={`absolute right-1 h-0.5 w-2.5 transition-transform ${tighten ? '-translate-x-1' : ''}`}
-                    style={{ backgroundColor: lockColor, opacity: 0.95 }}
+                    className={`absolute right-0.5 h-[1.5px] w-1.5 transition-transform ${tighten ? '-translate-x-[2px]' : ''}`}
+                    style={{ backgroundColor: lockColor, opacity: 0.95, boxShadow: tickShadow }}
                   />
                 </>
               );
             })()}
 
             {hud.hitmarker !== 'none' && (
-              <svg viewBox="0 0 36 36" className="absolute inset-0 w-full h-full animate-hit-burst">
+              <svg viewBox="0 0 24 24" className="absolute inset-0 w-full h-full animate-hit-burst">
                 <g
                   stroke={hud.hitmarker === 'head' || hud.hitmarker === 'kill' ? '#ff2b2b' : '#fff'}
-                  strokeWidth={hud.hitmarker === 'kill' ? 3 : 2.2}
+                  strokeWidth={hud.hitmarker === 'kill' ? 2.4 : 1.8}
                   strokeLinecap="round"
                 >
-                  <line x1="7" y1="7" x2="13" y2="13" />
-                  <line x1="29" y1="7" x2="23" y2="13" />
-                  <line x1="7" y1="29" x2="13" y2="23" />
-                  <line x1="29" y1="29" x2="23" y2="23" />
+                  <line x1="4" y1="4" x2="8.5" y2="8.5" />
+                  <line x1="20" y1="4" x2="15.5" y2="8.5" />
+                  <line x1="4" y1="20" x2="8.5" y2="15.5" />
+                  <line x1="20" y1="20" x2="15.5" y2="15.5" />
                 </g>
               </svg>
             )}

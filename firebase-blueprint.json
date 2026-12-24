@@ -288,6 +288,100 @@
         }
       },
       "required": ["active"]
+    },
+    "RedeemCode": {
+      "title": "RedeemCode",
+      "description": "Admin-managed dynamic redeem code with reward amounts, quota, and expiry.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 4, "maxLength": 32, "pattern": "^[A-Z0-9_\\-]+$" },
+        "gold": { "type": "integer" },
+        "ruby": { "type": "integer" },
+        "maxUses": { "type": "integer" },
+        "usedCount": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "gold", "ruby", "maxUses", "usedCount", "active", "expiresAt", "createdBy", "createdAt"]
+    },
+    "MatchQueueTicket": {
+      "title": "MatchQueueTicket",
+      "description": "Owner-scoped matchmaking ticket linking player to an active match room.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "nickname": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "modeId": { "type": "string", "minLength": 2, "maxLength": 24 },
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "status": { "type": "string", "enum": ["waiting", "matched"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "nickname", "modeId", "roomId", "status", "updatedAt"]
+    },
+    "MatchRoom": {
+      "title": "MatchRoom",
+      "description": "Real-time multiplayer match room metadata and lifecycle.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "hostUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "modeId": { "type": "string", "minLength": 2, "maxLength": 24 },
+        "status": { "type": "string", "enum": ["waiting", "active", "finished"] },
+        "maxRealPlayers": { "type": "integer" },
+        "playerCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "hostUid", "modeId", "status", "maxRealPlayers", "playerCount", "createdAt", "updatedAt"]
+    },
+    "MatchRoomPlayer": {
+      "title": "MatchRoomPlayer",
+      "description": "Real-time synced player transform, posture, HP, and loadout inside a match room.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "team": { "type": "string", "enum": ["ally", "enemy"] },
+        "look": { "type": "object" },
+        "weapon": { "type": "string", "minLength": 2, "maxLength": 16 },
+        "skin": { "type": "integer" },
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "z": { "type": "number" },
+        "yaw": { "type": "number" },
+        "hp": { "type": "integer" },
+        "crouching": { "type": "boolean" },
+        "prone": { "type": "boolean" },
+        "alive": { "type": "boolean" },
+        "kills": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "team", "look", "weapon", "skin", "x", "y", "z", "yaw", "hp", "crouching", "prone", "alive", "kills", "updatedAt"]
+    },
+    "CombatEvent": {
+      "title": "CombatEvent",
+      "description": "Immutable real-time combat event (fire tracer, hit, kill, gloo wall) inside a match room.",
+      "type": "object",
+      "properties": {
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "kind": { "type": "string", "enum": ["fire", "hit", "kill", "gloo"] },
+        "targetUid": { "type": "string", "maxLength": 128 },
+        "damage": { "type": "integer" },
+        "isHead": { "type": "boolean" },
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "z": { "type": "number" },
+        "tx": { "type": "number" },
+        "ty": { "type": "number" },
+        "tz": { "type": "number" },
+        "yaw": { "type": "number" },
+        "weapon": { "type": "string", "maxLength": 24 },
+        "t": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderUid", "senderName", "kind", "x", "y", "z", "t"]
     }
   },
   "firestore": {
@@ -306,6 +400,26 @@
     "/redeems/{redeemId}": {
       "schema": { "$ref": "#/entities/RedeemClaim" },
       "description": "One-time redeem claim ledger keyed by {uid}_{code}."
+    },
+    "/redeemCodes/{code}": {
+      "schema": { "$ref": "#/entities/RedeemCode" },
+      "description": "Admin-managed dynamic redeem codes (no public listing)."
+    },
+    "/matchQueue/{uid}": {
+      "schema": { "$ref": "#/entities/MatchQueueTicket" },
+      "description": "Per-player matchmaking ticket."
+    },
+    "/matchRooms/{roomId}": {
+      "schema": { "$ref": "#/entities/MatchRoom" },
+      "description": "Real-time multiplayer match room metadata."
+    },
+    "/matchRooms/{roomId}/players/{uid}": {
+      "schema": { "$ref": "#/entities/MatchRoomPlayer" },
+      "description": "Synced player transform and combat state in a match room."
+    },
+    "/matchRooms/{roomId}/events/{eventId}": {
+      "schema": { "$ref": "#/entities/CombatEvent" },
+      "description": "Immutable combat event stream in a match room."
     },
     "/friendReqs/{reqId}": {
       "schema": { "$ref": "#/entities/FriendRequest" },
