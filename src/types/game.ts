@@ -130,6 +130,10 @@ export type MaskStyle = 'half' | 'none' | 'cyber' | 'gasmask';
 export type BackpackStyle = 'pack' | 'none' | 'wings' | 'katana' | 'shield';
 export type ScarfStyle = 'scarf' | 'cape' | 'collar';
 
+export type BodyType = 'male' | 'female';
+export type HairStyle = 'spiky' | 'ponytail' | 'twintails' | 'bob';
+export type AimPrecision = 'default' | 'scope' | 'full';
+
 export interface CharacterLook {
   hair: string;
   jacket: string;
@@ -137,6 +141,8 @@ export interface CharacterLook {
   pants: string;
   boots: string;
   glasses: string;
+  bodyType?: BodyType;
+  hairStyle?: HairStyle;
   outfitStyle?: OutfitStyle;
   headgear?: HeadgearStyle;
   mask?: MaskStyle;
@@ -236,6 +242,7 @@ export interface GameSettings {
   autoResolution: boolean;
   autoLoot: boolean;
   aimAssist: boolean;
+  aimPrecision?: AimPrecision;
   autoSprint: boolean;
   leftFireButton: boolean;
   crosshairColor: '#ffffff' | '#22c55e' | '#f5c400' | '#38bdf8' | '#ff3b3b';
@@ -613,6 +620,8 @@ export interface MatchHudState {
   sliding: boolean;
   sprinting: boolean;
   pointerLocked: boolean;
+  aimLocked?: boolean;
+  aimLockHead?: boolean;
   hitmarker: 'none' | 'body' | 'head' | 'kill';
   damageFlash: number;
   damageIndicators: DamageIndicator[];

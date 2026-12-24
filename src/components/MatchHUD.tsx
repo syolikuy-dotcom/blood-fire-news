@@ -491,26 +491,38 @@ export function MatchHUD({
       {!hud.paused && !hud.finished && hud.phase === 'combat' && !hud.vehicle && !(hud.ads && hud.activeScope >= 4) && (
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none">
           <div className="relative w-10 h-10 flex items-center justify-center">
-            <span
-              className="w-1 h-1 rounded-full"
-              style={{ backgroundColor: hud.ads ? '#ff3b3b' : settings.crosshairColor }}
-            />
-            <span
-              className={`absolute top-1 w-0.5 h-2.5 transition-transform ${hud.ads ? 'translate-y-1' : ''}`}
-              style={{ backgroundColor: settings.crosshairColor, opacity: 0.9 }}
-            />
-            <span
-              className={`absolute bottom-1 w-0.5 h-2.5 transition-transform ${hud.ads ? '-translate-y-1' : ''}`}
-              style={{ backgroundColor: settings.crosshairColor, opacity: 0.9 }}
-            />
-            <span
-              className={`absolute left-1 h-0.5 w-2.5 transition-transform ${hud.ads ? 'translate-x-1' : ''}`}
-              style={{ backgroundColor: settings.crosshairColor, opacity: 0.9 }}
-            />
-            <span
-              className={`absolute right-1 h-0.5 w-2.5 transition-transform ${hud.ads ? '-translate-x-1' : ''}`}
-              style={{ backgroundColor: settings.crosshairColor, opacity: 0.9 }}
-            />
+            {(() => {
+              const lockColor = hud.aimLockHead
+                ? '#facc15'
+                : hud.aimLocked
+                  ? '#ff2b2b'
+                  : settings.crosshairColor;
+              const tighten = hud.ads || hud.aimLocked;
+              return (
+                <>
+                  <span
+                    className={`rounded-full transition-all ${hud.aimLocked ? 'w-1.5 h-1.5' : 'w-1 h-1'}`}
+                    style={{ backgroundColor: hud.ads || hud.aimLocked ? lockColor : settings.crosshairColor }}
+                  />
+                  <span
+                    className={`absolute top-1 w-0.5 h-2.5 transition-transform ${tighten ? 'translate-y-1' : ''}`}
+                    style={{ backgroundColor: lockColor, opacity: 0.95 }}
+                  />
+                  <span
+                    className={`absolute bottom-1 w-0.5 h-2.5 transition-transform ${tighten ? '-translate-y-1' : ''}`}
+                    style={{ backgroundColor: lockColor, opacity: 0.95 }}
+                  />
+                  <span
+                    className={`absolute left-1 h-0.5 w-2.5 transition-transform ${tighten ? 'translate-x-1' : ''}`}
+                    style={{ backgroundColor: lockColor, opacity: 0.95 }}
+                  />
+                  <span
+                    className={`absolute right-1 h-0.5 w-2.5 transition-transform ${tighten ? '-translate-x-1' : ''}`}
+                    style={{ backgroundColor: lockColor, opacity: 0.95 }}
+                  />
+                </>
+              );
+            })()}
 
             {hud.hitmarker !== 'none' && (
               <svg viewBox="0 0 36 36" className="absolute inset-0 w-full h-full animate-hit-burst">

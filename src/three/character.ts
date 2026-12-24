@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { DEFAULT_LOOK } from '../data/catalog';
 import type {
   BackpackStyle,
+  BodyType,
   CharacterLook,
+  HairStyle,
   HeadgearStyle,
   MaskStyle,
   OutfitStyle,
@@ -120,6 +122,13 @@ export interface CharacterAnimParams {
   emoteDuration?: number;
   hasWeapon?: boolean;
   aimPitch?: number;
+  lobbyPose?: boolean;
+  reloading?: boolean;
+  reloadProgress?: number;
+  healing?: boolean;
+  throwing?: boolean;
+  victory?: boolean;
+  hurtFlash?: number;
 }
 
 export function createCharacterRig(
@@ -204,7 +213,7 @@ export function createCharacterRig(
   root.add(hips);
 
   // Sculpted rounded pelvis + tactical belt ring
-  addM(
+  const pelvisMesh = addM(
     hips,
     geo('char:pelvis', () => new THREE.CylinderGeometry(0.15, 0.145, 0.15, 10)),
     mats.pants,
@@ -212,7 +221,8 @@ export function createCharacterRig(
     0.01,
     0,
     true,
-  ).scale.set(1.08, 1, 0.72);
+  );
+  pelvisMesh.scale.set(1.08, 1, 0.72);
 
   addM(
     hips,
@@ -372,6 +382,22 @@ export function createCharacterRig(
     0,
   );
   waistMesh.scale.set(1.06, 1, 0.72);
+
+  // Contoured female upper chest accents (toggled via bodyType)
+  const femChestGroup = new THREE.Group();
+  [-1, 1].forEach((s) => {
+    const bust = addM(
+      femChestGroup,
+      geo('char:femBust', () => new THREE.SphereGeometry(0.095, 10, 8)),
+      mats.jacket,
+      s * 0.072,
+      0.305,
+      0.068,
+    );
+    bust.scale.set(1.0, 0.9, 0.95);
+  });
+  femChestGroup.visible = false;
+  torso.add(femChestGroup);
 
   // Rounded deltoid shoulder caps so arms join seamlessly at any angle
   [-1, 1].forEach((s) => {
@@ -1321,6 +1347,33 @@ export function createCharacterRig(
     brow.rotation.z = Math.PI / 2 + s * -0.14;
   });
 
+  // Delicate eyelashes & soft blush for female operators
+  const femFaceDetail = new THREE.Group();
+  const blushMat = new THREE.MeshBasicMaterial({ color: '#f472b6', transparent: true, opacity: 0.34 });
+  const lashMat = new THREE.MeshBasicMaterial({ color: '#111827' });
+  [-1, 1].forEach((s) => {
+    const lash = addM(
+      femFaceDetail,
+      geo('char:lash', () => new THREE.CapsuleGeometry(0.004, 0.046, 2, 4)),
+      lashMat,
+      s * 0.05,
+      0.014,
+      0.009,
+    );
+    lash.rotation.z = Math.PI / 2 + s * -0.22;
+    const blush = addM(
+      femFaceDetail,
+      geo('char:blush', () => new THREE.SphereGeometry(0.019, 6, 5)),
+      blushMat,
+      s * 0.068,
+      -0.028,
+      0.002,
+    );
+    blush.scale.set(1.35, 0.65, 0.25);
+  });
+  femFaceDetail.visible = false;
+  eyesGroup.add(femFaceDetail);
+
   // Sleek rounded aviator/tactical glasses
   const glassesGroup = new THREE.Group();
   glassesGroup.position.set(0, 0.16, 0.135);
@@ -1416,6 +1469,181 @@ export function createCharacterRig(
       lock.rotation.z = Math.PI + s * -0.18;
     });
     head.add(g);
+  }
+
+  // Animated female/styled hair variants nested inside headgearGroups.hair
+  const hairSpikyGroup = new THREE.Group();
+  while (headgearGroups.hair.children.length > 0) {
+    hairSpikyGroup.add(headgearGroups.hair.children[0]);
+  }
+  headgearGroups.hair.add(hairSpikyGroup);
+
+  const ponytailPivot = new THREE.Group();
+  ponytailPivot.position.set(0, 0.215, -0.135);
+  const hairPonytailGroup = new THREE.Group();
+  {
+    const baseCap = addM(
+      hairPonytailGroup,
+      geo('char:ptCap', () => new THREE.SphereGeometry(0.146, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.6)),
+      mats.hair,
+      0,
+      0.168,
+      -0.01,
+      true,
+    );
+    baseCap.scale.set(1.0, 1.0, 1.04);
+    [-0.06, 0, 0.06].forEach((x, idx) => {
+      const bang = addM(
+        hairPonytailGroup,
+        geo('char:ptBang', () => new THREE.CapsuleGeometry(0.024, 0.075, 3, 6)),
+        mats.hair,
+        x,
+        0.215,
+        0.108,
+      );
+      bang.rotation.z = (idx - 1) * -0.22;
+      bang.rotation.x = 0.24;
+    });
+    // Hair scrunchie / glowing tie band
+    addM(
+      hairPonytailGroup,
+      geo('char:ptBand', () => new THREE.TorusGeometry(0.044, 0.016, 6, 10)),
+      accentGlowMat,
+      0,
+      0.215,
+      -0.135,
+    ).rotation.x = 0.45;
+    // Flowing animated ponytail tail
+    const tailUpper = addM(
+      ponytailPivot,
+      geo('char:ptUpper', () => new THREE.CapsuleGeometry(0.052, 0.16, 4, 8)),
+      mats.hair,
+      0,
+      -0.07,
+      -0.075,
+    );
+    tailUpper.rotation.x = 0.42;
+    const tailTip = addM(
+      ponytailPivot,
+      geo('char:ptTip', () => new THREE.ConeGeometry(0.058, 0.24, 8)),
+      mats.hair,
+      0,
+      -0.25,
+      -0.14,
+    );
+    tailTip.rotation.x = Math.PI + 0.24;
+    hairPonytailGroup.add(ponytailPivot);
+    hairPonytailGroup.visible = false;
+    headgearGroups.hair.add(hairPonytailGroup);
+  }
+
+  const twinLeftPivot = new THREE.Group();
+  const twinRightPivot = new THREE.Group();
+  const hairTwinGroup = new THREE.Group();
+  {
+    const baseCap = addM(
+      hairTwinGroup,
+      geo('char:twCap', () => new THREE.SphereGeometry(0.146, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.6)),
+      mats.hair,
+      0,
+      0.168,
+      -0.01,
+      true,
+    );
+    baseCap.scale.set(1.0, 1.0, 1.04);
+    [-0.055, 0.055].forEach((x, idx) => {
+      const bang = addM(
+        hairTwinGroup,
+        geo('char:twBang', () => new THREE.CapsuleGeometry(0.026, 0.08, 3, 6)),
+        mats.hair,
+        x,
+        0.21,
+        0.108,
+      );
+      bang.rotation.z = idx === 0 ? 0.22 : -0.22;
+      bang.rotation.x = 0.24;
+    });
+    const buildTwin = (pivot: THREE.Group, s: -1 | 1) => {
+      pivot.position.set(s * 0.145, 0.23, -0.025);
+      addM(
+        hairTwinGroup,
+        geo('char:twTie', () => new THREE.TorusGeometry(0.036, 0.014, 6, 10)),
+        accentGlowMat,
+        s * 0.145,
+        0.23,
+        -0.025,
+      ).rotation.y = Math.PI / 2;
+      const puff = addM(
+        pivot,
+        geo('char:twPuff', () => new THREE.CapsuleGeometry(0.044, 0.17, 4, 8)),
+        mats.hair,
+        s * 0.048,
+        -0.095,
+        -0.02,
+      );
+      puff.rotation.z = s * 0.25;
+      const tip = addM(
+        pivot,
+        geo('char:twTip', () => new THREE.ConeGeometry(0.05, 0.22, 8)),
+        mats.hair,
+        s * 0.082,
+        -0.26,
+        -0.04,
+      );
+      tip.rotation.x = Math.PI;
+      tip.rotation.z = s * 0.16;
+      hairTwinGroup.add(pivot);
+    };
+    buildTwin(twinLeftPivot, -1);
+    buildTwin(twinRightPivot, 1);
+    hairTwinGroup.visible = false;
+    headgearGroups.hair.add(hairTwinGroup);
+  }
+
+  const hairBobGroup = new THREE.Group();
+  {
+    const baseCap = addM(
+      hairBobGroup,
+      geo('char:bobCap', () => new THREE.SphereGeometry(0.15, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.68)),
+      mats.hair,
+      0,
+      0.162,
+      -0.012,
+      true,
+    );
+    baseCap.scale.set(1.04, 1.0, 1.05);
+    [-1, 1].forEach((s) => {
+      const side = addM(
+        hairBobGroup,
+        geo('char:bobSide', () => new THREE.CapsuleGeometry(0.052, 0.14, 4, 8)),
+        mats.hair,
+        s * 0.118,
+        0.1,
+        0.008,
+      );
+      side.rotation.z = s * -0.14;
+      side.scale.set(0.75, 1, 1.25);
+    });
+    const backBob = addM(
+      hairBobGroup,
+      geo('char:bobBack', () => new THREE.CapsuleGeometry(0.105, 0.09, 4, 10)),
+      mats.hair,
+      0,
+      0.095,
+      -0.088,
+    );
+    backBob.scale.set(1.15, 1, 0.62);
+    // Cute diagonal headband / hairpin accent
+    addM(
+      hairBobGroup,
+      geo('char:bobBand', () => new THREE.TorusGeometry(0.148, 0.014, 6, 16, Math.PI * 0.85)),
+      accentGlowMat,
+      0,
+      0.19,
+      0.005,
+    ).rotation.x = 0.25;
+    hairBobGroup.visible = false;
+    headgearGroups.hair.add(hairBobGroup);
   }
 
   // 2) Sleek Curved Ballistic Helmet
@@ -1795,6 +2023,8 @@ export function createCharacterRig(
   let activeScarfStyle: ScarfStyle = 'scarf';
   let activeOutfitStyle: OutfitStyle = 'tactical';
   let activeBackpackStyle: BackpackStyle = 'pack';
+  let activeBodyType: BodyType = 'male';
+  let activeHairStyle: HairStyle = 'spiky';
 
   const applyLook = (look: CharacterLook) => {
     mats.hair.color.set(look.hair);
@@ -1813,15 +2043,36 @@ export function createCharacterRig(
       mats.glasses.color.set(look.glasses);
     }
 
+    const bodyType: BodyType = look.bodyType || 'male';
+    const hairStyle: HairStyle = look.hairStyle || 'spiky';
     const outfitStyle: OutfitStyle = look.outfitStyle || 'tactical';
     const headgear: HeadgearStyle = look.headgear || 'hair';
     const maskStyle: MaskStyle = look.mask || 'half';
     const backpackStyle: BackpackStyle = look.backpack || 'pack';
     const scarfStyle: ScarfStyle = look.scarfStyle || 'scarf';
 
+    activeBodyType = bodyType;
+    activeHairStyle = hairStyle;
     activeOutfitStyle = outfitStyle;
     activeScarfStyle = scarfStyle;
     activeBackpackStyle = backpackStyle;
+
+    // Female vs Male athletic body proportions
+    const isFemale = bodyType === 'female';
+    femChestGroup.visible = isFemale;
+    femFaceDetail.visible = isFemale;
+    waistMesh.scale.set(isFemale ? 0.84 : 1.06, 1, isFemale ? 0.64 : 0.72);
+    pelvisMesh.scale.set(isFemale ? 1.18 : 1.08, 1, isFemale ? 0.82 : 0.72);
+    torso.scale.set(isFemale ? 0.92 : 1.0, isFemale ? 0.98 : 1.0, isFemale ? 0.96 : 1.0);
+    head.scale.setScalar(isFemale ? 1.04 : 1.0);
+    leftA.arm.position.x = isFemale ? -0.222 : -0.245;
+    rightA.arm.position.x = isFemale ? 0.222 : 0.245;
+
+    // Hair style variant selector
+    hairSpikyGroup.visible = hairStyle === 'spiky';
+    hairPonytailGroup.visible = hairStyle === 'ponytail';
+    hairTwinGroup.visible = hairStyle === 'twintails';
+    hairBobGroup.visible = hairStyle === 'bob';
 
     (Object.keys(outfitGroups) as OutfitStyle[]).forEach((k) => {
       outfitGroups[k].visible = k === outfitStyle;
@@ -1897,32 +2148,34 @@ export function createCharacterRig(
     eyesGroup.scale.y = blinkCycle > 3.96 ? 0.08 : 1;
 
     // Subtle chest breathing expansion + glowing accent pulse
-    const breathScale = 1 + breathe * 0.022;
-    chestMesh.scale.set(1.18 * breathScale, 1.0, 0.72 * breathScale);
+    const breathBaseX = activeBodyType === 'female' ? 1.04 : 1.18;
+    const breathScale = 1 + breathe * 0.024;
+    chestMesh.scale.set(breathBaseX * breathScale, 1.0, (activeBodyType === 'female' ? 0.68 : 0.72) * breathScale);
     accentGlowMat.emissiveIntensity = 0.85 + Math.sin(t * 3.4) * 0.25;
 
-    // Dynamic organic idle stance
-    let hipsX = swaySlow * 0.02;
-    let hipsY = 0.93 + breathe * 0.014;
+    // Dynamic organic idle stance (heroic contrapposto weight shift!)
+    const femHipBoost = activeBodyType === 'female' ? 1.45 : 1.0;
+    let hipsX = swaySlow * 0.028 * femHipBoost;
+    let hipsY = 0.93 + breathe * 0.015;
     let hipsRotX = 0;
-    let hipsRotY = -0.07 + swaySlow * 0.04;
-    let torsoRotX = 0.028 + breathe * 0.018;
-    let torsoRotY = 0.07 - swaySlow * 0.036;
-    let torsoRotZ = -swaySlow * 0.02;
-    let headRotX = -breathe * 0.016;
-    let headRotY = Math.sin(t * 0.7) * 0.12;
-    let headRotZ = Math.sin(t * 0.52) * 0.03;
+    let hipsRotY = -0.14 + swaySlow * 0.055;
+    let torsoRotX = 0.022 + breathe * 0.02;
+    let torsoRotY = 0.14 - swaySlow * 0.05;
+    let torsoRotZ = -swaySlow * 0.028 * femHipBoost;
+    let headRotX = -breathe * 0.018;
+    let headRotY = Math.sin(t * 0.72) * 0.16;
+    let headRotZ = Math.sin(t * 0.56) * 0.04;
 
-    let lArmX = -0.06 + breathe * 0.024;
-    let lArmZ = -0.18 - breathe * 0.016;
-    let lForeX = -0.24;
-    let rArmX = -0.06 + breathe * 0.024;
-    let rArmZ = 0.18 + breathe * 0.016;
-    let rForeX = -0.24;
+    let lArmX = -0.08 + breathe * 0.03;
+    let lArmZ = -0.2 - breathe * 0.02;
+    let lForeX = -0.32;
+    let rArmX = -0.08 + breathe * 0.03;
+    let rArmZ = 0.2 + breathe * 0.02;
+    let rForeX = -0.32;
 
-    let lLegX = -0.07 + swaySlow * 0.018;
-    let lShinX = 0.14;
-    let rLegX = 0.06 - swaySlow * 0.018;
+    let lLegX = -0.08 + swaySlow * 0.022;
+    let lShinX = 0.15;
+    let rLegX = 0.07 - swaySlow * 0.022;
     let rShinX = 0.1;
 
     let wpRotX = 0;
@@ -1934,26 +2187,110 @@ export function createCharacterRig(
 
     if (hasWp) {
       const sprintCarry = p.sprinting && smoothSpeed > 0.35 && !p.aiming ? 1 : 0;
-      rArmX = -1.08 - smoothAim * 0.38 + breathe * 0.02 + sprintCarry * 0.32;
-      rArmZ = 0.14 - sprintCarry * 0.24;
-      rForeX = -0.36 + smoothAim * 0.28 - sprintCarry * 0.3;
+      const inLobbyIdle = Boolean(p.lobbyPose) && smoothSpeed < 0.05 && !p.aiming && smoothRecoil < 0.01;
 
-      lArmX = -1.16 - smoothAim * 0.3 + breathe * 0.02 + sprintCarry * 0.2;
-      lArmZ = -0.38 + sprintCarry * 0.15;
-      lForeX = -0.56 + smoothAim * 0.18 - sprintCarry * 0.2;
+      if (inLobbyIdle) {
+        // Lively 4-stance hero choreography cycling smoothly every ~4.5s (NO stiff arms straight forward!)
+        const poseDur = 4.6;
+        const phaseIdx = Math.floor(t / poseDur) % 4;
+        const localU = (t % poseDur) / poseDur;
+        const wave = Math.sin(localU * Math.PI); // smooth peak in middle of stance
 
-      wpRotX = 1.48 - smoothAim * 0.08 + sprintCarry * 0.14;
-      wpRotY = sprintCarry * 0.55;
-      wpRotZ = sprintCarry * 0.18;
-      wpPosX = -0.055;
-      wpPosY = -0.245;
-      wpPosZ = 0.12;
+        if (phaseIdx === 0) {
+          // Stance 0: Confident Low-Ready Tactical Carry + scanning head look
+          rArmX = -0.58 + breathe * 0.035;
+          rArmZ = 0.22;
+          rForeX = -0.92 + Math.sin(t * 1.4) * 0.05;
+          lArmX = -0.45 + Math.sin(t * 1.1) * 0.05;
+          lArmZ = -0.28;
+          lForeX = -0.78;
+          wpRotX = 0.95;
+          wpRotY = 0.42;
+          wpRotZ = -0.26;
+          wpPosX = -0.04;
+          wpPosY = -0.23;
+          wpPosZ = 0.1;
+          hipsRotY = -0.18 + swaySlow * 0.05;
+          torsoRotY = 0.18;
+          headRotY = Math.sin(t * 1.15) * 0.26;
+        } else if (phaseIdx === 1) {
+          // Stance 1: Hero Right-Shoulder Rest & Left Hand on Hip!
+          rArmX = -0.35 - wave * 0.95;
+          rArmZ = 0.38;
+          rForeX = -1.65 - wave * 0.32;
+          lArmX = -0.22 + wave * 0.12;
+          lArmZ = -0.56;
+          lForeX = -1.25;
+          wpRotX = -0.35;
+          wpRotY = 0.18;
+          wpRotZ = 0.12;
+          wpPosX = 0.02;
+          wpPosY = -0.24;
+          wpPosZ = 0.08;
+          torsoRotY = -0.16;
+          torsoRotZ = -0.05 * femHipBoost;
+          headRotY = 0.18;
+          headRotX = -0.06;
+        } else if (phaseIdx === 2) {
+          // Stance 2: Weapon Inspect Tilt (tilts gun sideways to admire skin!)
+          const tilt = Math.sin(localU * Math.PI * 2) * 0.28;
+          rArmX = -0.96;
+          rArmZ = 0.14;
+          rForeX = -0.98 + tilt * 0.35;
+          lArmX = -1.04;
+          lArmZ = -0.34;
+          lForeX = -0.92;
+          wpRotX = 0.72;
+          wpRotY = -0.78 + tilt;
+          wpRotZ = 0.88 + tilt * 0.5;
+          wpPosX = -0.09;
+          wpPosY = -0.22;
+          wpPosZ = 0.16;
+          headRotX = 0.16;
+          headRotY = -0.16;
+          headRotZ = 0.09;
+        } else {
+          // Stance 3: Relaxed Hip Carry & Energetic Stretch Look
+          rArmX = -0.28 + breathe * 0.05;
+          rArmZ = 0.26;
+          rForeX = -0.68;
+          lArmX = -0.18 + wave * -1.45; // waves/raises free hand toward visor/sky
+          lArmZ = -0.25 - wave * 0.32;
+          lForeX = -0.35 - wave * 0.9;
+          wpRotX = 0.52;
+          wpRotY = 0.12;
+          wpRotZ = -0.08;
+          wpPosX = 0.02;
+          wpPosY = -0.25;
+          wpPosZ = 0.09;
+          hipsY += wave * 0.035;
+          torsoRotX -= wave * 0.08;
+          headRotY = Math.sin(t * 0.9) * 0.22;
+        }
+      } else {
+        // Combat / Running ready stance
+        rArmX = -1.08 - smoothAim * 0.38 + breathe * 0.02 + sprintCarry * 0.32;
+        rArmZ = 0.14 - sprintCarry * 0.24;
+        rForeX = -0.36 + smoothAim * 0.28 - sprintCarry * 0.3;
 
-      if (p.aiming && p.aimPitch !== undefined) {
-        torsoRotX = -p.aimPitch * 0.45;
-        rArmX += -p.aimPitch * 0.55;
-        lArmX += -p.aimPitch * 0.55;
+        lArmX = -1.16 - smoothAim * 0.3 + breathe * 0.02 + sprintCarry * 0.2;
+        lArmZ = -0.38 + sprintCarry * 0.15;
+        lForeX = -0.56 + smoothAim * 0.18 - sprintCarry * 0.2;
+
+        wpRotX = 1.48 - smoothAim * 0.08 + sprintCarry * 0.14;
+        wpRotY = sprintCarry * 0.55;
+        wpRotZ = sprintCarry * 0.18;
+        wpPosX = -0.055;
+        wpPosY = -0.245;
+        wpPosZ = 0.12;
+
+        if (p.aiming && p.aimPitch !== undefined) {
+          torsoRotX = -p.aimPitch * 0.45;
+          rArmX += -p.aimPitch * 0.55;
+          lArmX += -p.aimPitch * 0.55;
+        }
       }
+
       if (smoothRecoil > 0.002) {
         rArmX -= smoothRecoil * 0.19;
         rForeX -= smoothRecoil * 0.14;
@@ -1963,6 +2300,49 @@ export function createCharacterRig(
         torsoRotX -= smoothRecoil * 0.06;
         headRotX -= smoothRecoil * 0.035;
       }
+
+      // Expressive Reload animation (dip weapon + swap magazine + bolt rack)
+      if (p.reloading) {
+        const rp = p.reloadProgress ?? 0.5;
+        const magDip = Math.sin(Math.min(1, rp) * Math.PI);
+        rArmX = THREE.MathUtils.lerp(rArmX, -0.78, magDip);
+        rForeX = THREE.MathUtils.lerp(rForeX, -0.72, magDip);
+        lArmX = THREE.MathUtils.lerp(lArmX, -0.55 + Math.sin(rp * Math.PI * 3) * 0.28, magDip);
+        lForeX = THREE.MathUtils.lerp(lForeX, -0.95, magDip);
+        wpRotZ += magDip * 0.55;
+        wpRotX -= magDip * 0.4;
+        torsoRotX += magDip * 0.12;
+        headRotX += magDip * 0.18;
+      }
+    }
+
+    // Heal channel animation (medkit wrap posture)
+    if (p.healing) {
+      const pulse = Math.sin(t * 7.5);
+      torsoRotX += 0.24;
+      headRotX += 0.22;
+      lArmX = THREE.MathUtils.lerp(lArmX, -0.95 + pulse * 0.1, 0.85);
+      lForeX = THREE.MathUtils.lerp(lForeX, -1.25 + pulse * 0.15, 0.85);
+      rArmX = THREE.MathUtils.lerp(rArmX, -0.75, 0.65);
+    }
+
+    // Quick grenade throw wind-up / follow-through
+    if (p.throwing) {
+      rArmX = -2.25;
+      rForeX = -0.3;
+      torsoRotY -= 0.45;
+      torsoRotX += 0.12;
+    }
+
+    // Victory celebration stance
+    if (p.victory) {
+      const bounce = Math.abs(Math.sin(t * 5.2));
+      hipsY += bounce * 0.12;
+      lArmX = -2.45;
+      lArmZ = -0.35;
+      lForeX = -0.3;
+      torsoRotX -= 0.1;
+      headRotX -= 0.1;
     }
 
     // Energetic Walk / Sprint locomotion
@@ -2188,6 +2568,22 @@ export function createCharacterRig(
       const flap = Math.sin(t * 3.2) * 0.065 + smoothSpeed * 0.18 + (p.airborne ? 0.28 : 0);
       wingLeftPivot.rotation.y = damp(wingLeftPivot.rotation.y, flap, 10, dt);
       wingRightPivot.rotation.y = damp(wingRightPivot.rotation.y, -flap, 10, dt);
+    }
+    // Dynamic flowing ponytail / twin-tails secondary motion
+    if (activeHairStyle === 'ponytail') {
+      ponytailPivot.rotation.x = damp(
+        ponytailPivot.rotation.x,
+        smoothSpeed * 0.55 + Math.sin(t * (2.6 + smoothSpeed * 5.0)) * (0.09 + smoothSpeed * 0.1),
+        10,
+        dt,
+      );
+      ponytailPivot.rotation.z = damp(ponytailPivot.rotation.z, Math.sin(t * 1.9) * 0.12 + torsoRotZ * 1.6, 8, dt);
+    } else if (activeHairStyle === 'twintails') {
+      const swayT = Math.sin(t * (2.8 + smoothSpeed * 4.5)) * (0.1 + smoothSpeed * 0.14);
+      twinLeftPivot.rotation.x = damp(twinLeftPivot.rotation.x, smoothSpeed * 0.45 + swayT * 0.5, 10, dt);
+      twinRightPivot.rotation.x = damp(twinRightPivot.rotation.x, smoothSpeed * 0.45 - swayT * 0.5, 10, dt);
+      twinLeftPivot.rotation.z = damp(twinLeftPivot.rotation.z, -0.08 - smoothSpeed * 0.22 + swayT * 0.6, 9, dt);
+      twinRightPivot.rotation.z = damp(twinRightPivot.rotation.z, 0.08 + smoothSpeed * 0.22 + swayT * 0.6, 9, dt);
     }
 
     weaponMount.position.set(wpPosX, wpPosY, wpPosZ);

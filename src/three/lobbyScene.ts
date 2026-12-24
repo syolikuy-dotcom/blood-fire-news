@@ -624,13 +624,14 @@ export class LobbySceneController {
         dt,
         time: this.elapsed,
         speed: 0,
+        lobbyPose: true,
         emoteId: this.activeEmoteId,
         emoteTime: this.emoteTime,
         emoteDuration: this.emoteDuration,
       });
 
       this.mateRigs.forEach((m, idx) => {
-        m.updateAnimation({ dt, time: this.elapsed + idx * 1.3, speed: 0 });
+        m.updateAnimation({ dt, time: this.elapsed + idx * 4.8 + 1.9, speed: 0, lobbyPose: true });
       });
 
       // Counter-rotating colorful pedestal holo-rings

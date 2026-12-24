@@ -1405,7 +1405,51 @@ export function HubModals({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+            {/* Free Fire Aim Precision Mode */}
+            <div className="p-2 bg-[#0e131d] border border-white/10 chamfer-sm space-y-1.5">
+              <div className="flex items-center justify-between text-[10px] font-bold">
+                <span className="text-[#fde68a] tracking-wider uppercase">
+                  {lang === 'id' ? 'PRESISI BIDIK (AUTO-AIM FF)' : 'AIM PRECISION (AUTO-AIM)'}
+                </span>
+                <span className="text-white/45 text-[9px]">
+                  {(settings.aimPrecision ?? (settings.aimAssist ? 'default' : 'full')) === 'default'
+                    ? (lang === 'id' ? 'Auto-Lock + Drag Headshot' : 'Auto-Lock + Drag Headshot')
+                    : (settings.aimPrecision ?? (settings.aimAssist ? 'default' : 'full')) === 'scope'
+                      ? (lang === 'id' ? 'Lock saat Scope (ADS)' : 'Lock on Scope Only')
+                      : (lang === 'id' ? 'Kontrol Manual Penuh' : 'Pure Manual Aim')}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    { id: 'default', label: lang === 'id' ? 'DEFAULT' : 'DEFAULT' },
+                    { id: 'scope', label: lang === 'id' ? 'SCOPE' : 'ON SCOPE' },
+                    { id: 'full', label: lang === 'id' ? 'FULL CTRL' : 'FULL CTRL' },
+                  ] as const
+                ).map((m) => {
+                  const cur = settings.aimPrecision ?? (settings.aimAssist ? 'default' : 'full');
+                  const active = cur === m.id;
+                  return (
+                    <button
+                      key={m.id}
+                      onClick={() => {
+                        audio.click(860);
+                        onUpdateSettings({ aimPrecision: m.id, aimAssist: m.id !== 'full' });
+                      }}
+                      className={`h-7 text-[9.5px] font-black border chamfer-sm transition-colors ${
+                        active
+                          ? 'bg-[#f5c400] border-[#fde047] text-[#0c0e13]'
+                          : 'bg-[#141926] border-white/15 text-white/60 hover:text-white'
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
               <button onClick={() => onUpdateSettings({ autoSprint: !settings.autoSprint })} className={`h-8 text-[9.5px] font-black border chamfer-sm ${settings.autoSprint ? 'bg-[#f5c400]/20 border-[#f5c400] text-[#fde68a]' : 'bg-[#121620] border-white/15 text-white/55'}`}>
                 {t.autoSprint}: {settings.autoSprint ? t.on : t.off}
               </button>
@@ -1423,9 +1467,6 @@ export function HubModals({
               </button>
               <button onClick={() => onUpdateSettings({ autoLoot: !settings.autoLoot })} className={`h-8 text-[9.5px] font-black border chamfer-sm ${settings.autoLoot ? 'bg-[#22c55e]/20 border-[#22c55e] text-[#86efac]' : 'bg-[#121620] border-white/15 text-white/55'}`}>
                 {t.autoLoot}: {settings.autoLoot ? t.on : t.off}
-              </button>
-              <button onClick={() => onUpdateSettings({ aimAssist: !settings.aimAssist })} className={`h-8 text-[9.5px] font-black border chamfer-sm ${settings.aimAssist ? 'bg-[#f5c400]/20 border-[#f5c400] text-[#fde68a]' : 'bg-[#121620] border-white/15 text-white/55'}`}>
-                {t.aimAssist}: {settings.aimAssist ? t.on : t.off}
               </button>
               <button onClick={() => onUpdateSettings({ showFps: !settings.showFps })} className={`h-8 text-[9.5px] font-black border chamfer-sm ${settings.showFps ? 'bg-[#38bdf8]/20 border-[#38bdf8] text-[#bae6fd]' : 'bg-[#121620] border-white/15 text-white/55'}`}>
                 {t.showFps}: {settings.showFps ? t.on : t.off}

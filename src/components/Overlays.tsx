@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import {
   BACKPACK_STYLES,
+  HAIR_STYLES,
   HEADGEAR_STYLES,
   MASK_STYLES,
   OUTFIT_STYLES,
@@ -438,6 +439,38 @@ export function VaultOverlay({
             })}
           </div>
 
+          {/* Body Type (Male / Female) Quick Selector */}
+          <div className="grid grid-cols-2 gap-1.5 px-3 pt-2 pb-1 bg-[#0b0e16] border-b border-white/10 shrink-0">
+            {(['male', 'female'] as const).map((bt) => {
+              const active = (profile.look.bodyType || 'male') === bt;
+              const label = bt === 'female' ? (lang === 'id' ? 'WANITA (FEMALE)' : 'FEMALE') : (lang === 'id' ? 'PRIA (MALE)' : 'MALE');
+              return (
+                <button
+                  key={bt}
+                  onClick={() => {
+                    audio.click(920);
+                    onUpdateLook({
+                      bodyType: bt,
+                      ...(bt === 'female' && (!profile.look.hairStyle || profile.look.hairStyle === 'spiky')
+                        ? { hairStyle: 'ponytail', headgear: 'hair' }
+                        : {}),
+                    });
+                  }}
+                  className={`h-7 text-[10px] font-black tracking-widest chamfer-sm border transition-colors ${
+                    active
+                      ? bt === 'female'
+                        ? 'bg-[#ec4899]/25 border-[#f472b6] text-[#fbcfe8]'
+                        : 'bg-[#38bdf8]/20 border-[#38bdf8] text-[#bae6fd]'
+                      : 'bg-white/5 border-white/10 text-white/55 hover:text-white'
+                  }`}
+                  style={{ fontFamily: 'var(--font-tech)' }}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+
           <div className="flex-1 overflow-y-auto p-3 short:p-2 space-y-2">
             {tab === 'outfit' && (
               <div className="space-y-2">
@@ -493,6 +526,30 @@ export function VaultOverlay({
                     </button>
                   );
                 })}
+                <div className="col-span-2 pt-2 mt-1 border-t border-white/10">
+                  <div className="text-[10px] font-black tracking-widest text-white/60 mb-1.5 uppercase">
+                    {lang === 'id' ? 'Gaya Rambut' : 'Hair Style'}
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {HAIR_STYLES.map((hs) => {
+                      const active = (profile.look.hairStyle || 'spiky') === hs.id;
+                      return (
+                        <button
+                          key={hs.id}
+                          onClick={() => {
+                            audio.click(900);
+                            onUpdateLook({ hairStyle: hs.id, headgear: 'hair' });
+                          }}
+                          className={`py-2 px-2.5 tac-card text-left transition-colors ${
+                            active ? 'border-[#f472b6] bg-[#2c1528]' : 'hover:border-white/35'
+                          }`}
+                        >
+                          <div className="text-[11px] font-black italic text-white truncate">{hs.name}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
             )}
 

@@ -7,6 +7,7 @@ import type {
   EmoteDef,
   GameModeDef,
   GameSettings,
+  HairStyle,
   HeadgearStyle,
   HudControlId,
   HudLayoutConfig,
@@ -41,12 +42,21 @@ export const DEFAULT_LOOK: CharacterLook = {
   pants: '#282e38',
   boots: '#16181e',
   glasses: 'none',
+  bodyType: 'male',
+  hairStyle: 'spiky',
   outfitStyle: 'tactical',
   headgear: 'hair',
   mask: 'half',
   backpack: 'pack',
   scarfStyle: 'scarf',
 };
+
+export const HAIR_STYLES: Array<{ id: HairStyle; name: string }> = [
+  { id: 'spiky', name: 'Spiky Cut' },
+  { id: 'ponytail', name: 'Ponytail' },
+  { id: 'twintails', name: 'Twin-Tails' },
+  { id: 'bob', name: 'Sleek Bob' },
+];
 
 export const OUTFIT_STYLES: Array<{ id: OutfitStyle; name: string; desc: string }> = [
   { id: 'tactical', name: 'Operator Vest', desc: 'Armored combat rig with chest pouches' },
@@ -169,6 +179,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   autoResolution: true,
   autoLoot: true,
   aimAssist: true,
+  aimPrecision: 'default',
   autoSprint: true,
   leftFireButton: false,
   crosshairColor: '#ffffff',
@@ -188,14 +199,18 @@ export const VAULT_COLORS: Record<'hair' | 'glasses' | 'scarf' | 'jacket' | 'pan
 
 export const PRESET_OUTFITS: Array<{ name: string; look: CharacterLook }> = [
   { name: 'Crimson Operative', look: DEFAULT_LOOK },
-  { name: 'Phantom Ronin', look: { hair: '#111218', jacket: '#4d141c', scarf: '#f5c400', pants: '#17191f', boots: '#7c1018', glasses: 'none', outfitStyle: 'samurai', headgear: 'crown', mask: 'cyber', backpack: 'katana', scarfStyle: 'cape' } },
-  { name: 'Valkyrie Exo', look: { hair: '#e6e8f0', jacket: '#1c2b42', scarf: '#38bdf8', pants: '#1b2230', boots: '#16181e', glasses: 'none', outfitStyle: 'exo', headgear: 'helmet', mask: 'cyber', backpack: 'wings', scarfStyle: 'collar' } },
-  { name: 'Urban Wraith', look: { hair: '#181a20', jacket: '#2a2e38', scarf: '#e0202a', pants: '#181a20', boots: '#14161c', glasses: 'none', outfitStyle: 'hoodie', headgear: 'hood', mask: 'half', backpack: 'pack', scarfStyle: 'scarf' } },
-  { name: 'Arctic Officer', look: { hair: '#e6e8f0', jacket: '#5a6470', scarf: '#2b8ed0', pants: '#343b46', boots: '#e6e8f0', glasses: '#2b8ed0', outfitStyle: 'trench', headgear: 'beret', mask: 'none', backpack: 'shield', scarfStyle: 'cape' } },
-  { name: 'Desert Stalker', look: { hair: '#3e2c20', jacket: '#5f4f2d', scarf: '#f2721a', pants: '#453e2b', boots: '#3c2b1b', glasses: '#111418', outfitStyle: 'trench', headgear: 'cap', mask: 'gasmask', backpack: 'pack', scarfStyle: 'scarf' } },
-  { name: 'Shadow Striker', look: { hair: '#2e6fe0', jacket: '#20242e', scarf: '#8b4be2', pants: '#1b1d26', boots: '#16181e', glasses: '#8b4be2', outfitStyle: 'exo', headgear: 'hood', mask: 'gasmask', backpack: 'katana', scarfStyle: 'cape' } },
-  { name: 'Jungle Scout', look: { hair: '#3e2c20', jacket: '#1f3e2e', scarf: '#e6e8f0', pants: '#2f3823', boots: '#243024', glasses: 'none', outfitStyle: 'tactical', headgear: 'helmet', mask: 'half', backpack: 'pack', scarfStyle: 'collar' } },
-  { name: 'Ember Knight', look: { hair: '#b81d2c', jacket: '#4d1e23', scarf: '#f2721a', pants: '#301b1b', boots: '#5c2618', glasses: 'none', outfitStyle: 'samurai', headgear: 'beret', mask: 'cyber', backpack: 'wings', scarfStyle: 'cape' } },
+  { name: 'Sakura Valkyrie', look: { hair: '#f06ba2', jacket: '#6e2248', scarf: '#f9a8d4', pants: '#272038', boots: '#e6e8f0', glasses: 'none', bodyType: 'female', hairStyle: 'ponytail', outfitStyle: 'exo', headgear: 'hair', mask: 'none', backpack: 'wings', scarfStyle: 'scarf' } },
+  { name: 'Neon Kitsune', look: { hair: '#38bdf8', jacket: '#233262', scarf: '#f43f5e', pants: '#1a2038', boots: '#38bdf8', glasses: '#22d3ee', bodyType: 'female', hairStyle: 'twintails', outfitStyle: 'hoodie', headgear: 'hair', mask: 'none', backpack: 'katana', scarfStyle: 'scarf' } },
+  { name: 'Luna Cyber', look: { hair: '#e6e8f0', jacket: '#1c2b42', scarf: '#38bdf8', pants: '#1b2230', boots: '#e6e8f0', glasses: 'none', bodyType: 'female', hairStyle: 'bob', outfitStyle: 'trench', headgear: 'hair', mask: 'cyber', backpack: 'wings', scarfStyle: 'cape' } },
+  { name: 'Nova Blaze', look: { hair: '#f2721a', jacket: '#522026', scarf: '#facc15', pants: '#282026', boots: '#f2721a', glasses: '#facc15', bodyType: 'female', hairStyle: 'ponytail', outfitStyle: 'tactical', headgear: 'hair', mask: 'half', backpack: 'pack', scarfStyle: 'scarf' } },
+  { name: 'Ryu Ronin', look: { hair: '#111218', jacket: '#4d141c', scarf: '#f5c400', pants: '#17191f', boots: '#7c1018', glasses: 'none', bodyType: 'male', hairStyle: 'spiky', outfitStyle: 'samurai', headgear: 'crown', mask: 'cyber', backpack: 'katana', scarfStyle: 'cape' } },
+  { name: 'Axel Storm', look: { hair: '#2e6fe0', jacket: '#1c2b42', scarf: '#38bdf8', pants: '#1b2230', boots: '#16181e', glasses: 'none', bodyType: 'male', hairStyle: 'spiky', outfitStyle: 'exo', headgear: 'helmet', mask: 'cyber', backpack: 'wings', scarfStyle: 'collar' } },
+  { name: 'Jade Viper', look: { hair: '#28b86a', jacket: '#1f3e2e', scarf: '#a3e635', pants: '#1f2822', boots: '#28b86a', glasses: 'none', bodyType: 'female', hairStyle: 'bob', outfitStyle: 'tactical', headgear: 'beret', mask: 'none', backpack: 'shield', scarfStyle: 'collar' } },
+  { name: 'Urban Wraith', look: { hair: '#181a20', jacket: '#2a2e38', scarf: '#e0202a', pants: '#181a20', boots: '#14161c', glasses: 'none', bodyType: 'male', hairStyle: 'spiky', outfitStyle: 'hoodie', headgear: 'hood', mask: 'half', backpack: 'pack', scarfStyle: 'scarf' } },
+  { name: 'Arctic Officer', look: { hair: '#e6e8f0', jacket: '#5a6470', scarf: '#2b8ed0', pants: '#343b46', boots: '#e6e8f0', glasses: '#2b8ed0', bodyType: 'male', hairStyle: 'spiky', outfitStyle: 'trench', headgear: 'beret', mask: 'none', backpack: 'shield', scarfStyle: 'cape' } },
+  { name: 'Amethyst Idol', look: { hair: '#8b4be2', jacket: '#3b1e5a', scarf: '#fbbf24', pants: '#201830', boots: '#8b4be2', glasses: 'none', bodyType: 'female', hairStyle: 'twintails', outfitStyle: 'samurai', headgear: 'hair', mask: 'none', backpack: 'wings', scarfStyle: 'cape' } },
+  { name: 'Desert Stalker', look: { hair: '#3e2c20', jacket: '#5f4f2d', scarf: '#f2721a', pants: '#453e2b', boots: '#3c2b1b', glasses: '#111418', bodyType: 'male', hairStyle: 'spiky', outfitStyle: 'trench', headgear: 'cap', mask: 'gasmask', backpack: 'pack', scarfStyle: 'scarf' } },
+  { name: 'Ember Knight', look: { hair: '#b81d2c', jacket: '#4d1e23', scarf: '#f2721a', pants: '#301b1b', boots: '#5c2618', glasses: 'none', bodyType: 'male', hairStyle: 'spiky', outfitStyle: 'samurai', headgear: 'beret', mask: 'cyber', backpack: 'wings', scarfStyle: 'cape' } },
 ];
 
 export const OPERATORS: OperatorDef[] = [
@@ -210,11 +225,11 @@ export const OPERATORS: OperatorDef[] = [
     cooldownSec: 22,
     durationSec: 6,
     color: '#38bdf8',
-    defaultLook: { hair: '#e6e8f0', jacket: '#20334f', scarf: '#2b8ed0', pants: '#2a3650', boots: '#16181e', glasses: '#2b8ed0' },
+    defaultLook: { hair: '#f06ba2', jacket: '#233262', scarf: '#38bdf8', pants: '#1a2038', boots: '#e6e8f0', glasses: 'none', bodyType: 'female', hairStyle: 'ponytail', outfitStyle: 'exo', headgear: 'hair', mask: 'none', backpack: 'wings', scarfStyle: 'scarf' },
   },
   {
     id: 'aegis',
-    name: 'Aegis',
+    name: 'Sora',
     codename: 'Bastion Core',
     role: 'Support',
     skillName: 'Perisai Energi',
@@ -223,11 +238,11 @@ export const OPERATORS: OperatorDef[] = [
     cooldownSec: 26,
     durationSec: 5,
     color: '#22c55e',
-    defaultLook: { hair: '#3e2c20', jacket: '#1f3e2e', scarf: '#28b86a', pants: '#3d422c', boots: '#2c3d2c', glasses: 'none' },
+    defaultLook: { hair: '#28b86a', jacket: '#1f3e2e', scarf: '#a3e635', pants: '#233028', boots: '#e6e8f0', glasses: 'none', bodyType: 'female', hairStyle: 'bob', outfitStyle: 'tactical', headgear: 'hair', mask: 'none', backpack: 'shield', scarfStyle: 'collar' },
   },
   {
     id: 'alvaro',
-    name: 'Alvaro',
+    name: 'Ryu',
     codename: 'Pyro Breaker',
     role: 'Demolition',
     skillName: 'Overcharge Ledakan',
@@ -236,11 +251,11 @@ export const OPERATORS: OperatorDef[] = [
     cooldownSec: 24,
     durationSec: 8,
     color: '#f97316',
-    defaultLook: { hair: '#b81d2c', jacket: '#522026', scarf: '#f2721a', pants: '#402424', boots: '#6d2d1d', glasses: '#c8242c' },
+    defaultLook: { hair: '#b81d2c', jacket: '#522026', scarf: '#f2721a', pants: '#301b1b', boots: '#6d2d1d', glasses: '#c8242c', bodyType: 'male', hairStyle: 'spiky', outfitStyle: 'samurai', headgear: 'hair', mask: 'half', backpack: 'katana', scarfStyle: 'scarf' },
   },
   {
     id: 'vex',
-    name: 'Vex',
+    name: 'Luna',
     codename: 'Thermal Recon',
     role: 'Scout',
     skillName: 'Pulsa Radar',
@@ -249,7 +264,7 @@ export const OPERATORS: OperatorDef[] = [
     cooldownSec: 25,
     durationSec: 7,
     color: '#a855f7',
-    defaultLook: { hair: '#111218', jacket: '#232832', scarf: '#8b4be2', pants: '#1a1c20', boots: '#16181e', glasses: '#8b4be2' },
+    defaultLook: { hair: '#8b4be2', jacket: '#282040', scarf: '#fbbf24', pants: '#1a1c28', boots: '#8b4be2', glasses: 'none', bodyType: 'female', hairStyle: 'twintails', outfitStyle: 'hoodie', headgear: 'hair', mask: 'none', backpack: 'pack', scarfStyle: 'cape' },
   },
 ];
 

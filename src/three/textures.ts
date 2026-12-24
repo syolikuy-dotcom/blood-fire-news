@@ -29,122 +29,163 @@ export function createTerrainTexture(
   const cached = _terrainCache.get(key);
   if (cached) return cached;
 
-  const [c, ctx] = makeCanvas(256, 256);
+  const [c, ctx] = makeCanvas(512, 512);
   if (theme === 'pulau-api') {
-    // Lush, vibrant tropical island meadow grass
-    ctx.fillStyle = '#47a144';
-    ctx.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 650; i++) {
+    // Lush, vibrant tropical island meadow grass with sunlit clover & wildflowers
+    ctx.fillStyle = '#40a842';
+    ctx.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 1600; i++) {
       const tone = Math.random();
       ctx.fillStyle =
-        tone < 0.38
-          ? 'rgba(104, 198, 72, 0.38)'
-          : tone < 0.72
-            ? 'rgba(54, 134, 58, 0.36)'
-            : tone < 0.92
-              ? 'rgba(148, 212, 86, 0.28)'
-              : 'rgba(218, 192, 118, 0.22)';
-      const w = 3 + Math.random() * 10;
-      const h = 3 + Math.random() * 8;
+        tone < 0.34
+          ? 'rgba(104, 212, 76, 0.36)'
+          : tone < 0.68
+            ? 'rgba(42, 138, 52, 0.34)'
+            : tone < 0.88
+              ? 'rgba(162, 228, 88, 0.28)'
+              : 'rgba(224, 198, 120, 0.2)';
+      const w = 5 + Math.random() * 18;
+      const h = 4 + Math.random() * 14;
       ctx.beginPath();
-      ctx.ellipse(Math.random() * 256, Math.random() * 256, w, h, Math.random() * Math.PI, 0, Math.PI * 2);
+      ctx.ellipse(Math.random() * 512, Math.random() * 512, w, h, Math.random() * Math.PI, 0, Math.PI * 2);
       ctx.fill();
     }
-    // Crisp grass blade strokes & tiny sunlit wildflowers
-    ctx.lineWidth = 1.6;
-    for (let i = 0; i < 120; i++) {
-      const x = Math.random() * 256;
-      const y = Math.random() * 256;
-      ctx.strokeStyle = i % 2 === 0 ? 'rgba(162, 224, 96, 0.45)' : 'rgba(38, 102, 46, 0.35)';
+    // Subtle sunlit cobblestone pebble scatter
+    for (let i = 0; i < 45; i++) {
+      ctx.fillStyle = 'rgba(210, 200, 178, 0.32)';
+      ctx.beginPath();
+      ctx.ellipse(Math.random() * 512, Math.random() * 512, 4 + Math.random() * 6, 3 + Math.random() * 4, Math.random() * Math.PI, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Crisp layered grass blades
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 420; i++) {
+      const x = Math.random() * 512;
+      const y = Math.random() * 512;
+      ctx.strokeStyle = i % 3 === 0 ? 'rgba(190, 244, 108, 0.5)' : i % 3 === 1 ? 'rgba(34, 104, 42, 0.4)' : 'rgba(92, 192, 74, 0.42)';
       ctx.beginPath();
       ctx.moveTo(x, y);
-      ctx.lineTo(x + (Math.random() - 0.5) * 5, y - 5 - Math.random() * 5);
+      ctx.lineTo(x + (Math.random() - 0.5) * 9, y - 8 - Math.random() * 9);
       ctx.stroke();
     }
-    for (let i = 0; i < 24; i++) {
-      ctx.fillStyle = i % 3 === 0 ? 'rgba(255, 240, 120, 0.6)' : i % 3 === 1 ? 'rgba(255, 255, 255, 0.5)' : 'rgba(255, 168, 122, 0.45)';
+    // Colorful wildflower petals (yellow daisies, pink blossoms, white florets)
+    for (let i = 0; i < 72; i++) {
+      const fx = Math.random() * 512;
+      const fy = Math.random() * 512;
+      ctx.fillStyle =
+        i % 4 === 0
+          ? 'rgba(255, 232, 84, 0.78)'
+          : i % 4 === 1
+            ? 'rgba(255, 255, 255, 0.68)'
+            : i % 4 === 2
+              ? 'rgba(255, 148, 178, 0.65)'
+              : 'rgba(255, 180, 92, 0.62)';
       ctx.beginPath();
-      ctx.arc(Math.random() * 256, Math.random() * 256, 1.5 + Math.random() * 1.4, 0, Math.PI * 2);
+      ctx.arc(fx, fy, 2.2 + Math.random() * 2.2, 0, Math.PI * 2);
       ctx.fill();
     }
   } else if (theme === 'lembah-merah') {
-    // Rich sunlit terracotta & golden ochre canyon sand
-    ctx.fillStyle = '#c86f42';
-    ctx.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 520; i++) {
+    // Rich sunlit terracotta, turquoise oasis flecks & golden ochre canyon sand
+    ctx.fillStyle = '#d47440';
+    ctx.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 1200; i++) {
       const tone = Math.random();
       ctx.fillStyle =
-        tone < 0.42
-          ? 'rgba(232, 146, 86, 0.34)'
-          : tone < 0.78
-            ? 'rgba(168, 78, 48, 0.34)'
-            : 'rgba(248, 196, 120, 0.25)';
-      const r = 4 + Math.random() * 14;
+        tone < 0.38
+          ? 'rgba(246, 162, 92, 0.35)'
+          : tone < 0.74
+            ? 'rgba(176, 76, 44, 0.34)'
+            : 'rgba(252, 212, 134, 0.28)';
+      const r = 8 + Math.random() * 26;
       ctx.beginPath();
-      ctx.ellipse(Math.random() * 256, Math.random() * 256, r, r * 0.45, 0.15, 0, Math.PI * 2);
+      ctx.ellipse(Math.random() * 512, Math.random() * 512, r, r * 0.42, 0.14, 0, Math.PI * 2);
       ctx.fill();
     }
     // Wind-swept sand ripple bands
-    ctx.strokeStyle = 'rgba(255, 214, 152, 0.22)';
-    ctx.lineWidth = 2;
-    for (let y = 12; y < 256; y += 28) {
+    ctx.strokeStyle = 'rgba(255, 226, 166, 0.28)';
+    ctx.lineWidth = 3;
+    for (let y = 16; y < 512; y += 36) {
       ctx.beginPath();
-      for (let x = 0; x <= 256; x += 16) {
-        const wy = y + Math.sin(x * 0.05 + y * 0.1) * 4;
+      for (let x = 0; x <= 512; x += 20) {
+        const wy = y + Math.sin(x * 0.028 + y * 0.08) * 6;
         if (x === 0) ctx.moveTo(x, wy);
         else ctx.lineTo(x, wy);
       }
       ctx.stroke();
     }
+    // Sun-baked pebbles & cracked dry shale speckles
+    for (let i = 0; i < 90; i++) {
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(128, 52, 32, 0.35)' : 'rgba(248, 218, 174, 0.32)';
+      ctx.beginPath();
+      ctx.arc(Math.random() * 512, Math.random() * 512, 2 + Math.random() * 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
   } else if (theme === 'iron-cage') {
-    // Vivid electric cyber-arena court floor
-    ctx.fillStyle = '#1b2042';
-    ctx.fillRect(0, 0, 256, 256);
+    // Vivid electric cyber-arena court floor with glowing neon hex grid
+    ctx.fillStyle = '#1b2452';
+    ctx.fillRect(0, 0, 512, 512);
     // Subtle diagonal carbon weave sheen
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.03)';
-    for (let y = 0; y < 256; y += 16) {
-      for (let x = (y % 32) / 2; x < 256; x += 16) {
+    ctx.fillStyle = 'rgba(120, 180, 255, 0.05)';
+    for (let y = 0; y < 512; y += 16) {
+      for (let x = (y % 32) / 2; x < 512; x += 16) {
         ctx.fillRect(x, y, 8, 8);
       }
     }
     // Panel borders
-    ctx.strokeStyle = 'rgba(8, 12, 32, 0.72)';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(2, 2, 252, 252);
-    ctx.strokeRect(2, 128, 252, 126);
-    // Glowing cyan energy inlays
-    ctx.strokeStyle = 'rgba(34, 211, 238, 0.42)';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(8, 8, 240, 240);
-    ctx.fillStyle = 'rgba(244, 114, 182, 0.35)';
-    for (let x = 16; x < 248; x += 28) {
-      ctx.fillRect(x, 124, 12, 8);
-    }
-  } else {
-    // Bright crisp daylight industrial concrete yard
-    ctx.fillStyle = '#6f7b8a';
-    ctx.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 900; i++) {
-      ctx.fillStyle = Math.random() > 0.48 ? 'rgba(255,255,255,0.065)' : 'rgba(30,38,50,0.075)';
-      ctx.fillRect(Math.random() * 256, Math.random() * 256, 4, 4);
-    }
-    ctx.strokeStyle = 'rgba(42, 48, 58, 0.45)';
+    ctx.strokeStyle = 'rgba(8, 12, 36, 0.78)';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(3, 3, 506, 506);
+    ctx.strokeRect(3, 256, 506, 252);
+    ctx.strokeRect(256, 3, 252, 506);
+    // Glowing cyan + magenta + gold energy inlays
+    ctx.strokeStyle = 'rgba(34, 211, 238, 0.56)';
     ctx.lineWidth = 3;
-    for (let p = 0; p <= 256; p += 64) {
+    ctx.strokeRect(14, 14, 484, 484);
+    ctx.strokeStyle = 'rgba(244, 114, 182, 0.42)';
+    ctx.beginPath();
+    ctx.arc(256, 256, 98, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(250, 204, 21, 0.48)';
+    for (let x = 28; x < 484; x += 44) {
+      ctx.fillRect(x, 250, 22, 12);
+    }
+    ctx.fillStyle = 'rgba(34, 211, 238, 0.4)';
+    [
+      [34, 34],
+      [464, 34],
+      [34, 464],
+      [464, 464],
+    ].forEach(([cx, cy]) => {
+      ctx.fillRect(cx - 8, cy - 8, 16, 16);
+    });
+  } else {
+    // Bright crisp daylight industrial concrete yard with painted safety markings
+    ctx.fillStyle = '#758394';
+    ctx.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 2200; i++) {
+      ctx.fillStyle = Math.random() > 0.48 ? 'rgba(255,255,255,0.07)' : 'rgba(30,38,52,0.08)';
+      ctx.fillRect(Math.random() * 512, Math.random() * 512, 6, 6);
+    }
+    ctx.strokeStyle = 'rgba(36, 44, 56, 0.48)';
+    ctx.lineWidth = 4;
+    for (let p = 0; p <= 512; p += 128) {
       ctx.beginPath();
       ctx.moveTo(p, 0);
-      ctx.lineTo(p, 256);
+      ctx.lineTo(p, 512);
       ctx.stroke();
       ctx.beginPath();
       ctx.moveTo(0, p);
-      ctx.lineTo(256, p);
+      ctx.lineTo(512, p);
       ctx.stroke();
     }
-    // Bright safety yellow lane dashes
-    ctx.fillStyle = 'rgba(250, 204, 21, 0.52)';
-    for (let x = 0; x < 256; x += 32) {
-      ctx.fillRect(x + 4, 123, 18, 9);
+    // Bright safety yellow lane dashes & blue zone corner ticks
+    ctx.fillStyle = 'rgba(250, 204, 21, 0.62)';
+    for (let x = 0; x < 512; x += 48) {
+      ctx.fillRect(x + 6, 248, 28, 14);
     }
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.34)';
+    ctx.fillRect(16, 16, 86, 10);
+    ctx.fillRect(410, 486, 86, 10);
   }
 
   const tex = configureTexture(c, repeat, repeat, true);
@@ -157,40 +198,44 @@ export function createLobbyFloorTexture(): THREE.CanvasTexture {
   const cached = _miscTexCache.get(key);
   if (cached) return cached;
 
-  const [c, ctx] = makeCanvas(256, 256);
-  // Sleek reflective slate-indigo sky-deck tiles
-  ctx.fillStyle = '#1b2640';
-  ctx.fillRect(0, 0, 256, 256);
+  const [c, ctx] = makeCanvas(512, 512);
+  // Sleek reflective slate-indigo sky-deck tiles with electric trim
+  ctx.fillStyle = '#1b2848';
+  ctx.fillRect(0, 0, 512, 512);
 
-  // Subtle radial glow per tile
-  for (let gy = 0; gy < 256; gy += 64) {
-    for (let gx = 0; gx < 256; gx += 64) {
-      const grad = ctx.createRadialGradient(gx + 32, gy + 32, 4, gx + 32, gy + 32, 42);
-      grad.addColorStop(0, 'rgba(99, 165, 255, 0.14)');
+  for (let gy = 0; gy < 512; gy += 128) {
+    for (let gx = 0; gx < 512; gx += 128) {
+      const grad = ctx.createRadialGradient(gx + 64, gy + 64, 8, gx + 64, gy + 64, 86);
+      grad.addColorStop(0, 'rgba(99, 180, 255, 0.18)');
       grad.addColorStop(1, 'rgba(15, 23, 42, 0.02)');
       ctx.fillStyle = grad;
-      ctx.fillRect(gx, gy, 64, 64);
+      ctx.fillRect(gx, gy, 128, 128);
+
+      // Subtle inner chamfer detail
+      ctx.strokeStyle = 'rgba(244, 114, 182, 0.14)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(gx + 14, gy + 14, 100, 100);
     }
   }
 
   // Crisp glowing geometric tile grid
-  ctx.strokeStyle = 'rgba(56, 189, 248, 0.34)';
-  ctx.lineWidth = 2;
-  for (let i = 0; i <= 256; i += 64) {
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.4)';
+  ctx.lineWidth = 3;
+  for (let i = 0; i <= 512; i += 128) {
     ctx.beginPath();
     ctx.moveTo(i, 0);
-    ctx.lineTo(i, 256);
+    ctx.lineTo(i, 512);
     ctx.stroke();
     ctx.beginPath();
     ctx.moveTo(0, i);
-    ctx.lineTo(256, i);
+    ctx.lineTo(512, i);
     ctx.stroke();
   }
   // Fine corner gold accents
-  ctx.fillStyle = 'rgba(251, 191, 36, 0.45)';
-  for (let gy = 0; gy <= 256; gy += 64) {
-    for (let gx = 0; gx <= 256; gx += 64) {
-      ctx.fillRect(gx - 3, gy - 3, 6, 6);
+  ctx.fillStyle = 'rgba(251, 191, 36, 0.6)';
+  for (let gy = 0; gy <= 512; gy += 128) {
+    for (let gx = 0; gx <= 512; gx += 128) {
+      ctx.fillRect(gx - 5, gy - 5, 10, 10);
     }
   }
 
@@ -204,50 +249,50 @@ export function createCrateTexture(): THREE.CanvasTexture {
   const cached = _miscTexCache.get(key);
   if (cached) return cached;
 
-  const [c, ctx] = makeCanvas(256, 256);
-  ctx.fillStyle = '#c88c42';
-  ctx.fillRect(0, 0, 256, 256);
-  for (let y = 0; y < 256; y += 32) {
-    ctx.fillStyle = y % 64 === 0 ? 'rgba(255,235,190,0.1)' : 'rgba(90,50,15,0.1)';
-    ctx.fillRect(0, y, 256, 30);
+  const [c, ctx] = makeCanvas(512, 512);
+  ctx.fillStyle = '#cf9142';
+  ctx.fillRect(0, 0, 512, 512);
+  for (let y = 0; y < 512; y += 64) {
+    ctx.fillStyle = y % 128 === 0 ? 'rgba(255,238,195,0.12)' : 'rgba(90,50,15,0.12)';
+    ctx.fillRect(0, y, 512, 60);
     ctx.strokeStyle = 'rgba(72,38,14,0.52)';
-    ctx.lineWidth = 2.5;
-    ctx.strokeRect(0, y, 256, 32);
+    ctx.lineWidth = 4;
+    ctx.strokeRect(0, y, 512, 64);
   }
   // Reinforced dark-steel frame & amber X brace
   ctx.strokeStyle = '#6c421c';
-  ctx.lineWidth = 20;
-  ctx.strokeRect(10, 10, 236, 236);
+  ctx.lineWidth = 36;
+  ctx.strokeRect(18, 18, 476, 476);
   ctx.beginPath();
-  ctx.moveTo(18, 18);
-  ctx.lineTo(238, 238);
-  ctx.moveTo(238, 18);
-  ctx.lineTo(18, 238);
+  ctx.moveTo(32, 32);
+  ctx.lineTo(480, 480);
+  ctx.moveTo(480, 32);
+  ctx.lineTo(32, 480);
   ctx.stroke();
 
   // Metallic corner brackets + rivets
   ctx.fillStyle = '#334155';
   const corners = [
     [0, 0],
-    [224, 0],
-    [0, 224],
-    [224, 224],
+    [448, 0],
+    [0, 448],
+    [448, 448],
   ];
   corners.forEach(([x, y]) => {
-    ctx.fillRect(x, y, 32, 32);
-    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(x, y, 64, 64);
+    ctx.fillStyle = '#cbd5e1';
     ctx.beginPath();
-    ctx.arc(x + 16, y + 16, 4.5, 0, Math.PI * 2);
+    ctx.arc(x + 32, y + 32, 8, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#334155';
   });
-  // Crisp tactical supply stripe
+  // Crisp tactical supply stencil
   ctx.fillStyle = '#facc15';
-  ctx.fillRect(92, 114, 72, 28);
-  ctx.fillStyle = '#1e293b';
-  ctx.font = 'bold 18px sans-serif';
+  ctx.fillRect(168, 224, 176, 62);
+  ctx.fillStyle = '#0f172a';
+  ctx.font = 'bold 34px sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('SUPPLY', 128, 134);
+  ctx.fillText('SUPPLY', 256, 267);
 
   const tex = configureTexture(c, 1, 1, true);
   _miscTexCache.set(key, tex);
@@ -259,27 +304,29 @@ export function createConcreteTexture(tint = '#d8dee6'): THREE.CanvasTexture {
   const cached = _miscTexCache.get(key);
   if (cached) return cached;
 
-  const [c, ctx] = makeCanvas(256, 256);
+  const [c, ctx] = makeCanvas(512, 512);
   ctx.fillStyle = tint;
-  ctx.fillRect(0, 0, 256, 256);
+  ctx.fillRect(0, 0, 512, 512);
   // Soft sunlit plaster noise
-  for (let i = 0; i < 1400; i++) {
+  for (let i = 0; i < 2800; i++) {
     ctx.fillStyle = Math.random() > 0.45 ? 'rgba(255,255,255,0.09)' : 'rgba(60,72,92,0.05)';
-    ctx.fillRect(Math.random() * 256, Math.random() * 256, 5, 5);
+    ctx.fillRect(Math.random() * 512, Math.random() * 512, 7, 7);
   }
-  // Clean architectural panel lines
-  ctx.strokeStyle = 'rgba(71, 85, 105, 0.22)';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(0, 0, 256, 128);
-  ctx.strokeRect(0, 128, 256, 128);
+  // Clean architectural panel seams
+  ctx.strokeStyle = 'rgba(71, 85, 105, 0.24)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(0, 0, 512, 256);
+  ctx.strokeRect(0, 256, 512, 256);
   ctx.beginPath();
-  ctx.moveTo(128, 0);
-  ctx.lineTo(128, 256);
+  ctx.moveTo(256, 0);
+  ctx.lineTo(256, 512);
   ctx.stroke();
 
-  // Warm painted trim stripe near base
-  ctx.fillStyle = 'rgba(14, 165, 233, 0.16)';
-  ctx.fillRect(0, 224, 256, 32);
+  // Warm painted trim stripe near base & subtle molding
+  ctx.fillStyle = 'rgba(14, 165, 233, 0.22)';
+  ctx.fillRect(0, 444, 512, 68);
+  ctx.fillStyle = 'rgba(250, 204, 21, 0.35)';
+  ctx.fillRect(0, 434, 512, 10);
 
   const tex = configureTexture(c, 2, 1.5, true);
   _miscTexCache.set(key, tex);
@@ -291,17 +338,17 @@ export function createRoofTileTexture(baseColor = '#c84b31'): THREE.CanvasTextur
   const cached = _miscTexCache.get(key);
   if (cached) return cached;
 
-  const [c, ctx] = makeCanvas(256, 256);
+  const [c, ctx] = makeCanvas(512, 512);
   ctx.fillStyle = baseColor;
-  ctx.fillRect(0, 0, 256, 256);
-  for (let row = 0; row < 256; row += 32) {
-    for (let col = (row % 64 === 0 ? 0 : -16); col < 256; col += 32) {
-      ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,220,180,0.12)' : 'rgba(0,0,0,0.12)';
+  ctx.fillRect(0, 0, 512, 512);
+  for (let row = 0; row < 512; row += 48) {
+    for (let col = row % 96 === 0 ? 0 : -24; col < 512; col += 48) {
+      ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,228,186,0.16)' : 'rgba(0,0,0,0.14)';
       ctx.beginPath();
-      ctx.roundRect(col + 1, row + 1, 30, 30, [4, 4, 12, 12]);
+      ctx.roundRect(col + 2, row + 2, 44, 44, [6, 6, 18, 18]);
       ctx.fill();
-      ctx.strokeStyle = 'rgba(60,18,12,0.28)';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = 'rgba(60,18,12,0.32)';
+      ctx.lineWidth = 3;
       ctx.stroke();
     }
   }
@@ -315,32 +362,32 @@ export function createContainerTexture(baseColor: string): THREE.CanvasTexture {
   const cached = _miscTexCache.get(key);
   if (cached) return cached;
 
-  const [c, ctx] = makeCanvas(256, 256);
+  const [c, ctx] = makeCanvas(512, 512);
   ctx.fillStyle = baseColor;
-  ctx.fillRect(0, 0, 256, 256);
+  ctx.fillRect(0, 0, 512, 512);
   // Crisp corrugated ribs
-  for (let x = 0; x < 256; x += 16) {
-    ctx.fillStyle = 'rgba(0,0,0,0.2)';
-    ctx.fillRect(x, 0, 5, 256);
-    ctx.fillStyle = 'rgba(255,255,255,0.14)';
-    ctx.fillRect(x + 5, 0, 4, 256);
+  for (let x = 0; x < 512; x += 28) {
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    ctx.fillRect(x, 0, 9, 512);
+    ctx.fillStyle = 'rgba(255,255,255,0.16)';
+    ctx.fillRect(x + 9, 0, 7, 512);
   }
   // Bold dark-steel frame
-  ctx.strokeStyle = 'rgba(15, 23, 42, 0.42)';
-  ctx.lineWidth = 14;
-  ctx.strokeRect(7, 7, 242, 242);
-  // Bright racing stripe & hazard band
-  ctx.fillStyle = 'rgba(255,255,255,0.88)';
-  ctx.fillRect(14, 186, 228, 18);
-  ctx.fillStyle = 'rgba(250, 204, 21, 0.9)';
-  ctx.fillRect(14, 204, 228, 10);
-  // Bold crisp container code
+  ctx.strokeStyle = 'rgba(15, 23, 42, 0.45)';
+  ctx.lineWidth = 26;
+  ctx.strokeRect(13, 13, 486, 486);
+  // Bright racing stripe & yellow hazard chevron band
   ctx.fillStyle = 'rgba(255,255,255,0.92)';
-  ctx.font = 'bold 34px sans-serif';
-  ctx.fillText('BF-07', 26, 68);
-  ctx.fillStyle = 'rgba(255,255,255,0.65)';
-  ctx.font = 'bold 14px sans-serif';
-  ctx.fillText('SOLARA LOGISTICS', 28, 92);
+  ctx.fillRect(28, 372, 456, 36);
+  ctx.fillStyle = 'rgba(250, 204, 21, 0.94)';
+  ctx.fillRect(28, 408, 456, 22);
+  // Bold crisp container stencil
+  ctx.fillStyle = 'rgba(255,255,255,0.95)';
+  ctx.font = 'bold 72px sans-serif';
+  ctx.fillText('BF-07', 52, 134);
+  ctx.fillStyle = 'rgba(255,255,255,0.75)';
+  ctx.font = 'bold 26px sans-serif';
+  ctx.fillText('SOLARA LOGISTICS', 56, 178);
 
   const tex = configureTexture(c, 1, 1, true);
   _miscTexCache.set(key, tex);

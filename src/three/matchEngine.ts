@@ -412,6 +412,9 @@ export class MatchEngine3D {
   private hitmarkerTimer = 0;
   private damageFlash = 0;
   private stepTimer = 0;
+  private dragUpVel = 0;
+  private aimLocked = false;
+  private aimLockHead = false;
 
   // 5-Phase Safe Zone state
   private zonePhaseIdx = 0;
@@ -905,6 +908,23 @@ export class MatchEngine3D {
         const door = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.35, 0.25), trimMat);
         door.position.set(x, gy + 1.18, z + d / 2 + 0.08);
         this.scene.add(door);
+
+        // Rooftop AC vent / solar accent for crisp skyline detail
+        const acMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.45, metalness: 0.4 });
+        const ac = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.65, 1.0), acMat);
+        ac.position.set(x + w * 0.22, gy + h + 0.52, z - d * 0.2);
+        this.scene.add(ac);
+        const solarMat = new THREE.MeshStandardMaterial({
+          color: '#0284c7',
+          emissive: '#0c4a6e',
+          emissiveIntensity: 0.35,
+          roughness: 0.18,
+          metalness: 0.72,
+        });
+        const panel = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.08, 1.2), solarMat);
+        panel.position.set(x - w * 0.18, gy + h + 0.56, z + d * 0.12);
+        panel.rotation.x = 0.28;
+        this.scene.add(panel);
       }
 
       this.colliders.push({
@@ -1122,6 +1142,71 @@ export class MatchEngine3D {
     }
     rocks.computeBoundingSphere();
     this.scene.add(rocks);
+
+    // Colorful flowering bushes & tropical shrubs (InstancedMesh = 1 draw call!)
+    if (this.mapId !== 'iron-cage') {
+      const bushCount = this.mapId === 'pulau-api' ? 84 : this.mapId === 'lembah-merah' ? 42 : 28;
+      const bushGeo = new THREE.DodecahedronGeometry(0.68, 1);
+      const bushMat = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0.02 });
+      const bushes = new THREE.InstancedMesh(bushGeo, bushMat, bushCount);
+      const blossomGeo = new THREE.OctahedronGeometry(0.16, 0);
+      const blossomMat = new THREE.MeshBasicMaterial();
+      const blossoms = new THREE.InstancedMesh(blossomGeo, blossomMat, bushCount);
+      const dBush = new THREE.Object3D();
+      const bTint = new THREE.Color();
+      const fPalette = ['#fb7185', '#facc15', '#f472b6', '#fb923c', '#38bdf8'];
+      let bPlaced = 0;
+      for (let i = 0; i < bushCount * 2 && bPlaced < bushCount; i++) {
+        const bx = (Math.random() - 0.5) * (this.arenaHalf * 1.68);
+        const bz = (Math.random() - 0.5) * (this.arenaHalf * 1.68);
+        if (Math.hypot(bx, bz) < 8) continue;
+        const gy = groundHeightAt(bx, bz, this.mapId);
+        const sc = 0.72 + Math.random() * 0.75;
+        dBush.position.set(bx, gy + sc * 0.36, bz);
+        dBush.scale.set(sc * 1.28, sc * 0.72, sc * 1.15);
+        dBush.rotation.set(0, Math.random() * Math.PI * 2, 0);
+        dBush.updateMatrix();
+        bushes.setMatrixAt(bPlaced, dBush.matrix);
+        bTint.setHSL(
+          this.mapId === 'lembah-merah' ? 0.22 + Math.random() * 0.08 : 0.3 + Math.random() * 0.08,
+          0.66,
+          0.38 + Math.random() * 0.14,
+        );
+        bushes.setColorAt(bPlaced, bTint);
+
+        dBush.position.set(bx + (Math.random() - 0.5) * 0.35, gy + sc * 0.8, bz + (Math.random() - 0.5) * 0.35);
+        dBush.scale.setScalar(0.85 + Math.random() * 0.5);
+        dBush.updateMatrix();
+        blossoms.setMatrixAt(bPlaced, dBush.matrix);
+        bTint.set(fPalette[bPlaced % fPalette.length]);
+        blossoms.setColorAt(bPlaced, bTint);
+        bPlaced++;
+      }
+      bushes.count = bPlaced;
+      blossoms.count = bPlaced;
+      bushes.computeBoundingSphere();
+      blossoms.computeBoundingSphere();
+      if (bushes.instanceColor) bushes.instanceColor.needsUpdate = true;
+      if (blossoms.instanceColor) blossoms.instanceColor.needsUpdate = true;
+      this.scene.add(bushes, blossoms);
+    } else {
+      // Vivid glowing cyber corner energy rings inside Iron Cage
+      const padColors = ['#22d3ee', '#f472b6', '#facc15', '#a855f7'];
+      [
+        [-14, -14],
+        [14, -14],
+        [-14, 14],
+        [14, 14],
+      ].forEach(([px, pz], idx) => {
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(1.4, 1.9, 28),
+          new THREE.MeshBasicMaterial({ color: padColors[idx], side: THREE.DoubleSide, transparent: true, opacity: 0.72 }),
+        );
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.set(px, 0.05, pz);
+        this.scene.add(ring);
+      });
+    }
   }
 
   private buildZoneWall() {
@@ -1694,8 +1779,53 @@ export class MatchEngine3D {
     audio.click(640);
   }
 
+  private getAimPrecision(): 'default' | 'scope' | 'full' {
+    if (this.settings.aimPrecision) return this.settings.aimPrecision;
+    return this.settings.aimAssist ? 'default' : 'full';
+  }
+
+  private findAimAssistTarget(range: number, minDot: number, targetYOffset = 1.26) {
+    const camDir = _v2.set(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
+    let bestCos = minDot;
+    let best: { bot: BotActor; dist: number; tx: number; ty: number; tz: number } | null = null;
+    for (const bot of this.bots) {
+      if (!bot.alive || bot.team === 'ally') continue;
+      const tyWorld = bot.y + targetYOffset;
+      const dx = bot.x - this.camera.position.x;
+      const dy = tyWorld - this.camera.position.y;
+      const dz = bot.z - this.camera.position.z;
+      const dist = Math.hypot(dx, dy, dz);
+      if (dist < 1.5 || dist > range) continue;
+      const dot = (dx * camDir.x + dy * camDir.y + dz * camDir.z) / dist;
+      if (dot > bestCos) {
+        bestCos = dot;
+        best = { bot, dist, tx: bot.x, ty: tyWorld, tz: bot.z };
+      }
+    }
+    return best;
+  }
+
   public toggleAds() {
     this.ads = !this.ads;
+    // Free Fire ADS Snap: gently snaps onto nearest hostile chest within ~18° cone
+    if (this.ads && this.getAimPrecision() !== 'full' && !this.activeVehicle) {
+      const slot = this.slots[this.activeSlot];
+      const def = WEAPONS[slot.weapon];
+      const target = this.findAimAssistTarget(def.range, 0.951, 1.26);
+      if (target) {
+        const dx = target.tx - this.px;
+        const dz = target.tz - this.pz;
+        const targetYaw = Math.atan2(dx, dz);
+        let diffYaw = targetYaw - this.yaw;
+        while (diffYaw > Math.PI) diffYaw -= Math.PI * 2;
+        while (diffYaw < -Math.PI) diffYaw += Math.PI * 2;
+        this.yaw += diffYaw * 0.78;
+
+        const horiz = Math.max(Math.hypot(target.tx - this.camera.position.x, target.tz - this.camera.position.z), 0.1);
+        const targetPitch = -Math.atan2(target.ty - this.camera.position.y, horiz);
+        this.pitch = THREE.MathUtils.clamp(THREE.MathUtils.lerp(this.pitch, targetPitch, 0.72), -0.55, 0.68);
+      }
+    }
     audio.click(820);
   }
 
@@ -1756,6 +1886,10 @@ export class MatchEngine3D {
     const sensMult = this.ads ? 0.002 * this.settings.adsSensitivity : 0.0033 * this.settings.sensitivity;
     this.yaw -= dx * sensMult;
     this.pitch = Math.max(-0.55, Math.min(0.68, this.pitch + dy * sensMult));
+    // Track fast upward swipe velocity for authentic Free Fire Drag Headshot!
+    if (dy < -1.2) {
+      this.dragUpVel = Math.min(1.0, this.dragUpVel + (-dy) * 0.055);
+    }
   }
 
   public setFiring(active: boolean) {
@@ -2378,6 +2512,7 @@ export class MatchEngine3D {
 
     this.playerRig.root.position.set(this.px, this.py, this.pz);
     this.playerRig.root.rotation.y = this.yaw;
+    const activeWpDef = WEAPONS[this.slots[this.activeSlot].weapon];
     this.playerRig.updateAnimation({
       dt,
       time: this.elapsed,
@@ -2389,6 +2524,10 @@ export class MatchEngine3D {
       aiming: this.ads || this.firingHeld,
       airborne: !this.grounded,
       recoil: this.recoilAmt,
+      reloading: this.reloading,
+      reloadProgress: this.reloading ? Math.min(1, 1 - this.reloadTimer / (activeWpDef.reloadMs / 1000)) : 0,
+      healing: this.healing,
+      lobbyPose: false,
       hasWeapon: true,
       aimPitch: this.pitch,
     });
@@ -2466,6 +2605,46 @@ export class MatchEngine3D {
         this.firePlayerWeapon();
       }
     }
+
+    // Free Fire Sticky Auto-Aim + Drag Headshot tracking loop
+    this.dragUpVel = Math.max(0, this.dragUpVel - dt * 2.4);
+    const prec = this.getAimPrecision();
+    const magnetOn =
+      !this.activeVehicle &&
+      !this.finished &&
+      this.phase === 'combat' &&
+      (prec === 'default' || (prec === 'scope' && this.ads));
+
+    this.aimLocked = false;
+    this.aimLockHead = false;
+    if (magnetOn) {
+      const activeDef = WEAPONS[this.slots[this.activeSlot].weapon];
+      const useHead = this.dragUpVel > 0.25 && (this.firingHeld || this.ads);
+      const targetYOff = useHead ? 1.66 : 1.26;
+      const minDot = this.ads ? 0.964 : 0.952;
+      const lock = this.findAimAssistTarget(activeDef.range, minDot, targetYOff);
+      if (lock) {
+        this.aimLocked = true;
+        this.aimLockHead = useHead;
+        // Apply gentle sticky camera magnetism strongest while firing or ADS
+        const pullStrength = this.firingHeld ? 9.5 : this.ads ? 6.5 : 2.6;
+        const dx = lock.tx - this.px;
+        const dz = lock.tz - this.pz;
+        const tYaw = Math.atan2(dx, dz);
+        let dYaw = tYaw - this.yaw;
+        while (dYaw > Math.PI) dYaw -= Math.PI * 2;
+        while (dYaw < -Math.PI) dYaw += Math.PI * 2;
+        this.yaw += dYaw * Math.min(1, pullStrength * dt);
+
+        const horiz = Math.max(Math.hypot(lock.tx - this.camera.position.x, lock.tz - this.camera.position.z), 0.1);
+        const tPitch = -Math.atan2(lock.ty - this.camera.position.y, horiz);
+        this.pitch = THREE.MathUtils.clamp(
+          this.pitch + (tPitch - this.pitch) * Math.min(1, pullStrength * 0.85 * dt),
+          -0.55,
+          0.68,
+        );
+      }
+    }
   }
 
   private firePlayerWeapon() {
@@ -2494,28 +2673,17 @@ export class MatchEngine3D {
     const camDir = _v2.set(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
     const aimPoint = _v3.copy(this.camera.position).addScaledVector(camDir, def.range * 0.6);
 
-    // Subtle magnetic Aim Assist toward closest hostile within narrow crosshair cone
-    if (this.settings.aimAssist) {
-      let bestCos = this.ads ? 0.985 : 0.972; // ~10° ADS / ~13.5° hipfire cone
-      let assistPos: { x: number; y: number; z: number } | null = null;
-      for (const bot of this.bots) {
-        if (!bot.alive || bot.team === 'ally') continue;
-        const tx = bot.x - this.camera.position.x;
-        const ty = bot.y + 1.28 - this.camera.position.y;
-        const tz = bot.z - this.camera.position.z;
-        const dist = Math.hypot(tx, ty, tz);
-        if (dist < 1.5 || dist > def.range) continue;
-        const dot = (tx * camDir.x + ty * camDir.y + tz * camDir.z) / dist;
-        if (dot > bestCos) {
-          bestCos = dot;
-          assistPos = { x: bot.x, y: bot.y + 1.28, z: bot.z };
-        }
-      }
-      if (assistPos) {
-        const pull = this.ads ? 0.55 : 0.42;
-        aimPoint.x = THREE.MathUtils.lerp(aimPoint.x, assistPos.x, pull);
-        aimPoint.y = THREE.MathUtils.lerp(aimPoint.y, assistPos.y, pull);
-        aimPoint.z = THREE.MathUtils.lerp(aimPoint.z, assistPos.z, pull);
+    // Authentic Free Fire Bullet Magnetism (respects aimPrecision: default | scope | full + Drag Headshot!)
+    const prec = this.getAimPrecision();
+    const assistActive = prec === 'default' || (prec === 'scope' && this.ads);
+    if (assistActive) {
+      const targetYOff = this.dragUpVel > 0.25 ? 1.66 : 1.26;
+      const lock = this.findAimAssistTarget(def.range, this.ads ? 0.968 : 0.955, targetYOff);
+      if (lock) {
+        const pull = this.ads ? 0.74 : 0.58;
+        aimPoint.x = THREE.MathUtils.lerp(aimPoint.x, lock.tx, pull);
+        aimPoint.y = THREE.MathUtils.lerp(aimPoint.y, lock.ty, pull);
+        aimPoint.z = THREE.MathUtils.lerp(aimPoint.z, lock.tz, pull);
       }
     }
 
@@ -3745,6 +3913,8 @@ export class MatchEngine3D {
       sliding: this.sliding,
       sprinting: this.sprinting,
       pointerLocked: this.pointerLocked,
+      aimLocked: this.aimLocked,
+      aimLockHead: this.aimLockHead,
       hitmarker: this.hitmarker,
       damageFlash: this.damageFlash,
       damageIndicators: [...this.damageIndicators],
