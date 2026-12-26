@@ -36,11 +36,13 @@ export type WeaponId =
   | 'ak47'
   | 'scar'
   | 'groza'
+  | 'famas'
   | 'mp40'
   | 'p90'
   | 'awm'
   | 'kar98k'
   | 'm1887'
+  | 'm1014'
   | 'deagle';
 
 export type WeaponCategory = 'rifle' | 'smg' | 'sniper' | 'shotgun' | 'pistol';
@@ -66,6 +68,9 @@ export interface WeaponDef {
   description: string;
   damage: number;
   headshotMult: number;
+  falloffStart: number; // meters before damage starts tapering off
+  minDamageRatio: number; // lowest multiplier at max range (0.25..0.85)
+  armorPen?: number; // fraction of armor ignored (0..0.5)
   fireRateMs: number;
   range: number;
   reloadMs: number;
@@ -202,6 +207,15 @@ export interface CsBuyItem {
   smoke?: number;
   medkit?: number;
   inhaler?: number;
+}
+
+export interface VendingItemDef {
+  id: string;
+  label: string;
+  cost: number;
+  tag: string;
+  color: string;
+  kind: 'gloo' | 'medkit' | 'supermed' | 'vest3' | 'helm3' | 'awm' | 'uav' | 'frag' | 'chip' | 'revive' | 'bounty';
 }
 
 export type HudControlId =
@@ -357,6 +371,7 @@ export interface PlayerProfile {
   claimedMailIds?: string[];
   guild?: GuildInfo | null;
   equippedWeapon: EquippedWeapon | null;
+  weaponCustom?: Partial<Record<WeaponId, WeaponAttachments>>;
   unlockedSkins: string[];
   ownedItems: string[];
   claimedMissions: string[];
@@ -530,7 +545,7 @@ export interface DamageIndicator {
 export interface MinimapEntity {
   x: number; // -1 to 1 normalized
   z: number; // -1 to 1 normalized
-  type: 'bot' | 'ally' | 'loot' | 'airdrop' | 'firing' | 'gloo' | 'vehicle' | 'deathbox' | 'scan' | 'smoke' | 'barrel';
+  type: 'bot' | 'ally' | 'loot' | 'airdrop' | 'firing' | 'gloo' | 'vehicle' | 'deathbox' | 'scan' | 'smoke' | 'barrel' | 'vending' | 'launchpad' | 'mushroom' | 'footstep' | 'chest' | 'arsenal' | 'bounty';
 }
 
 export type MatchPhase = 'plane' | 'skydive' | 'parachute' | 'combat' | 'buy';
@@ -558,6 +573,7 @@ export interface WeaponSlotHud {
   ammo: number;
   magSize: number;
   reserve: number;
+  chipLv?: 0 | 1 | 2 | 3;
   attachments: WeaponAttachments;
 }
 
@@ -635,6 +651,14 @@ export interface MatchHudState {
   floatingDamages: FloatingDamage[];
   lootPrompt: string | null;
   vehiclePrompt: string | null;
+  ziplinePrompt?: string | null;
+  interactPrompt?: string | null;
+  onZipline?: boolean;
+  reviveCards?: number;
+  arsenalKeys?: number;
+  bountyTarget?: { name: string; distanceM: number; timeLeft: number } | null;
+  redZone?: { x: number; z: number; r: number } | null;
+  blueZone?: { x: number; z: number; r: number } | null;
   vehicle: VehicleHudState | null;
   operatorSkill: {
     id: OperatorSkillId;
@@ -646,6 +670,9 @@ export interface MatchHudState {
     color: string;
   };
   scanActive: boolean;
+  uavTimeLeft?: number;
+  coins: number;
+  vendingNearby?: boolean;
   inSmoke: boolean;
   csState: {
     round: number;

@@ -12,17 +12,21 @@ export function LoadingScreen({ lang = 'en', onDone }: { lang?: LanguageId; onDo
     const start = performance.now();
     const duration = 1400;
     let raf = 0;
+    let doneTimer = 0;
     const step = (now: number) => {
       const pct = Math.min(100, Math.round(((now - start) / duration) * 100));
       setProgress(pct);
       if (pct < 100) {
         raf = requestAnimationFrame(step);
       } else {
-        setTimeout(onDone, 160);
+        doneTimer = window.setTimeout(onDone, 160);
       }
     };
     raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.clearTimeout(doneTimer);
+    };
   }, [onDone]);
 
   return (

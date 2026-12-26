@@ -24,6 +24,8 @@ import {
   SlidersHorizontal,
   Globe,
   BookOpen,
+  RefreshCw,
+  Trash2,
 } from 'lucide-react';
 import {
   AVATARS,
@@ -43,6 +45,8 @@ import { audio } from '../services/audio';
 import { getT } from '../services/i18n';
 import {
   createAdminRedeemCode,
+  deleteAdminRedeemCode,
+  isVerifiedAdminSession,
   listAdminRedeemCodes,
   toggleAdminRedeemCode,
   type RedeemCodeDoc,
@@ -1498,8 +1502,8 @@ export function HubModals({
           </div>
 
           <div className="flex gap-2">
-            {profile.role === 'admin' && (
-              <button onClick={onOpenAdmin} className="flex-1 h-9 tac-card border-[#f5c400]/50 text-xs font-bold flex items-center justify-center gap-1.5 text-[#f5c400]">
+            {(profile.role === 'admin' || isVerifiedAdminSession() || profile.email?.toLowerCase() === 'saominaja@gmail.com') && (
+              <button onClick={onOpenAdmin} className="flex-1 h-9 tac-card border-[#f5c400]/60 bg-[#f5c400]/12 hover:bg-[#f5c400]/22 text-xs font-black flex items-center justify-center gap-1.5 text-[#f5c400] transition-colors">
                 <Shield className="w-3.5 h-3.5" /><span>{t.adminPanel}</span>
               </button>
             )}
@@ -1542,7 +1546,15 @@ function AdminPanelModal({
   const [daysInput, setDaysInput] = useState(7);
   const [codes, setCodes] = useState<RedeemCodeDoc[]>([]);
   const [busy, setBusy] = useState(false);
-  const [statusText, setStatusText] = useState('');
+  const [refreshing, setRefreshing] = useState(false);
+  const [status, setStatus] = useState<{ text: string; tone: 'ok' | 'err' } | null>(null);
+
+  const loadCodes = async () => {
+    setRefreshing(true);
+    const rows = await listAdminRedeemCodes();
+    setCodes(rows);
+    setRefreshing(false);
+  };
 
   useEffect(() => {
     let active = true;
@@ -1558,7 +1570,7 @@ function AdminPanelModal({
     e.preventDefault();
     if (busy) return;
     setBusy(true);
-    setStatusText('');
+    setStatus(null);
     try {
       const created = await createAdminRedeemCode({
         code: codeInput,
@@ -1568,20 +1580,47 @@ function AdminPanelModal({
         expiresInDays: Number(daysInput) || 7,
       });
       setCodes((prev) => [created, ...prev.filter((c) => c.code !== created.code)]);
-      setStatusText(lang === 'id' ? `Kode ${created.code} berhasil dibuat!` : `Code ${created.code} created!`);
+      setStatus({
+        text: lang === 'id' ? `Kode ${created.code} berhasil dibuat!` : `Code ${created.code} created!`,
+        tone: 'ok',
+      });
       audio.victory();
     } catch (err) {
-      setStatusText((err as Error).message || 'Gagal membuat kode.');
+      setStatus({
+        text: (err as Error).message || (lang === 'id' ? 'Gagal membuat kode.' : 'Failed to create code.'),
+        tone: 'err',
+      });
     }
     setBusy(false);
   };
 
   const handleToggle = async (c: RedeemCodeDoc) => {
+    setStatus(null);
     try {
       await toggleAdminRedeemCode(c.code, !c.active);
       setCodes((prev) => prev.map((x) => (x.code === c.code ? { ...x, active: !x.active } : x)));
     } catch {
-      setStatusText(lang === 'id' ? 'Gagal mengubah status kode.' : 'Failed to toggle code.');
+      setStatus({
+        text: lang === 'id' ? 'Gagal mengubah status kode.' : 'Failed to toggle code.',
+        tone: 'err',
+      });
+    }
+  };
+
+  const handleDelete = async (c: RedeemCodeDoc) => {
+    setStatus(null);
+    try {
+      await deleteAdminRedeemCode(c.code);
+      setCodes((prev) => prev.filter((x) => x.code !== c.code));
+      setStatus({
+        text: lang === 'id' ? `Kode ${c.code} dihapus.` : `Code ${c.code} deleted.`,
+        tone: 'ok',
+      });
+    } catch {
+      setStatus({
+        text: lang === 'id' ? 'Gagal menghapus kode.' : 'Failed to delete code.',
+        tone: 'err',
+      });
     }
   };
 
@@ -1594,7 +1633,7 @@ function AdminPanelModal({
             {t.adminPanel}
           </h3>
         </div>
-        <button onClick={onClose} className="w-7 h-7 bg-white/10 hover:bg-white/20 flex items-center justify-center chamfer-sm">
+        <button onClick={onClose} aria-label={t.close} className="w-7 h-7 bg-white/10 hover:bg-white/20 flex items-center justify-center chamfer-sm">
           <X className="w-4 h-4" />
         </button>
       </div>
@@ -1661,7 +1700,11 @@ function AdminPanelModal({
           <button type="submit" disabled={busy} className="w-full h-8 short:h-7 tac-btn-primary text-xs short:text-[10.5px]">
             {busy ? (lang === 'id' ? 'MENYIMPAN...' : 'SAVING...') : (lang === 'id' ? 'TERBITKAN KODE' : 'PUBLISH CODE')}
           </button>
-          {statusText && <p className="text-[10px] text-[#86efac] font-semibold">{statusText}</p>}
+          {status && (
+            <p className={`text-[10px] font-semibold ${status.tone === 'err' ? 'text-[#fca5a5]' : 'text-[#86efac]'}`}>
+              {status.text}
+            </p>
+          )}
 
           <div className="pt-2 border-t border-white/10 grid grid-cols-2 gap-1.5">
             <button type="button" onClick={onAdminBoost} className="h-7 tac-btn-danger text-[9.5px]">MAX LV.99</button>
@@ -1670,33 +1713,63 @@ function AdminPanelModal({
         </form>
 
         <div className="tac-card p-3 short:p-2 flex flex-col gap-1.5 max-h-[260px] short:max-h-[210px] overflow-y-auto">
-          <div className="text-xs short:text-[10px] font-black text-white tracking-wider">
-            {lang === 'id' ? `KODE AKTIF (${codes.length})` : `CODES (${codes.length})`}
+          <div className="flex items-center justify-between">
+            <div className="text-xs short:text-[10px] font-black text-white tracking-wider">
+              {lang === 'id' ? `KODE AKTIF (${codes.length})` : `CODES (${codes.length})`}
+            </div>
+            <button
+              type="button"
+              onClick={loadCodes}
+              disabled={refreshing}
+              aria-label={lang === 'id' ? 'Muat ulang kode' : 'Refresh codes'}
+              className="w-6 h-6 bg-white/10 hover:bg-white/20 flex items-center justify-center chamfer-sm disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3 h-3 text-white/80 ${refreshing ? 'animate-spin' : ''}`} />
+            </button>
           </div>
           {codes.length === 0 ? (
             <p className="text-[10px] text-white/45 py-4 text-center">
               {lang === 'id' ? 'Belum ada kode dinamis.' : 'No dynamic codes yet.'}
             </p>
           ) : (
-            codes.map((c) => (
-              <div key={c.code} className="flex items-center justify-between gap-2 bg-[#090c12] border border-white/10 px-2 py-1.5 chamfer-sm text-[10px]">
-                <div className="min-w-0">
-                  <div className="font-mono font-bold text-white truncate">{c.code}</div>
-                  <div className="text-white/55 font-mono text-[9px]">
-                    +{c.gold}G · +{c.ruby}R · {c.usedCount}/{c.maxUses}
+            codes.map((c) => {
+              const expDate = c.expiresAtMs ? new Date(c.expiresAtMs) : null;
+              const expLabel = expDate
+                ? `${String(expDate.getDate()).padStart(2, '0')}/${String(expDate.getMonth() + 1).padStart(2, '0')}`
+                : '--/--';
+              const isExpired = c.expiresAtMs > 0 && c.expiresAtMs < Date.now();
+              return (
+                <div key={c.code} className="flex items-center justify-between gap-2 bg-[#090c12] border border-white/10 px-2 py-1.5 chamfer-sm text-[10px]">
+                  <div className="min-w-0">
+                    <div className={`font-mono font-bold truncate ${isExpired ? 'text-white/45 line-through' : 'text-white'}`}>
+                      {c.code}
+                    </div>
+                    <div className="text-white/55 font-mono text-[9px] tabular-nums">
+                      +{c.gold}G · +{c.ruby}R · {c.usedCount}/{c.maxUses} · {expLabel}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleToggle(c)}
+                      className={`px-2 py-0.5 font-bold text-[9px] chamfer-sm ${
+                        c.active ? 'bg-[#166534] text-[#bbf7d0]' : 'bg-[#7f1d1d] text-[#fecaca]'
+                      }`}
+                    >
+                      {c.active ? 'ON' : 'OFF'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(c)}
+                      aria-label={lang === 'id' ? `Hapus ${c.code}` : `Delete ${c.code}`}
+                      className="w-5 h-5 bg-[#7f1d1d]/70 hover:bg-[#dc2626] text-white flex items-center justify-center chamfer-sm"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => handleToggle(c)}
-                  className={`px-2 py-0.5 font-bold text-[9px] chamfer-sm shrink-0 ${
-                    c.active ? 'bg-[#166534] text-[#bbf7d0]' : 'bg-[#7f1d1d] text-[#fecaca]'
-                  }`}
-                >
-                  {c.active ? 'ON' : 'OFF'}
-                </button>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       </div>

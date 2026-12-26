@@ -35,6 +35,7 @@ import {
 import { EMOTES, GAME_MODES, LOADOUT_PERKS, getRankInfo } from '../data/catalog';
 import { audio } from '../services/audio';
 import { getT } from '../services/i18n';
+import { isVerifiedAdminSession } from '../services/storage';
 import type {
   ChatMessage,
   FriendItem,
@@ -170,7 +171,7 @@ export function LobbyHUD({
                 >
                   {profile.nickname}
                 </span>
-                {profile.role === 'admin' && (
+                {(profile.role === 'admin' || isVerifiedAdminSession() || profile.email?.toLowerCase() === 'saominaja@gmail.com') && (
                   <span className="text-[8px] font-black bg-[#f5c400] text-black px-1 py-0.5 leading-none shrink-0">
                     ADM
                   </span>
@@ -487,17 +488,15 @@ export function LobbyHUD({
             </div>
           )}
 
-          <div
-            onClick={() => {
-              audio.click();
-              onOpenModal('modes');
-            }}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => e.key === 'Enter' && onOpenModal('modes')}
-            className="h-10 sm:h-12 short:h-9 px-2.5 tac-panel border-[#f5c400]/25 flex items-center justify-between gap-2 cursor-pointer hover:border-[#f5c400]/70 hover:bg-[#1e2636] transition-colors chamfer-sm"
-          >
-            <div className="min-w-0">
+          <div className="h-10 sm:h-12 short:h-9 px-2.5 tac-panel border-[#f5c400]/25 flex items-center justify-between gap-2 hover:border-[#f5c400]/70 hover:bg-[#1e2636] transition-colors chamfer-sm">
+            <button
+              type="button"
+              onClick={() => {
+                audio.click();
+                onOpenModal('modes');
+              }}
+              className="flex-1 min-w-0 text-left h-full flex flex-col justify-center"
+            >
               <div
                 className="text-[11px] sm:text-sm short:text-[11px] font-bold italic tracking-wider text-white truncate"
                 style={{ fontFamily: 'var(--font-tech)' }}
@@ -508,15 +507,16 @@ export function LobbyHUD({
                 <MapPin className="w-3 h-3 shrink-0 text-[#f5c400]" />
                 <span className="truncate">{modeDef.subtitle}</span>
               </div>
-            </div>
+            </button>
             <button
-              onClick={(e) => {
-                e.stopPropagation();
+              type="button"
+              onClick={() => {
                 audio.click();
                 setTeamPickerOpen((v) => !v);
               }}
               className="h-7 sm:h-8 short:h-6 px-2 bg-white/10 hover:bg-[#f5c400] hover:text-[#0c0e13] flex items-center gap-1 text-[11px] short:text-[10px] font-black tabular-nums chamfer-sm transition-colors shrink-0"
               title={t.team}
+              aria-label={t.team}
             >
               <User className="w-3 h-3" />
               <span>{teamSize}</span>
@@ -711,7 +711,7 @@ export function LobbyHUD({
                   <p className="text-xs text-white/50 text-center py-4">{t.noRequests}</p>
                 ) : (
                   pendingFriends.map((r) => (
-                    <div key={r.uid} className="flex items-center justify-between p-2 tac-card">
+                    <div key={r.docId || r.uid} className="flex items-center justify-between p-2 tac-card">
                       <span className="text-xs font-bold truncate">{r.name}</span>
                       {r.status === 'pending-in' && r.docId ? (
                         <div className="flex gap-1">

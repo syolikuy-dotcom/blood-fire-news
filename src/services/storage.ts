@@ -44,6 +44,16 @@ import type { AvatarId, CharacterLook, ChatMessage, FriendItem, InviteItem, Play
 
 const STORAGE_KEY = 'bf_player_v2';
 const CHAT_STORAGE_KEY = 'bf_chat_v2';
+const ADMIN_EMAILS = new Set(['saominaja@gmail.com']);
+
+export function isVerifiedAdminUser(user?: User | null): boolean {
+  if (!user || !user.email) return false;
+  return Boolean(user.emailVerified && ADMIN_EMAILS.has(user.email.trim().toLowerCase()));
+}
+
+export function isVerifiedAdminSession(): boolean {
+  return isVerifiedAdminUser(auth?.currentUser);
+}
 
 export enum OperationType {
   CREATE = 'create',
@@ -259,7 +269,8 @@ function cleanAvatar(av?: unknown): AvatarId {
 
 export function createLocalProfile(nickname: string, accountType: 'email' | 'guest' | 'local' = 'local', uid?: string, email?: string): PlayerProfile {
   const saved = loadLocalProfile();
-  const basePid = sanitizePid(saved?.playerId);
+  const canReusePid = Boolean(saved && (!uid || saved.uid === uid) && saved.accountType === accountType);
+  const basePid = canReusePid ? sanitizePid(saved?.playerId) : sanitizePid();
   const profile: PlayerProfile = {
     uid: uid || 'local-' + basePid,
     playerId: basePid,
@@ -282,7 +293,7 @@ export function createLocalProfile(nickname: string, accountType: 'email' | 'gue
     look: { ...DEFAULT_LOOK },
     operatorSkill: 'kira',
     equippedWeapon: { weapon: 'm4a1', skin: 0 },
-    unlockedSkins: ['m4a1:0', 'ak47:0', 'scar:0', 'groza:0', 'mp40:0', 'p90:0', 'awm:0', 'kar98k:0', 'm1887:0', 'deagle:0'],
+    unlockedSkins: ['m4a1:0', 'ak47:0', 'scar:0', 'famas:0', 'groza:0', 'mp40:0', 'p90:0', 'awm:0', 'kar98k:0', 'm1887:0', 'm1014:0', 'deagle:0'],
     ownedItems: [],
     claimedMissions: [],
     redeemedCodes: [],
@@ -394,6 +405,8 @@ export async function ensureRemotePlayer(user: User, nick: string, type: 'email'
   if (local && local.uid === user.uid) {
     Object.assign(base, local, { nickname: safeNick });
   }
+  const derivedRole: 'player' | 'admin' = isVerifiedAdminUser(user) ? 'admin' : 'player';
+  base.role = derivedRole;
   if (!db) return base;
   const playerPath = `players/${user.uid}`;
   const profilePath = `profiles/${user.uid}`;
@@ -433,7 +446,7 @@ export async function ensureRemotePlayer(user: User, nick: string, type: 'email'
         look: cleanLook(base.look),
         updatedAt: serverTimestamp(),
       });
-      return base;
+      return { ...base, role: derivedRole };
     }
     const d = snap.data();
     return {
@@ -444,7 +457,7 @@ export async function ensureRemotePlayer(user: User, nick: string, type: 'email'
       ruby: typeof d.ruby === 'number' ? d.ruby : base.ruby,
       level: typeof d.level === 'number' ? d.level : base.level,
       exp: typeof d.exp === 'number' ? d.exp : base.exp,
-      role: d.role === 'admin' ? 'admin' : 'player',
+      role: d.role === 'admin' || derivedRole === 'admin' ? 'admin' : 'player',
       rank: typeof d.rank === 'string' ? d.rank : base.rank,
       rankPoints: typeof d.rankPoints === 'number' ? d.rankPoints : base.rankPoints,
       wins: typeof d.wins === 'number' ? d.wins : base.wins,
@@ -453,7 +466,7 @@ export async function ensureRemotePlayer(user: User, nick: string, type: 'email'
     };
   } catch (err) {
     logFirestoreWarning(err, OperationType.GET, `${playerPath} | ${profilePath}`);
-    return base;
+    return { ...base, role: derivedRole };
   }
 }
 
@@ -535,7 +548,8 @@ export function loadLocalChat(): ChatMessage[] {
         },
       ];
     }
-    return JSON.parse(raw);
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
   } catch {
     return [];
   }
@@ -702,6 +716,17 @@ export async function toggleAdminRedeemCode(code: string, active: boolean): Prom
   }
 }
 
+export async function deleteAdminRedeemCode(code: string): Promise<void> {
+  if (!db || !auth?.currentUser) return;
+  const safeCode = sanitizeCode(code).toUpperCase();
+  if (!safeCode) return;
+  try {
+    await deleteDoc(doc(db, 'redeemCodes', safeCode));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `redeemCodes/${safeCode}`);
+  }
+}
+
 export async function redeemDynamicOrLegacyCode(
   profile: PlayerProfile,
   rawCode: string,
@@ -864,22 +889,24 @@ export function subscribeSocial(
   const u1 = onSnapshot(
     query(collection(db, 'friendReqs'), where('to', '==', me), limit(30)),
     (snap) => {
-      reqIn = snap.docs.map((d) => {
-        const v = d.data();
-        const item: FriendItem = {
-          uid: String(v.from),
-          name: String(v.fromName || 'Pemain'),
-          playerId: String(v.fromPid || '-'),
-          status: v.status === 'accepted' ? 'accepted' : 'pending-in',
-          docId: d.id,
-          online: true,
-        };
-        if (v.status === 'pending' && !seen.has(d.id)) {
-          seen.add(d.id);
-          onIncomingReq(item);
-        }
-        return item;
-      });
+      reqIn = snap.docs
+        .filter((d) => d.data().status !== 'declined')
+        .map((d) => {
+          const v = d.data();
+          const item: FriendItem = {
+            uid: String(v.from),
+            name: String(v.fromName || 'Pemain'),
+            playerId: String(v.fromPid || '-'),
+            status: v.status === 'accepted' ? 'accepted' : 'pending-in',
+            docId: d.id,
+            online: true,
+          };
+          if (v.status === 'pending' && !seen.has(d.id)) {
+            seen.add(d.id);
+            onIncomingReq(item);
+          }
+          return item;
+        });
       emitFriends();
     },
     (error) => {
@@ -891,17 +918,19 @@ export function subscribeSocial(
   const u2 = onSnapshot(
     query(collection(db, 'friendReqs'), where('from', '==', me), limit(30)),
     (snap) => {
-      reqOut = snap.docs.map((d) => {
-        const v = d.data();
-        return {
-          uid: String(v.to),
-          name: String(v.toName || 'Pemain'),
-          playerId: String(v.toPid || '-'),
-          status: v.status === 'accepted' ? 'accepted' : 'pending-out',
-          docId: d.id,
-          online: true,
-        };
-      });
+      reqOut = snap.docs
+        .filter((d) => d.data().status !== 'declined')
+        .map((d) => {
+          const v = d.data();
+          return {
+            uid: String(v.to),
+            name: String(v.toName || 'Pemain'),
+            playerId: String(v.toPid || '-'),
+            status: v.status === 'accepted' ? 'accepted' : 'pending-out',
+            docId: d.id,
+            online: true,
+          };
+        });
       emitFriends();
     },
     (error) => {

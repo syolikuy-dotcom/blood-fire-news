@@ -15,8 +15,13 @@ import {
   Wrench,
   SlidersHorizontal,
   Globe,
+  Store,
+  Smile,
+  Radar,
+  Radio,
+  Coins,
 } from 'lucide-react';
-import { CS_BUY_ITEMS, DEFAULT_HUD_PRESETS } from '../data/catalog';
+import { CS_BUY_ITEMS, DEFAULT_HUD_PRESETS, FF_VENDING_ITEMS } from '../data/catalog';
 import { getT } from '../services/i18n';
 import type { GameSettings, MatchHudState } from '../types/game';
 import { TacticalIcon, WeaponSilhouette } from './Icons';
@@ -44,10 +49,15 @@ interface MatchHUDProps {
   onActivateSkill: () => void;
   onPickupLoot: () => void;
   onToggleVehicle: () => void;
+  onToggleZipline?: () => void;
+  onInteractSpecial?: () => void;
+  onQuickCallout?: (text: string) => void;
   onSwitchWeapon: (slot: number) => void;
   onSetWaypoint: (normX: number, normZ: number) => void;
   onClearWaypoint: () => void;
   onBuyCsItem: (id: string) => void;
+  onBuyVendingItem: (id: string) => void;
+  onTriggerEmote: (emoteId?: number) => void;
   onSkipBuyPhase: () => void;
   onTogglePause: () => void;
   onReplay: () => void;
@@ -90,10 +100,15 @@ export function MatchHUD({
   onActivateSkill,
   onPickupLoot,
   onToggleVehicle,
+  onToggleZipline,
+  onInteractSpecial,
+  onQuickCallout,
   onSwitchWeapon,
   onSetWaypoint,
   onClearWaypoint,
   onBuyCsItem,
+  onBuyVendingItem,
+  onTriggerEmote,
   onSkipBuyPhase,
   onTogglePause,
   onReplay,
@@ -108,12 +123,16 @@ export function MatchHUD({
   const joyRef = useRef<HTMLDivElement>(null);
   const knobRef = useRef<HTMLDivElement>(null);
   const joyOrigin = useRef<{ x: number; y: number } | null>(null);
+  const joyPointerId = useRef<number | null>(null);
   const aimTouch = useRef<{ id: number; x: number; y: number } | null>(null);
   const fireDrag = useRef<{ id: number; x: number; y: number } | null>(null);
 
   const [sprintLocked, setSprintLocked] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
   const [bagOpen, setBagOpen] = useState(false);
+  const [vendingOpen, setVendingOpen] = useState(false);
+  const [emoteIdx, setEmoteIdx] = useState(0);
+  const [radioOpen, setRadioOpen] = useState(false);
   const [isTouch, setIsTouch] = useState<boolean>(() =>
     typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)').matches || navigator.maxTouchPoints > 0),
   );
@@ -138,11 +157,18 @@ export function MatchHUD({
         e.preventDefault();
         setMapOpen((v) => !v);
         setBagOpen(false);
+        setVendingOpen(false);
       } else if (e.code === 'KeyB') {
         setBagOpen((v) => !v);
         setMapOpen(false);
+        setVendingOpen(false);
       } else if (e.code === 'KeyN') {
         setMapOpen((v) => !v);
+        setVendingOpen(false);
+      } else if (e.code === 'Escape') {
+        setMapOpen(false);
+        setBagOpen(false);
+        setVendingOpen(false);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -153,21 +179,29 @@ export function MatchHUD({
   const joyScale = hudLayout.joystick.size || 1;
 
   const handleJoyStart = (e: React.PointerEvent) => {
+    if (joyPointerId.current !== null && joyPointerId.current !== e.pointerId) return;
     e.stopPropagation();
     const el = joyRef.current;
     if (!el) return;
-    el.setPointerCapture(e.pointerId);
+    joyPointerId.current = e.pointerId;
+    try {
+      el.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore unsupported capture
+    }
     const rect = el.getBoundingClientRect();
     joyOrigin.current = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
     updateJoy(e.clientX, e.clientY);
   };
   const handleJoyMove = (e: React.PointerEvent) => {
-    if (!joyOrigin.current) return;
+    if (!joyOrigin.current || joyPointerId.current !== e.pointerId) return;
     e.stopPropagation();
     updateJoy(e.clientX, e.clientY);
   };
   const handleJoyEnd = (e: React.PointerEvent) => {
+    if (joyPointerId.current !== null && joyPointerId.current !== e.pointerId) return;
     e.stopPropagation();
+    joyPointerId.current = null;
     joyOrigin.current = null;
     setSprintLocked(false);
     if (knobRef.current) knobRef.current.style.transform = 'translate(-50%, -50%)';
@@ -243,6 +277,19 @@ export function MatchHUD({
   const armorPct = Math.max(0, Math.min(100, (hud.armor / hud.maxArmor) * 100));
   // -Z is North (0°), +X is East (90°), +Z is South (180°), -X is West (270°)
   const headingDeg = (((180 - (hud.playerYaw * 180) / Math.PI) % 360) + 360) % 360;
+  const zdx = hud.targetZoneNormX - hud.playerNormX;
+  const zdz = hud.targetZoneNormZ - hud.playerNormZ;
+  const zDist = Math.hypot(zdx, zdz);
+  const targetZoneR = Math.max(0.04, hud.targetZoneNormR);
+  const safeZoneGuide =
+    hud.modeId !== 'training' && !hud.csState && zDist > targetZoneR + 0.015
+      ? {
+          x1: hud.playerNormX,
+          y1: hud.playerNormZ,
+          x2: hud.targetZoneNormX - (zdx / zDist) * targetZoneR,
+          y2: hud.targetZoneNormZ - (zdz / zDist) * targetZoneR,
+        }
+      : null;
 
   const formatTime = (s: number) => {
     if (hud.modeId === 'training') return isId ? 'BEBAS' : 'FREE';
@@ -388,9 +435,20 @@ export function MatchHUD({
             {hud.waypoint && (
               <span className="text-[#f5c400]">PIN {hud.waypoint.distanceM}m</span>
             )}
+            {hud.bountyTarget && (
+              <span className="text-[#ff5252] font-black animate-pulse">
+                BOUNTY {hud.bountyTarget.distanceM}m ({hud.bountyTarget.timeLeft}s)
+              </span>
+            )}
             {hud.modeId !== 'training' && (
               <span className={hud.zoneShrinking ? 'text-[#ff6a6a]' : 'text-[#19d8ff]'}>
                 Z{hud.zonePhase} · {hud.zoneShrinking ? (isId ? 'KECIL' : 'SHRINK') : (isId ? 'AMAN' : 'SAFE')} {formatTime(hud.zoneTimer)}
+              </span>
+            )}
+            {(hud.uavTimeLeft || 0) > 0 && (
+              <span className="flex items-center gap-0.5 text-[#c084fc] font-black">
+                <Radar className="w-2.5 h-2.5 animate-pulse" />
+                UAV {Math.ceil(hud.uavTimeLeft || 0)}s
               </span>
             )}
           </div>
@@ -584,9 +642,25 @@ export function MatchHUD({
         </div>
       )}
 
-      {/* Interactive Loot / Vehicle Prompt */}
-      {!hud.paused && !hud.finished && hud.phase === 'combat' && (hud.lootPrompt || hud.vehiclePrompt) && (
-        <div className="absolute top-[63%] short:bottom-[86px] short:top-auto left-1/2 -translate-x-1/2 flex items-center gap-1.5 pointer-events-auto z-10">
+      {/* Interactive Loot / Vehicle / Zipline / Chest / Arsenal / Vending Prompt */}
+      {!hud.paused && !hud.finished && hud.phase === 'combat' && (hud.lootPrompt || hud.vehiclePrompt || hud.ziplinePrompt || hud.interactPrompt || (hud.vendingNearby && !hud.csState)) && (
+        <div className="absolute top-[63%] short:bottom-[86px] short:top-auto left-1/2 -translate-x-1/2 flex items-center gap-1.5 pointer-events-auto z-10 flex-wrap justify-center">
+          {hud.interactPrompt && onInteractSpecial && (
+            <button
+              onClick={onInteractSpecial}
+              className="px-3 py-1 tac-card border-[#c084fc] bg-[#211033]/92 text-[11px] short:text-[10px] font-black text-[#e9d5ff] hover:bg-[#c084fc] hover:text-[#111] transition-colors whitespace-nowrap"
+            >
+              {hud.interactPrompt}
+            </button>
+          )}
+          {hud.ziplinePrompt && onToggleZipline && (
+            <button
+              onClick={onToggleZipline}
+              className="px-3 py-1 tac-card border-[#facc15] bg-[#2a2208]/90 text-[11px] short:text-[10px] font-black text-[#facc15] hover:bg-[#facc15] hover:text-[#111] transition-colors whitespace-nowrap"
+            >
+              {hud.ziplinePrompt}
+            </button>
+          )}
           {hud.lootPrompt && (
             <button
               onClick={onPickupLoot}
@@ -602,6 +676,15 @@ export function MatchHUD({
             >
               <Car className="w-3.5 h-3.5" />
               <span>{hud.vehiclePrompt}</span>
+            </button>
+          )}
+          {hud.vendingNearby && !hud.csState && (
+            <button
+              onClick={() => { setVendingOpen(true); setBagOpen(false); setMapOpen(false); }}
+              className="px-3 py-1 tac-card border-[#22d3ee] text-[11px] short:text-[10px] font-black text-[#22d3ee] hover:bg-[#22d3ee] hover:text-[#111] flex items-center gap-1 whitespace-nowrap"
+            >
+              <Store className="w-3.5 h-3.5" />
+              <span>{isId ? 'VENDING SHOP' : 'VENDING'}</span>
             </button>
           )}
         </div>
@@ -645,35 +728,98 @@ export function MatchHUD({
           <circle
             cx={hud.targetZoneNormX}
             cy={hud.targetZoneNormZ}
-            r={Math.max(0.04, hud.targetZoneNormR)}
+            r={targetZoneR}
             fill="none"
-            stroke="rgba(255,255,255,0.55)"
-            strokeDasharray="0.08 0.08"
+            stroke="rgba(255,255,255,0.68)"
+            strokeDasharray="0.08 0.07"
             strokeWidth="0.025"
           />
+          {hud.blueZone && (
+            <circle
+              cx={hud.blueZone.x}
+              cy={hud.blueZone.z}
+              r={Math.max(0.08, hud.blueZone.r)}
+              fill="rgba(56,189,248,0.22)"
+              stroke="#38bdf8"
+              strokeWidth="0.028"
+            />
+          )}
+          {hud.redZone && (
+            <circle
+              cx={hud.redZone.x}
+              cy={hud.redZone.z}
+              r={Math.max(0.08, hud.redZone.r)}
+              fill="rgba(239,68,68,0.28)"
+              stroke="#ff3b3b"
+              strokeWidth="0.032"
+            />
+          )}
+          {safeZoneGuide && (
+            <line
+              x1={safeZoneGuide.x1}
+              y1={safeZoneGuide.y1}
+              x2={safeZoneGuide.x2}
+              y2={safeZoneGuide.y2}
+              stroke="rgba(255,255,255,0.9)"
+              strokeWidth="0.028"
+              strokeDasharray="0.06 0.05"
+            />
+          )}
           {hud.minimapEntities.map((ent, idx) => (
             <circle
               key={idx}
               cx={ent.x}
               cy={ent.z}
-              r={ent.type === 'airdrop' ? 0.085 : ent.type === 'firing' || ent.type === 'scan' ? 0.075 : ent.type === 'vehicle' ? 0.06 : 0.045}
-              fill={
-                ent.type === 'ally'
-                  ? '#38bdf8'
-                  : ent.type === 'airdrop'
-                    ? '#f5c400'
-                    : ent.type === 'gloo'
-                      ? '#22d3ee'
-                      : ent.type === 'vehicle'
-                        ? '#a3e635'
-                        : ent.type === 'deathbox'
-                          ? '#fbbf24'
-                          : ent.type === 'scan'
-                            ? '#c084fc'
-                            : ent.type === 'firing'
-                              ? '#ff2b2b'
-                              : 'rgba(239,68,68,0.65)'
+              r={
+                ent.type === 'bounty'
+                  ? 0.095
+                  : ent.type === 'airdrop' || ent.type === 'arsenal'
+                    ? 0.085
+                    : ent.type === 'firing' || ent.type === 'scan' || ent.type === 'chest'
+                      ? 0.075
+                      : ent.type === 'footstep'
+                        ? 0.068
+                        : ent.type === 'vending'
+                          ? 0.065
+                          : ent.type === 'vehicle'
+                            ? 0.06
+                            : ent.type === 'launchpad'
+                              ? 0.055
+                              : 0.045
               }
+              fill={
+                ent.type === 'bounty'
+                  ? '#ff2b2b'
+                  : ent.type === 'ally'
+                    ? '#38bdf8'
+                    : ent.type === 'airdrop'
+                      ? '#f5c400'
+                      : ent.type === 'arsenal'
+                        ? '#fde047'
+                        : ent.type === 'chest'
+                          ? '#a855f7'
+                          : ent.type === 'gloo' || ent.type === 'vending'
+                            ? '#22d3ee'
+                            : ent.type === 'launchpad'
+                              ? '#facc15'
+                              : ent.type === 'mushroom'
+                                ? '#4ade80'
+                                : ent.type === 'vehicle'
+                                  ? '#a3e635'
+                                  : ent.type === 'deathbox'
+                                    ? '#fbbf24'
+                                    : ent.type === 'scan'
+                                      ? '#c084fc'
+                                      : ent.type === 'footstep'
+                                        ? '#fb923c'
+                                        : ent.type === 'firing'
+                                          ? '#ff2b2b'
+                                          : 'rgba(239,68,68,0.65)'
+              }
+              stroke={ent.type === 'bounty' ? '#fff' : undefined}
+              strokeWidth={ent.type === 'bounty' ? 0.025 : undefined}
+              className={ent.type === 'bounty' ? 'animate-pulse' : undefined}
+              opacity={ent.type === 'footstep' ? 0.85 : 1}
             />
           ))}
           {hud.waypoint && (
@@ -707,10 +853,35 @@ export function MatchHUD({
 
       {/* Top-Right Counters & Tactical Buttons */}
       <div className="absolute top-2 right-2 sm:top-4 sm:right-4 short:top-1.5 short:right-2 flex items-center gap-1 sm:gap-1.5 pointer-events-auto">
-        <div className="h-8 sm:h-9 short:h-7 px-2 sm:px-3 short:px-2 tac-panel flex items-center gap-1.5 sm:gap-3 short:gap-1.5 text-[10px] sm:text-xs short:text-[10px] font-black tabular-nums whitespace-nowrap">
+        <div className="h-8 sm:h-9 short:h-7 px-2 sm:px-3 short:px-2 tac-panel flex items-center gap-1.5 sm:gap-2.5 short:gap-1.5 text-[10px] sm:text-xs short:text-[10px] font-black tabular-nums whitespace-nowrap">
           <span>{isId ? 'SISA' : 'A'} <span className="text-[#f5c400]">{hud.alive}</span></span>
           <span className="text-white/25">|</span>
           <span>K <span className="text-[#ef4444]">{hud.kills}</span></span>
+          {!hud.csState && (
+            <>
+              <span className="text-white/25">|</span>
+              <span className="flex items-center gap-0.5 text-[#facc15]" title="FF Coins">
+                <Coins className="w-3 h-3 short:w-2.5 short:h-2.5" />
+                {hud.coins}
+              </span>
+              {(hud.reviveCards || 0) > 0 && (
+                <>
+                  <span className="text-white/25">|</span>
+                  <span className="text-[#f43f5e] font-black" title={isId ? 'Kartu Revive Mandiri' : 'Self-Revive Card'}>
+                    REV {hud.reviveCards}
+                  </span>
+                </>
+              )}
+              {(hud.arsenalKeys || 0) > 0 && (
+                <>
+                  <span className="text-white/25">|</span>
+                  <span className="text-[#c084fc] font-black" title={isId ? 'Kunci Arsenal' : 'Arsenal Key'}>
+                    KEY {hud.arsenalKeys}
+                  </span>
+                </>
+              )}
+            </>
+          )}
           {settings.showFps && (
             <>
               <span className="text-white/25">|</span>
@@ -718,8 +889,69 @@ export function MatchHUD({
             </>
           )}
         </div>
+        {!hud.csState && hud.phase === 'combat' && !hud.finished && (
+          <button
+            onClick={() => { setVendingOpen((v) => !v); setBagOpen(false); setMapOpen(false); }}
+            aria-label={isId ? 'Toko Vending' : 'Vending Shop'}
+            className={`w-8 h-8 sm:w-9 sm:h-9 short:w-7 short:h-7 tac-card flex items-center justify-center transition-colors ${
+              vendingOpen || hud.vendingNearby
+                ? 'border-[#22d3ee] text-[#22d3ee]'
+                : 'hover:border-[#22d3ee] text-white'
+            }`}
+            title={isId ? 'Toko Koin FF' : 'FF Coin Shop'}
+          >
+            <Store className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+          </button>
+        )}
+        {hud.phase === 'combat' && !hud.finished && onQuickCallout && (
+          <div className="relative">
+            <button
+              onClick={() => { setRadioOpen((v) => !v); setVendingOpen(false); setBagOpen(false); setMapOpen(false); }}
+              aria-label={isId ? 'Pesan Radio Cepat' : 'Quick Radio'}
+              className={`w-8 h-8 sm:w-9 sm:h-9 short:w-7 short:h-7 tac-card flex items-center justify-center transition-colors ${
+                radioOpen ? 'border-[#38bdf8] text-[#38bdf8]' : 'hover:border-[#38bdf8] text-white'
+              }`}
+              title={isId ? 'Radio Cepat' : 'Quick Callouts'}
+            >
+              <Radio className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+            </button>
+            {radioOpen && (
+              <div className="absolute right-0 top-9 short:top-8 w-40 tac-panel-accent p-1.5 flex flex-col gap-1 z-50 shadow-2xl">
+                {(isId
+                  ? ['Musuh di depan!', 'Ayo ke Zona!', 'Loot bagus di sini!', 'Pasang Gloo Wall!', 'Ayo Serang!', 'Gas Booyah!']
+                  : ['Enemy Ahead!', 'Move to Zone!', 'Good Loot Here!', 'Gloo Wall Up!', 'Push Now!', 'Let\'s Booyah!']
+                ).map((msg) => (
+                  <button
+                    key={msg}
+                    onClick={() => {
+                      onQuickCallout(msg);
+                      setRadioOpen(false);
+                    }}
+                    className="px-2 py-1 text-left text-[10px] font-bold bg-white/5 hover:bg-[#38bdf8] hover:text-[#111] transition-colors chamfer-sm whitespace-nowrap"
+                  >
+                    {msg}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+        {hud.phase === 'combat' && !hud.finished && !hud.vehicle && (
+          <button
+            onClick={() => {
+              const next = (emoteIdx + 1) % 4;
+              setEmoteIdx(next);
+              onTriggerEmote(next);
+            }}
+            aria-label="Emote"
+            className="w-8 h-8 sm:w-9 sm:h-9 short:w-7 short:h-7 tac-card hover:border-[#f5c400] flex items-center justify-center text-white"
+            title={isId ? 'Emote' : 'Emote'}
+          >
+            <Smile className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+          </button>
+        )}
         <button
-          onClick={() => { setBagOpen((v) => !v); setMapOpen(false); }}
+          onClick={() => { setBagOpen((v) => !v); setMapOpen(false); setVendingOpen(false); }}
           aria-label={t.backpack}
           className="w-8 h-8 sm:w-9 sm:h-9 short:w-7 short:h-7 tac-card hover:border-[#f5c400] flex items-center justify-center text-white"
           title={`${t.backpack} (B)`}
@@ -1115,7 +1347,14 @@ export function MatchHUD({
                   <WeaponSilhouette weaponId={s.weapon} skinId={s.skin} />
                 </div>
                 <div className="text-left sm:text-right short:text-center leading-tight min-w-0 w-full">
-                  <div className="text-[9px] sm:text-[10px] short:text-[8.5px] font-black truncate">{s.name}</div>
+                  <div className="text-[9px] sm:text-[10px] short:text-[8.5px] font-black truncate flex items-center sm:justify-end short:justify-center gap-1">
+                    <span className="truncate">{s.name}</span>
+                    {(s.chipLv || 0) > 0 && (
+                      <span className="text-[7.5px] px-1 bg-[#facc15] text-[#111] font-black shrink-0 leading-tight">
+                        L{s.chipLv}
+                      </span>
+                    )}
+                  </div>
                   <div className="text-[9px] sm:text-[10px] short:text-[8.5px] font-mono tabular-nums text-[#f5c400]">
                     {s.ammo}/{s.reserve}
                   </div>
@@ -1256,7 +1495,7 @@ export function MatchHUD({
                     {t.clearPin}
                   </button>
                 )}
-                <button onClick={() => setMapOpen(false)} className="text-white/70 hover:text-white">
+                <button onClick={() => setMapOpen(false)} aria-label={t.close} className="text-white/70 hover:text-white">
                   <X className="w-5 h-5" />
                 </button>
               </div>
@@ -1287,12 +1526,44 @@ export function MatchHUD({
                 <circle
                   cx={hud.targetZoneNormX}
                   cy={hud.targetZoneNormZ}
-                  r={Math.max(0.04, hud.targetZoneNormR)}
+                  r={targetZoneR}
                   fill="none"
                   stroke="#ffffff"
                   strokeDasharray="0.04 0.03"
                   strokeWidth="0.012"
                 />
+                {hud.blueZone && (
+                  <circle
+                    cx={hud.blueZone.x}
+                    cy={hud.blueZone.z}
+                    r={Math.max(0.08, hud.blueZone.r)}
+                    fill="rgba(56,189,248,0.22)"
+                    stroke="#38bdf8"
+                    strokeWidth="0.016"
+                  />
+                )}
+                {hud.redZone && (
+                  <circle
+                    cx={hud.redZone.x}
+                    cy={hud.redZone.z}
+                    r={Math.max(0.08, hud.redZone.r)}
+                    fill="rgba(239,68,68,0.28)"
+                    stroke="#ff3b3b"
+                    strokeWidth="0.018"
+                  />
+                )}
+                {safeZoneGuide && (
+                  <line
+                    x1={safeZoneGuide.x1}
+                    y1={safeZoneGuide.y1}
+                    x2={safeZoneGuide.x2}
+                    y2={safeZoneGuide.y2}
+                    stroke="#ffffff"
+                    strokeWidth="0.014"
+                    strokeDasharray="0.035 0.025"
+                    opacity="0.92"
+                  />
+                )}
                 {hud.pois.map((poi) => (
                   <g key={poi.name}>
                     <circle
@@ -1318,20 +1589,54 @@ export function MatchHUD({
                     key={idx}
                     cx={ent.x}
                     cy={ent.z}
-                    r={ent.type === 'airdrop' ? 0.035 : ent.type === 'vehicle' ? 0.025 : 0.022}
-                    fill={
-                      ent.type === 'ally'
-                        ? '#38bdf8'
-                        : ent.type === 'airdrop'
-                          ? '#f5c400'
-                          : ent.type === 'vehicle'
-                            ? '#a3e635'
-                            : ent.type === 'deathbox'
-                              ? '#fbbf24'
-                              : ent.type === 'scan'
-                                ? '#c084fc'
-                                : '#ef4444'
+                    r={
+                      ent.type === 'bounty'
+                        ? 0.042
+                        : ent.type === 'airdrop' || ent.type === 'arsenal'
+                          ? 0.036
+                          : ent.type === 'chest'
+                            ? 0.03
+                            : ent.type === 'vending' || ent.type === 'vehicle'
+                              ? 0.025
+                              : ent.type === 'footstep'
+                                ? 0.026
+                                : ent.type === 'launchpad'
+                                  ? 0.022
+                                  : ent.type === 'mushroom'
+                                    ? 0.018
+                                    : 0.022
                     }
+                    fill={
+                      ent.type === 'bounty'
+                        ? '#ff2b2b'
+                        : ent.type === 'ally'
+                          ? '#38bdf8'
+                          : ent.type === 'airdrop'
+                            ? '#f5c400'
+                            : ent.type === 'arsenal'
+                              ? '#fde047'
+                              : ent.type === 'chest'
+                                ? '#a855f7'
+                                : ent.type === 'vending' || ent.type === 'gloo'
+                                  ? '#22d3ee'
+                                  : ent.type === 'launchpad'
+                                    ? '#facc15'
+                                    : ent.type === 'mushroom'
+                                      ? '#4ade80'
+                                      : ent.type === 'vehicle'
+                                        ? '#a3e635'
+                                        : ent.type === 'deathbox'
+                                          ? '#fbbf24'
+                                          : ent.type === 'scan'
+                                            ? '#c084fc'
+                                            : ent.type === 'footstep'
+                                              ? '#fb923c'
+                                              : '#ef4444'
+                    }
+                    stroke={ent.type === 'bounty' ? '#fff' : undefined}
+                    strokeWidth={ent.type === 'bounty' ? 0.012 : undefined}
+                    className={ent.type === 'bounty' ? 'animate-pulse' : undefined}
+                    opacity={ent.type === 'footstep' ? 0.85 : 1}
                   />
                 ))}
                 {hud.waypoint && (
@@ -1343,8 +1648,12 @@ export function MatchHUD({
               </svg>
             </div>
             <div className="mt-2.5 flex items-center justify-between text-[10px] text-white/65 gap-2 flex-wrap">
-              <span>{isId ? 'Zona' : 'Zone'} {hud.zonePhase} ({hud.zoneRadius}m) · {hud.zoneTargetRadius}m</span>
-              <span>{isId ? 'Hijau = Kendaraan · Kuning = Airdrop · Merah = Musuh' : 'Green = Vehicle · Gold = Airdrop · Red = Enemy'}</span>
+              <span>{isId ? 'Zona' : 'Zone'} {hud.zonePhase} ({hud.zoneRadius}m) → {hud.zoneTargetRadius}m</span>
+              <span>
+                {isId
+                  ? 'Biru Area = Loot Tinggi · Merah = Bahaya · Ungu = War Chest · Emas = Arsenal'
+                  : 'Blue Zone = High Loot · Red = Danger · Purple = Chest · Gold = Arsenal'}
+              </span>
             </div>
           </div>
         </div>
@@ -1355,13 +1664,20 @@ export function MatchHUD({
         <div className="absolute right-2 top-11 short:top-10 z-40 w-64 sm:w-72 max-h-[calc(100dvh-56px)] overflow-y-auto tac-panel-accent p-2.5 sm:p-3.5 shadow-2xl pointer-events-auto">
           <div className="flex items-center justify-between mb-2.5">
             <h4 className="text-xs font-black italic text-[#f5c400] tracking-wider" style={{ fontFamily: 'var(--font-tech)' }}>{t.backpack}</h4>
-            <button onClick={() => setBagOpen(false)} className="text-white/60 hover:text-white"><X className="w-4 h-4" /></button>
+            <button onClick={() => setBagOpen(false)} aria-label={t.close} className="text-white/60 hover:text-white"><X className="w-4 h-4" /></button>
           </div>
           <div className="space-y-2 mb-3">
             {hud.slots.map((s, i) => (
               <div key={i} className={`p-2 border ${i === hud.activeSlot ? 'border-[#f5c400] bg-[#1a1812]' : 'border-white/10 bg-[#141720]'}`}>
                 <div className="flex justify-between text-xs font-black">
-                  <span>{s.name}</span>
+                  <span className="flex items-center gap-1.5">
+                    <span>{s.name}</span>
+                    {(s.chipLv || 0) > 0 && (
+                      <span className="text-[9px] px-1 bg-[#facc15] text-[#111] font-black">
+                        CHIP LV.{s.chipLv}
+                      </span>
+                    )}
+                  </span>
                   <span className="font-mono text-[#f5c400] tabular-nums">{s.ammo}/{s.reserve}</span>
                 </div>
                 <div className="mt-1 text-[10px] text-white/60 font-mono">
@@ -1392,6 +1708,55 @@ export function MatchHUD({
               <Wrench className="w-3.5 h-3.5 text-[#38bdf8]" />
               <span>Rep {hud.repairKits}</span>
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* In-Match Free Fire Vending Machine Shop Drawer */}
+      {vendingOpen && !hud.csState && !hud.finished && (
+        <div className="absolute right-2 top-11 short:top-10 z-40 w-68 sm:w-80 max-h-[calc(100dvh-56px)] overflow-y-auto tac-panel-accent p-2.5 sm:p-3 shadow-2xl pointer-events-auto">
+          <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center gap-1.5">
+              <Store className="w-4 h-4 text-[#22d3ee]" />
+              <h4 className="text-xs font-black italic text-[#22d3ee] tracking-wider" style={{ fontFamily: 'var(--font-tech)' }}>
+                {isId ? 'VENDING SHOP' : 'VENDING SHOP'}
+              </h4>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="flex items-center gap-0.5 text-[11px] font-mono font-black text-[#facc15] tabular-nums">
+                <Coins className="w-3 h-3" />
+                {hud.coins}
+              </span>
+              <button onClick={() => setVendingOpen(false)} aria-label={t.close} className="text-white/60 hover:text-white">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-1.5">
+            {FF_VENDING_ITEMS.map((item) => {
+              const canAfford = hud.coins >= item.cost;
+              return (
+                <button
+                  key={item.id}
+                  disabled={!canAfford}
+                  onClick={() => onBuyVendingItem(item.id)}
+                  className={`p-2 short:p-1.5 tac-card text-left transition-colors ${
+                    canAfford ? 'hover:border-[#22d3ee]' : 'opacity-45 cursor-not-allowed'
+                  }`}
+                >
+                  <div className="text-[8.5px] font-black tracking-wider" style={{ color: item.color }}>
+                    {item.tag}
+                  </div>
+                  <div className="text-[10.5px] short:text-[9.5px] font-black text-white truncate">
+                    {item.label}
+                  </div>
+                  <div className="mt-0.5 flex items-center gap-0.5 text-[10px] font-mono font-bold text-[#facc15] tabular-nums">
+                    <Coins className="w-2.5 h-2.5" />
+                    {item.cost}
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </div>
       )}

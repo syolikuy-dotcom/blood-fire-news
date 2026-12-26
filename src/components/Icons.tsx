@@ -169,6 +169,24 @@ export function WeaponSilhouette({
           <path d="M72 46h28l-10 28H64z" fill={body} />
           <rect x="102" y="46" width="28" height="12" fill="none" stroke={metal} strokeWidth="4" />
         </g>
+      ) : weaponId === 'famas' ? (
+        <g stroke="#08090c" strokeWidth="2.5" strokeLinejoin="round">
+          <rect x="26" y="26" width="118" height="19" rx="3" fill={metal} />
+          <path d="M52 26V14h82v12H52zm12-8h58v8H64v-8z" fill={accent} />
+          <rect x="144" y="30" width="54" height="7" fill="#181a1f" />
+          <rect x="196" y="27" width="14" height="13" fill={accent} />
+          <path d="M46 45h18l-6 27h-14z" fill={body} />
+          <path d="M108 45h16l-4 22h-12z" fill={body} />
+        </g>
+      ) : weaponId === 'm1014' ? (
+        <g stroke="#08090c" strokeWidth="2.5" strokeLinejoin="round">
+          <path d="M10 34l44-7 4 21-28 8q-14 0-20-8z" fill={body} />
+          <rect x="54" y="25" width="70" height="16" fill={metal} />
+          <rect x="124" y="26" width="96" height="8" fill="#181a1f" />
+          <rect x="124" y="35" width="84" height="6" fill={accent} />
+          <rect x="134" y="34" width="38" height="12" fill={body} />
+          <path d="M68 41h16l-4 23h-12z" fill={body} />
+        </g>
       ) : (
         <g stroke="#08090c" strokeWidth="2.5" strokeLinejoin="round">
           <path d="M12 34l44-7 4 22-30 8q-14 0-18-8z" fill={body} />

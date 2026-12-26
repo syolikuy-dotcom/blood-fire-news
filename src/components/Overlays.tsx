@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   X,
   Coins,
@@ -35,8 +35,13 @@ import { audio } from '../services/audio';
 import { getT } from '../services/i18n';
 import type {
   CharacterLook,
+  GripType,
   LanguageId,
+  MagLevel,
+  MuzzleType,
   PlayerProfile,
+  ScopeLevel,
+  WeaponAttachments,
   WeaponCategory,
   WeaponId,
   WeaponSkinId,
@@ -119,7 +124,7 @@ export function ProfileOverlay({
 
   const copyId = () => {
     try {
-      navigator.clipboard.writeText(profile.playerId);
+      void navigator.clipboard.writeText(profile.playerId).catch(() => {});
     } catch {
       // ignore
     }
@@ -129,7 +134,7 @@ export function ProfileOverlay({
   const share = () => {
     const text = `STRIKEPOINT | ${profile.nickname} | ID: ${profile.playerId} | Rank: ${rankInfo.label} | Kills: ${profile.totalKills}`;
     try {
-      navigator.clipboard.writeText(text);
+      void navigator.clipboard.writeText(text).catch(() => {});
     } catch {
       // ignore
     }
@@ -746,6 +751,7 @@ export function ArmoryOverlay({
   onEquip,
   onUnequip,
   onBuySkin,
+  onUpdateWeaponCustom,
   onClose,
 }: {
   profile: PlayerProfile;
@@ -757,16 +763,37 @@ export function ArmoryOverlay({
   onEquip: (w: WeaponId, s: WeaponSkinId) => void;
   onUnequip: () => void;
   onBuySkin: (w: WeaponId, s: WeaponSkinId, currency: 'gold' | 'ruby', cost: number) => void;
+  onUpdateWeaponCustom?: (w: WeaponId, patch: Partial<WeaponAttachments>) => void;
   onClose: () => void;
 }) {
   const t = getT(lang);
+  const isId = lang === 'id';
   const [category, setCategory] = useState<WeaponCategory>(WEAPONS[selectedWeapon].category);
+  useEffect(() => {
+    setCategory(WEAPONS[selectedWeapon].category);
+  }, [selectedWeapon]);
   const filteredWeapons = WEAPON_LIST.filter((w) => w.category === category);
   const curWeapon = WEAPONS[selectedWeapon];
   const curSkin = WEAPON_SKINS[selectedSkin] || WEAPON_SKINS[0];
   const skinKey = `${selectedWeapon}:${selectedSkin}`;
   const isUnlocked = selectedSkin === 0 || profile.unlockedSkins.includes(skinKey);
   const isEquipped = profile.equippedWeapon?.weapon === selectedWeapon && profile.equippedWeapon?.skin === selectedSkin;
+  const savedCustom = profile.weaponCustom?.[selectedWeapon];
+  const curAttach: WeaponAttachments = {
+    muzzle: savedCustom?.muzzle || 'none',
+    scope: savedCustom?.scope || curWeapon.defaultScope || 1,
+    mag: savedCustom?.mag || 1,
+    grip: savedCustom?.grip || 'none',
+  };
+  const calcFalloffDmg = (dist: number) => {
+    const start = curWeapon.falloffStart;
+    const maxR = Math.max(start + 10, curWeapon.range);
+    const ratio = dist <= start
+      ? 1
+      : Math.max(curWeapon.minDamageRatio, 1 - ((dist - start) / (maxR - start)) * (1 - curWeapon.minDamageRatio));
+    const perPellet = Math.max(1, Math.round(curWeapon.damage * ratio));
+    return curWeapon.pellets > 1 ? `${perPellet}×${curWeapon.pellets}` : String(perPellet);
+  };
 
   return (
     <div className="absolute inset-0 z-20 flex flex-col pointer-events-none">
@@ -821,14 +848,14 @@ export function ArmoryOverlay({
             </div>
           </div>
 
-          {/* Right Weapon Stats */}
-          <div className="hidden sm:block w-64 short:w-52 tac-panel-accent p-3.5 short:p-2.5 pointer-events-auto">
-            <div className="text-xl short:text-base font-black italic tracking-wide" style={{ fontFamily: 'var(--font-tech)' }}>
+          {/* Right Weapon Stats, Falloff Preview & Attachment Setup */}
+          <div className="hidden sm:block w-68 short:w-56 max-h-full overflow-y-auto tac-panel-accent p-3 short:p-2 pointer-events-auto">
+            <div className="text-lg short:text-sm font-black italic tracking-wide leading-tight" style={{ fontFamily: 'var(--font-tech)' }}>
               {curWeapon.name}
             </div>
-            <div className="text-[11px] text-[#f5c400] font-bold mb-1.5 tracking-wider uppercase">{curSkin.name}</div>
-            <p className="text-[11px] text-white/60 leading-snug mb-3 short:hidden">{curWeapon.description}</p>
-            <div className="space-y-1.5">
+            <div className="text-[10.5px] text-[#f5c400] font-bold mb-1 tracking-wider uppercase">{curSkin.name}</div>
+            <p className="text-[10.5px] text-white/60 leading-snug mb-2 short:hidden">{curWeapon.description}</p>
+            <div className="space-y-1">
               {[
                 [t.damage, curWeapon.stats.damage],
                 [t.fireRate, curWeapon.stats.rate],
@@ -837,16 +864,125 @@ export function ArmoryOverlay({
                 [t.mobility, curWeapon.stats.mobility],
               ].map(([label, val]) => (
                 <div key={String(label)}>
-                  <div className="flex justify-between text-[10px] text-white/75 mb-0.5 tabular-nums font-mono">
+                  <div className="flex justify-between text-[9.5px] text-white/75 mb-0.5 tabular-nums font-mono">
                     <span className="uppercase tracking-wider">{label}</span>
                     <span>{val}</span>
                   </div>
-                  <div className="h-1.5 bg-white/10 overflow-hidden">
+                  <div className="h-1 bg-white/10 overflow-hidden">
                     <div className="h-full bg-gradient-to-r from-[#e0202a] to-[#f5c400]" style={{ width: `${val}%` }} />
                   </div>
                 </div>
               ))}
             </div>
+
+            {/* Damage Falloff by Range */}
+            <div className="mt-2 pt-2 border-t border-white/10">
+              <div className="flex justify-between items-center text-[9px] font-black tracking-wider text-white/65 mb-1">
+                <span>{isId ? 'DMG JARAK (FALLOFF)' : 'RANGE DAMAGE'}</span>
+                <span className="text-[#38bdf8] font-mono">PEN {Math.round((curWeapon.armorPen || 0) * 100)}%</span>
+              </div>
+              <div className="grid grid-cols-3 gap-1 text-center font-mono">
+                {[10, 35, 75].map((dist) => (
+                  <div key={dist} className="bg-black/40 border border-white/10 py-0.5 px-1">
+                    <div className="text-[8px] text-white/45">{dist}m</div>
+                    <div className="text-[10px] font-black text-[#f5c400] tabular-nums">{calcFalloffDmg(dist)}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Per-Weapon Attachment Customization */}
+            {onUpdateWeaponCustom && (
+              <div className="mt-2 pt-2 border-t border-white/10 space-y-1.5">
+                <div className="text-[9px] font-black tracking-wider text-[#f5c400]">
+                  {isId ? 'KOSTUMISASI ATTACHMENT' : 'ATTACHMENTS SETUP'}
+                </div>
+
+                <div>
+                  <div className="text-[8.5px] text-white/55 mb-0.5">SCOPE</div>
+                  <div className="grid grid-cols-4 gap-1">
+                    {([1, 2, 4, 8] as ScopeLevel[]).map((sc) => (
+                      <button
+                        key={sc}
+                        onClick={() => { audio.click(640); onUpdateWeaponCustom(selectedWeapon, { scope: sc }); }}
+                        className={`py-0.5 text-[9.5px] font-black border chamfer-sm transition-colors ${
+                          curAttach.scope === sc
+                            ? 'bg-[#f5c400] border-[#f5c400] text-[#111]'
+                            : 'bg-white/5 border-white/15 text-white/70 hover:text-white'
+                        }`}
+                      >
+                        {sc}x
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-[8.5px] text-white/55 mb-0.5">MUZZLE</div>
+                  <div className="grid grid-cols-3 gap-1">
+                    {([
+                      ['none', isId ? 'Polos' : 'None'],
+                      ['silencer', 'Sil'],
+                      ['compensator', 'Comp'],
+                    ] as Array<[MuzzleType, string]>).map(([mz, lbl]) => (
+                      <button
+                        key={mz}
+                        onClick={() => { audio.click(640); onUpdateWeaponCustom(selectedWeapon, { muzzle: mz }); }}
+                        className={`py-0.5 text-[9px] font-black border chamfer-sm transition-colors ${
+                          curAttach.muzzle === mz
+                            ? 'bg-[#f5c400] border-[#f5c400] text-[#111]'
+                            : 'bg-white/5 border-white/15 text-white/70 hover:text-white'
+                        }`}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-[8.5px] text-white/55 mb-0.5">GRIP</div>
+                  <div className="grid grid-cols-3 gap-1">
+                    {([
+                      ['none', isId ? 'Polos' : 'None'],
+                      ['foregrip', 'Fore'],
+                      ['angled', 'Ang'],
+                    ] as Array<[GripType, string]>).map(([gr, lbl]) => (
+                      <button
+                        key={gr}
+                        onClick={() => { audio.click(640); onUpdateWeaponCustom(selectedWeapon, { grip: gr }); }}
+                        className={`py-0.5 text-[9px] font-black border chamfer-sm transition-colors ${
+                          curAttach.grip === gr
+                            ? 'bg-[#f5c400] border-[#f5c400] text-[#111]'
+                            : 'bg-white/5 border-white/15 text-white/70 hover:text-white'
+                        }`}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-[8.5px] text-white/55 mb-0.5">MAGAZINE</div>
+                  <div className="grid grid-cols-3 gap-1">
+                    {([1, 2, 3] as MagLevel[]).map((mg) => (
+                      <button
+                        key={mg}
+                        onClick={() => { audio.click(640); onUpdateWeaponCustom(selectedWeapon, { mag: mg }); }}
+                        className={`py-0.5 text-[9px] font-black border chamfer-sm transition-colors ${
+                          curAttach.mag === mg
+                            ? 'bg-[#f5c400] border-[#f5c400] text-[#111]'
+                            : 'bg-white/5 border-white/15 text-white/70 hover:text-white'
+                        }`}
+                      >
+                        Lv.{mg}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 

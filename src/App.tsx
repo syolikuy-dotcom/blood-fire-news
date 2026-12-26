@@ -81,6 +81,7 @@ import type {
   ShopItem,
   TeamMember,
   ToastItem,
+  WeaponAttachments,
   WeaponId,
   WeaponSkinId,
 } from './types/game';
@@ -131,6 +132,10 @@ export default function App() {
   const [mmCountdown, setMmCountdown] = useState(8);
   const [mmRoom, setMmRoom] = useState<RoomSummary | null>(null);
   const [mmIsHost, setMmIsHost] = useState(false);
+  const mmRoomRef = useRef<RoomSummary | null>(null);
+  mmRoomRef.current = mmRoom;
+  const mmIsHostRef = useRef(false);
+  mmIsHostRef.current = mmIsHost;
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
   const activeRoomRef = useRef<string | null>(null);
   activeRoomRef.current = activeRoomId;
@@ -262,6 +267,7 @@ export default function App() {
       playerLook: profileRef.current.look,
       playerNickname: profileRef.current.nickname,
       equippedWeapon: profileRef.current.equippedWeapon,
+      weaponCustom: profileRef.current.weaponCustom,
       operatorSkill: profileRef.current.operatorSkill || 'kira',
       equippedPet: profileRef.current.equippedPet || 'falco',
       equippedLoadout: profileRef.current.equippedLoadout || 'armor-crate',
@@ -319,13 +325,17 @@ export default function App() {
       engine.dispose();
       matchCtrlRef.current = null;
       setMatchHud(null);
-      if (activeRoomRef.current) {
-        const rid = activeRoomRef.current;
-        void leaveMatchRoom(rid);
-        setActiveRoomId(null);
-      }
     };
   }, [page, selectedModeId, matchKey, updateProfile]);
+
+  // Leave the previous match room strictly using the captured roomId (prevents Play Again self-kick)
+  useEffect(() => {
+    const rid = activeRoomId;
+    if (!rid) return;
+    return () => {
+      void leaveMatchRoom(rid);
+    };
+  }, [activeRoomId]);
 
   // Live Firestore room & combat sync during an active multiplayer match
   useEffect(() => {
@@ -439,9 +449,11 @@ export default function App() {
   // Handle initial auto-entry after loading screen
   const handleLoadingDone = useCallback(() => {
     let resolved = false;
+    let fallbackTimer = 0;
     const unsub = watchAuth(async (user) => {
       if (resolved) return;
       resolved = true;
+      window.clearTimeout(fallbackTimer);
       unsub();
       if (user) {
         try {
@@ -460,13 +472,13 @@ export default function App() {
       }
       setPage('choice');
     });
-    setTimeout(() => {
+    fallbackTimer = window.setTimeout(() => {
       if (!resolved) {
         resolved = true;
         unsub();
         setPage('choice');
       }
-    }, 1200);
+    }, 3500);
   }, []);
 
   const handleLogin = async (email: string, password: string): Promise<string | null> => {
@@ -526,7 +538,7 @@ export default function App() {
 
   const handleQuickTest = () => {
     const existing = loadLocalProfile();
-    if (existing) {
+    if (existing && existing.accountType === 'local') {
       setProfile(existing);
       setPage('lobby');
       pushToast(settings.language === 'id' ? `Selamat datang kembali, ${existing.nickname}!` : `Welcome back, ${existing.nickname}!`, 'success');
@@ -706,6 +718,24 @@ export default function App() {
   const handleUnequipWeapon = () => {
     updateProfile((p) => ({ ...p, equippedWeapon: null }));
     pushToast(settings.language === 'id' ? 'Senjata dilepas' : 'Weapon unequipped', 'info');
+  };
+
+  const handleUpdateWeaponCustom = (weapon: WeaponId, patch: Partial<WeaponAttachments>) => {
+    updateProfile((p) => {
+      const prev = p.weaponCustom?.[weapon] || {
+        muzzle: 'none' as const,
+        scope: WEAPONS[weapon].defaultScope || 1,
+        mag: 1 as const,
+        grip: 'none' as const,
+      };
+      return {
+        ...p,
+        weaponCustom: {
+          ...(p.weaponCustom || {}),
+          [weapon]: { ...prev, ...patch },
+        },
+      };
+    });
   };
 
   const handleBuySkin = (weapon: WeaponId, skin: WeaponSkinId, currency: 'gold' | 'ruby', cost: number) => {
@@ -913,6 +943,15 @@ export default function App() {
   };
 
   const handleLogout = async () => {
+    if (mmUnsubRef.current) {
+      mmUnsubRef.current();
+      mmUnsubRef.current = null;
+    }
+    const pendingRoom = mmRoomRef.current?.roomId || activeRoomRef.current;
+    setMmOpen(false);
+    setMmRoom(null);
+    setActiveRoomId(null);
+    if (pendingRoom) await leaveMatchRoom(pendingRoom);
     await signOutAccount();
     setActiveModal(null);
     setTeamSize(1);
@@ -948,24 +987,24 @@ export default function App() {
     if (rid) void leaveMatchRoom(rid);
   }, [mmRoom]);
 
-  // Countdown tick for online matchmaking queue
+  // Pure countdown tick for online matchmaking queue (never resets on room snapshot updates)
   useEffect(() => {
     if (!mmOpen) return;
     const t = window.setInterval(() => {
-      setMmCountdown((prev) => {
-        if (prev <= 1) {
-          window.clearInterval(t);
-          if (mmRoom && mmIsHost) {
-            void startMatchRoom(mmRoom.roomId);
-          }
-          enterMatchImmediate(mmModeId, mmRoom?.roomId || null);
-          return 0;
-        }
-        return prev - 1;
-      });
+      setMmCountdown((prev) => (prev > 0 ? prev - 1 : 0));
     }, 1000);
     return () => window.clearInterval(t);
-  }, [mmOpen, mmRoom, mmIsHost, mmModeId, enterMatchImmediate]);
+  }, [mmOpen]);
+
+  // Launch match cleanly once countdown hits zero (avoids side-effects inside state updater)
+  useEffect(() => {
+    if (!mmOpen || mmCountdown > 0) return;
+    const room = mmRoomRef.current;
+    if (room && mmIsHostRef.current) {
+      void startMatchRoom(room.roomId);
+    }
+    enterMatchImmediate(mmModeId, room?.roomId || null);
+  }, [mmOpen, mmCountdown, mmModeId, enterMatchImmediate]);
 
   const startMatch = async (modeOverride?: GameModeId) => {
     const modeId = modeOverride || selectedModeId;
@@ -1137,6 +1176,7 @@ export default function App() {
           onEquip={handleEquipWeapon}
           onUnequip={handleUnequipWeapon}
           onBuySkin={handleBuySkin}
+          onUpdateWeaponCustom={handleUpdateWeaponCustom}
           onClose={() => setPage('lobby')}
         />
       )}
@@ -1249,6 +1289,9 @@ export default function App() {
           onActivateSkill={() => matchCtrlRef.current?.activateOperatorSkill()}
           onPickupLoot={() => matchCtrlRef.current?.pickupNearbyLoot()}
           onToggleVehicle={() => matchCtrlRef.current?.toggleVehicle()}
+          onToggleZipline={() => matchCtrlRef.current?.toggleZipline()}
+          onInteractSpecial={() => matchCtrlRef.current?.interactSpecial()}
+          onQuickCallout={(msg) => matchCtrlRef.current?.sendQuickCallout(msg)}
           onSwitchWeapon={(slot) => matchCtrlRef.current?.switchWeapon(slot)}
           onSetWaypoint={(nx, nz) => matchCtrlRef.current?.setWaypoint(nx, nz)}
           onClearWaypoint={() => matchCtrlRef.current?.clearWaypoint()}
@@ -1257,10 +1300,19 @@ export default function App() {
               pushToast(settings.language === 'id' ? 'Dana tidak cukup!' : 'Insufficient funds!', 'warning', 1200);
             }
           }}
+          onBuyVendingItem={(id) => {
+            if (!matchCtrlRef.current?.buyVendingItem(id)) {
+              pushToast(settings.language === 'id' ? 'Koin FF tidak cukup!' : 'Not enough FF Coins!', 'warning', 1200);
+            }
+          }}
+          onTriggerEmote={(emoteId) => matchCtrlRef.current?.triggerEmote(emoteId)}
           onSkipBuyPhase={() => matchCtrlRef.current?.skipBuyPhase()}
           onTogglePause={() => matchCtrlRef.current?.togglePause()}
           onReplay={() => startMatch()}
-          onExit={() => setPage('lobby')}
+          onExit={() => {
+            setActiveRoomId(null);
+            setPage('lobby');
+          }}
           onRequestLock={() => matchCtrlRef.current?.requestLock()}
           onOpenHudEditor={() => setHudEditorOpen(true)}
         />

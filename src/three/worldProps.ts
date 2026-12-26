@@ -357,6 +357,9 @@ export function buildLootPickup(
     | 'att-scope'
     | 'att-mag'
     | 'att-grip'
+    | 'coin'
+    | 'chip'
+    | 'key'
     | 'deathbox',
   weaponId?: WeaponId,
   level?: number,
@@ -365,8 +368,8 @@ export function buildLootPickup(
 
   const g = new THREE.Group();
   const color =
-    type === 'ammo'
-      ? '#eab308'
+    type === 'ammo' || type === 'coin'
+      ? '#facc15'
       : type === 'medkit'
       ? '#22c55e'
       : type === 'inhaler'
@@ -383,7 +386,7 @@ export function buildLootPickup(
                   ? level === 3
                     ? '#f59e0b'
                     : '#38bdf8'
-                  : type.startsWith('att-')
+                  : type.startsWith('att-') || type === 'key'
                     ? '#c084fc'
                     : '#facc15';
 
@@ -490,6 +493,29 @@ export function buildLootPickup(
     lens.rotation.x = Math.PI / 2;
     lens.position.set(0, 0.5, 0.26);
     g.add(tube, lens);
+  } else if (type === 'coin') {
+    const disc = new THREE.Mesh(propGeo('lt:coin', () => new THREE.CylinderGeometry(0.24, 0.24, 0.06, 16)), mainMat);
+    disc.rotation.x = Math.PI / 2;
+    disc.position.y = 0.56;
+    const rim = new THREE.Mesh(propGeo('lt:coinR', () => new THREE.TorusGeometry(0.24, 0.03, 6, 16)), whiteMat);
+    rim.position.y = 0.56;
+    g.add(disc, rim);
+  } else if (type === 'chip') {
+    const plate = new THREE.Mesh(propGeo('lt:chipP', () => new THREE.BoxGeometry(0.36, 0.08, 0.36)), darkMat);
+    plate.position.y = 0.56;
+    plate.rotation.y = Math.PI / 4;
+    const core = new THREE.Mesh(propGeo('lt:chipC', () => new THREE.OctahedronGeometry(0.16, 0)), mainMat);
+    core.position.y = 0.66;
+    const orbit = new THREE.Mesh(propGeo('lt:chipR', () => new THREE.TorusGeometry(0.28, 0.025, 6, 14)), mainMat);
+    orbit.rotation.x = Math.PI / 2;
+    orbit.position.y = 0.56;
+    g.add(plate, core, orbit);
+  } else if (type === 'key') {
+    const card = new THREE.Mesh(propGeo('lt:keyC', () => new THREE.BoxGeometry(0.42, 0.26, 0.06)), mainMat);
+    card.position.y = 0.58;
+    const stripe = new THREE.Mesh(propGeo('lt:keyS', () => new THREE.BoxGeometry(0.42, 0.06, 0.075)), whiteMat);
+    stripe.position.set(0, 0.62, 0);
+    g.add(card, stripe);
   } else {
     // Silencer / Mag / Repair / Grip: sleek glowing core module
     const core = new THREE.Mesh(propGeo('lt:mod', () => new THREE.CapsuleGeometry(0.12, 0.38, 4, 10)), mainMat);
@@ -711,4 +737,218 @@ export function buildPetCompanion(petId: PetId): PetCompanionRig {
   const dispose = () => disposeSafe(group);
 
   return { group, wingL, wingR, tail, halo, dispose };
+}
+
+/**
+ * Curved beveled ice-crystal shield geometry for iconic Free Fire Gloo Walls.
+ */
+export function createGlooWallGeometry(): THREE.ExtrudeGeometry {
+  const shape = new THREE.Shape();
+  shape.moveTo(-2.25, -1.28);
+  shape.lineTo(2.25, -1.28);
+  shape.lineTo(2.42, 0.55);
+  shape.quadraticCurveTo(2.35, 1.15, 1.45, 1.28);
+  shape.quadraticCurveTo(0, 1.44, -1.45, 1.28);
+  shape.quadraticCurveTo(-2.35, 1.15, -2.42, 0.55);
+  shape.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.34,
+    bevelEnabled: true,
+    bevelThickness: 0.09,
+    bevelSize: 0.09,
+    bevelSegments: 2,
+  });
+  geo.translate(0, 0, -0.17);
+  return geo;
+}
+
+/**
+ * Iconic Free Fire Launch Pad (Pelontar) with angled steel base, glowing cyan jump ring, and spring chevrons.
+ */
+export function buildLaunchPad(): { group: THREE.Group; ring: THREE.Mesh } {
+  const group = new THREE.Group();
+  const baseMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.42, metalness: 0.72 });
+  const yellowMat = new THREE.MeshStandardMaterial({ color: '#f5c400', roughness: 0.36, metalness: 0.52 });
+  const cyanGlow = new THREE.MeshBasicMaterial({ color: '#22d3ee', transparent: true, opacity: 0.85, side: THREE.DoubleSide });
+
+  const padBase = new THREE.Mesh(propGeo('lp:base', () => new THREE.CylinderGeometry(1.75, 2.05, 0.36, 12)), baseMat);
+  padBase.position.y = 0.18;
+  padBase.castShadow = true;
+  padBase.receiveShadow = true;
+  group.add(padBase);
+
+  const rim = new THREE.Mesh(propGeo('lp:rim', () => new THREE.TorusGeometry(1.62, 0.12, 8, 24)), yellowMat);
+  rim.rotation.x = Math.PI / 2;
+  rim.position.y = 0.38;
+  group.add(rim);
+
+  const ring = new THREE.Mesh(propGeo('lp:ring', () => new THREE.RingGeometry(0.6, 1.38, 24)), cyanGlow);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.41;
+  group.add(ring);
+
+  const core = new THREE.Mesh(
+    propGeo('lp:core', () => new THREE.SphereGeometry(0.45, 12, 8)),
+    new THREE.MeshBasicMaterial({ color: '#38bdf8', transparent: true, opacity: 0.8 }),
+  );
+  core.scale.set(1.2, 0.35, 1.2);
+  core.position.y = 0.42;
+  group.add(core);
+
+  // Directional launch rails hinting jump trajectory along +Z
+  [-0.85, 0.85].forEach((x) => {
+    const rail = new THREE.Mesh(propGeo('lp:rail', () => new THREE.CapsuleGeometry(0.08, 1.25, 3, 8)), yellowMat);
+    rail.position.set(x, 0.55, 0.3);
+    rail.rotation.x = Math.PI / 2 - 0.32;
+    group.add(rail);
+  });
+
+  return { group, ring };
+}
+
+/**
+ * Iconic Free Fire EP Mushroom (Jamur Lv.1 Green, Lv.2 Yellow, Lv.3 Orange) with glowing cap & spots.
+ */
+export function buildMushroomProp(level: 1 | 2 | 3): THREE.Group {
+  const g = new THREE.Group();
+  const capColor = level === 3 ? '#f97316' : level === 2 ? '#facc15' : '#22c55e';
+  const emissive = level === 3 ? '#ea580c' : level === 2 ? '#ca8a04' : '#16a34a';
+  const scale = level === 3 ? 1.18 : level === 2 ? 1.0 : 0.86;
+
+  const stemMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.65, metalness: 0.05 });
+  const capMat = new THREE.MeshStandardMaterial({ color: capColor, emissive, emissiveIntensity: 0.32, roughness: 0.38, metalness: 0.08 });
+  const spotMat = new THREE.MeshBasicMaterial({ color: '#fef9c3' });
+
+  const stem = new THREE.Mesh(propGeo('mush:stem', () => new THREE.CylinderGeometry(0.16, 0.24, 0.54, 10)), stemMat);
+  stem.position.y = 0.27;
+  g.add(stem);
+
+  const cap = new THREE.Mesh(propGeo('mush:cap', () => new THREE.SphereGeometry(0.46, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.62)), capMat);
+  cap.position.y = 0.48;
+  cap.scale.set(1.08, 0.84, 1.08);
+  g.add(cap);
+
+  const spotGeo = propGeo('mush:spot', () => new THREE.SphereGeometry(0.075, 6, 6));
+  [[0, 0.84, 0], [0.24, 0.69, 0.2], [-0.26, 0.68, 0.14], [0.1, 0.68, -0.28]].forEach(([sx, sy, sz]) => {
+    const sp = new THREE.Mesh(spotGeo, spotMat);
+    sp.position.set(sx, sy, sz);
+    g.add(sp);
+  });
+
+  const ring = new THREE.Mesh(
+    propGeo('mush:ring', () => new THREE.RingGeometry(0.48, 0.62, 18)),
+    new THREE.MeshBasicMaterial({ color: capColor, transparent: true, opacity: 0.55, side: THREE.DoubleSide }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.05;
+  g.add(ring);
+
+  g.scale.setScalar(scale);
+  return g;
+}
+
+/**
+ * Iconic Free Fire Arsenal Vending Machine (Toko Koin) with cyan/gold trim & holographic screen.
+ */
+export function buildVendingMachine(): THREE.Group {
+  const g = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.36, metalness: 0.72 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: '#f5c400', roughness: 0.28, metalness: 0.8 });
+  const screenMat = new THREE.MeshBasicMaterial({ color: '#22d3ee' });
+
+  const cabinet = new THREE.Mesh(propGeo('vm:cab', () => new THREE.BoxGeometry(1.45, 2.55, 0.96)), bodyMat);
+  cabinet.position.y = 1.28;
+  cabinet.castShadow = true;
+  cabinet.receiveShadow = true;
+  g.add(cabinet);
+
+  const canopy = new THREE.Mesh(propGeo('vm:top', () => new THREE.BoxGeometry(1.68, 0.24, 1.2)), trimMat);
+  canopy.position.set(0, 2.58, 0.08);
+  g.add(canopy);
+
+  const screen = new THREE.Mesh(propGeo('vm:scr', () => new THREE.PlaneGeometry(1.06, 1.1)), screenMat);
+  screen.position.set(0, 1.68, 0.495);
+  g.add(screen);
+
+  const slot = new THREE.Mesh(propGeo('vm:slot', () => new THREE.BoxGeometry(0.95, 0.36, 0.1)), trimMat);
+  slot.position.set(0, 0.56, 0.48);
+  g.add(slot);
+
+  // Subtle vertical sky beacon so players can spot Vending Machines from afar
+  const beacon = new THREE.Mesh(
+    propGeo('vm:beam', () => new THREE.CylinderGeometry(0.08, 0.34, 14, 10, 1, true)),
+    new THREE.MeshBasicMaterial({ color: '#22d3ee', transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide }),
+  );
+  beacon.position.y = 7.4;
+  g.add(beacon);
+
+  const halo = new THREE.Mesh(
+    propGeo('vm:halo', () => new THREE.RingGeometry(1.2, 1.48, 24)),
+    new THREE.MeshBasicMaterial({ color: '#f5c400', transparent: true, opacity: 0.65, side: THREE.DoubleSide }),
+  );
+  halo.rotation.x = -Math.PI / 2;
+  halo.position.y = 0.06;
+  g.add(halo);
+
+  return g;
+}
+
+/**
+ * Tall iconic island Radio / Peak Landmark Tower with blinking aviation light.
+ */
+export function buildRadioTower(): { group: THREE.Group; beacon: THREE.Mesh } {
+  const group = new THREE.Group();
+  const redMat = new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.45, metalness: 0.6 });
+  const whiteMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.45, metalness: 0.55 });
+
+  for (let tier = 0; tier < 5; tier++) {
+    const h = 4.2;
+    const rBot = 2.6 - tier * 0.42;
+    const rTop = 2.6 - (tier + 1) * 0.42;
+    const seg = new THREE.Mesh(
+      new THREE.CylinderGeometry(rTop, rBot, h, 4, 1, true),
+      tier % 2 === 0 ? redMat : whiteMat,
+    );
+    seg.position.y = h / 2 + tier * h;
+    group.add(seg);
+  }
+
+  const spire = new THREE.Mesh(propGeo('rt:spire', () => new THREE.CylinderGeometry(0.08, 0.22, 6, 8)), whiteMat);
+  spire.position.y = 24;
+  group.add(spire);
+
+  const dish = new THREE.Mesh(propGeo('rt:dish', () => new THREE.SphereGeometry(1.1, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.45)), whiteMat);
+  dish.rotation.x = Math.PI * 0.68;
+  dish.position.set(1.2, 16.5, 0.5);
+  group.add(dish);
+
+  const beacon = new THREE.Mesh(
+    propGeo('rt:bcn', () => new THREE.SphereGeometry(0.45, 10, 8)),
+    new THREE.MeshBasicMaterial({ color: '#ff3b3b' }),
+  );
+  beacon.position.y = 27.2;
+  group.add(beacon);
+
+  return { group, beacon };
+}
+
+export function buildStreetLamp(): THREE.Group {
+  const g = new THREE.Group();
+  const poleMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.4, metalness: 0.78 });
+  const glowMat = new THREE.MeshBasicMaterial({ color: '#fef08a' });
+
+  const pole = new THREE.Mesh(propGeo('sl:pole', () => new THREE.CylinderGeometry(0.09, 0.13, 5.4, 8)), poleMat);
+  pole.position.y = 2.7;
+  g.add(pole);
+
+  const arm = new THREE.Mesh(propGeo('sl:arm', () => new THREE.BoxGeometry(1.25, 0.12, 0.14)), poleMat);
+  arm.position.set(0.55, 5.32, 0);
+  g.add(arm);
+
+  const lamp = new THREE.Mesh(propGeo('sl:lamp', () => new THREE.SphereGeometry(0.24, 10, 8)), glowMat);
+  lamp.position.set(1.05, 5.14, 0);
+  g.add(lamp);
+
+  return g;
 }

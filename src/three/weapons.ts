@@ -272,6 +272,37 @@ export function buildWeaponMesh(weaponId: WeaponId, skinId: WeaponSkinId = 0): T
     addCyl(0.026, 0.026, 0.01, 0, 0.122, 0.148, lensMat);
     addCyl(0.014, 0.016, 0.58, 0, 0.048, 0.48, darkMat);
     muzzleZ = 0.8;
+  } else if (weaponId === 'famas') {
+    // Sleek bullpup FAMAS with iconic raised carry handle & cyan rail
+    addBev(0.068, 0.114, 0.46, 0, 0.022, -0.05, metalMat);
+    addBev(0.052, 0.128, 0.032, 0, 0.012, -0.3, darkMat);
+    // Raised carry handle arch
+    addBev(0.044, 0.022, 0.34, 0, 0.132, 0.02, accentMat);
+    addBev(0.04, 0.054, 0.036, 0, 0.102, -0.11, darkMat);
+    addBev(0.04, 0.054, 0.036, 0, 0.102, 0.15, darkMat);
+    addCyl(0.02, 0.02, 0.012, 0, 0.152, 0.04, lensMat);
+    addGrip(0, -0.062, 0.11, bodyMat, 0.24);
+    addPart(makeCurvedMagGeo(), accentMat, 0, -0.012, -0.16);
+    addCyl(0.015, 0.017, 0.3, 0, 0.04, 0.33, darkMat);
+    addCyl(0.022, 0.02, 0.08, 0, 0.04, 0.49, accentMat);
+    // Folded side bipod accent rails
+    addCyl(0.008, 0.008, 0.22, -0.042, 0.01, 0.18, metalMat);
+    addCyl(0.008, 0.008, 0.22, 0.042, 0.01, 0.18, metalMat);
+    muzzleZ = 0.54;
+  } else if (weaponId === 'm1014') {
+    // Semi-auto tactical shotgun with heavy dual tube & red shell rack
+    addPart(makeErgonomicStockGeo(0.29, 0.13), bodyMat, 0, 0.008, -0.32);
+    addBev(0.06, 0.134, 0.03, 0, -0.026, -0.47, darkMat);
+    addBev(0.072, 0.098, 0.34, 0, 0.032, -0.01, metalMat);
+    // Red tactical side shell rack
+    addBev(0.086, 0.038, 0.15, 0, 0.036, -0.04, accentMat);
+    addGrip(0, -0.066, -0.14, bodyMat, 0.28);
+    // Wide vented forend
+    addBev(0.07, 0.074, 0.26, 0, 0.016, 0.29, bodyMat);
+    addCyl(0.024, 0.024, 0.56, 0, 0.056, 0.41, darkMat);
+    addCyl(0.02, 0.02, 0.5, 0, 0.012, 0.38, metalMat);
+    addHoloRing(0.024, 0.006, 0, 0.094, 0.12, accentMat);
+    muzzleZ = 0.7;
   } else if (weaponId === 'deagle') {
     addBev(0.048, 0.068, 0.28, 0, 0.048, 0.05, accentMat);
     addBev(0.044, 0.026, 0.26, 0, 0.015, 0.06, metalMat);

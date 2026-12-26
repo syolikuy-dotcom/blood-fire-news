@@ -5,6 +5,7 @@ import {
   getDocs,
   limit,
   onSnapshot,
+  orderBy,
   query,
   runTransaction,
   serverTimestamp,
@@ -428,7 +429,7 @@ export function subscribeCombatEvents(
   const joinedAt = Date.now() - 2500;
 
   return onSnapshot(
-    query(collection(db, 'matchRooms', rid, 'events'), limit(40)),
+    query(collection(db, 'matchRooms', rid, 'events'), orderBy('t', 'desc'), limit(40)),
     (snap) => {
       snap.docChanges().forEach((chg) => {
         if (chg.type !== 'added') return;
