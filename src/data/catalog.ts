@@ -115,19 +115,19 @@ export const HUD_CONTROL_META: Record<HudControlId, { label: string; shortLabel:
 
 export const DEFAULT_HUD_PRESETS: Record<'thumb' | 'claw3' | 'claw4', HudLayoutConfig> = {
   thumb: {
-    joystick: { x: 12, y: 70, size: 1.0, opacity: 0.72 },
-    fire: { x: 89, y: 54, size: 1.12, opacity: 0.9 },
-    leftFire: { x: 22, y: 31, size: 0.94, opacity: 0.78, hidden: true },
-    ads: { x: 93, y: 29, size: 0.9, opacity: 0.82 },
-    jump: { x: 82, y: 31, size: 0.9, opacity: 0.82 },
-    skill: { x: 75, y: 40, size: 0.88, opacity: 0.85 },
-    reload: { x: 76, y: 57, size: 0.88, opacity: 0.82 },
-    crouch: { x: 81, y: 74, size: 0.9, opacity: 0.84 },
-    prone: { x: 92, y: 74, size: 0.88, opacity: 0.82 },
-    gloo: { x: 15, y: 45, size: 0.92, opacity: 0.88 },
-    medkit: { x: 6, y: 45, size: 0.88, opacity: 0.84 },
-    frag: { x: 25, y: 54, size: 0.84, opacity: 0.8 },
-    smoke: { x: 25, y: 72, size: 0.84, opacity: 0.78 },
+    joystick: { x: 11, y: 74, size: 0.96, opacity: 0.68 },
+    fire: { x: 88, y: 58, size: 1.08, opacity: 0.9 },
+    leftFire: { x: 18, y: 34, size: 0.92, opacity: 0.78, hidden: true },
+    ads: { x: 93, y: 34, size: 0.9, opacity: 0.84 },
+    jump: { x: 84, y: 36, size: 0.9, opacity: 0.84 },
+    skill: { x: 76, y: 45, size: 0.86, opacity: 0.85 },
+    reload: { x: 76, y: 61, size: 0.86, opacity: 0.84 },
+    crouch: { x: 81, y: 79, size: 0.88, opacity: 0.84 },
+    prone: { x: 92, y: 79, size: 0.86, opacity: 0.82 },
+    gloo: { x: 13, y: 48, size: 0.9, opacity: 0.88 },
+    medkit: { x: 5.5, y: 48, size: 0.86, opacity: 0.86 },
+    frag: { x: 20.5, y: 48, size: 0.82, opacity: 0.82 },
+    smoke: { x: 20.5, y: 65, size: 0.82, opacity: 0.8 },
   },
   claw3: {
     joystick: { x: 12, y: 70, size: 1.02, opacity: 0.7 },
@@ -667,6 +667,8 @@ export const CS_BUY_ITEMS: CsBuyItem[] = [
   { id: 'cs-gloo', label: '2x Gloo Wall', category: 'Taktis', cost: 300, gloo: 2 },
   { id: 'cs-frag', label: 'Frag Grenade', category: 'Taktis', cost: 350, frag: 1 },
   { id: 'cs-smoke', label: 'Smoke Grenade', category: 'Taktis', cost: 250, smoke: 1 },
+  { id: 'cs-mine', label: 'Landmine', category: 'Taktis', cost: 300, mine: 1 },
+  { id: 'cs-bonfire', label: 'Bonfire Heal', category: 'Taktis', cost: 350, bonfire: 1 },
   { id: 'cs-med', label: 'Medkit + Inhaler', category: 'Taktis', cost: 250, medkit: 1, inhaler: 1 },
 ];
 
@@ -680,6 +682,9 @@ export const FF_VENDING_ITEMS: VendingItemDef[] = [
   { id: 'v-helm3', label: 'Helm Lv.3', cost: 350, tag: 'LV.3', color: '#60a5fa', kind: 'helm3' },
   { id: 'v-chip', label: 'Upgrade Chip', cost: 300, tag: 'UP+', color: '#facc15', kind: 'chip' },
   { id: 'v-bounty', label: 'Hitlist Bounty', cost: 250, tag: 'HUNT', color: '#ff3b3b', kind: 'bounty' },
+  { id: 'v-mine', label: '2x Landmine', cost: 180, tag: 'TRAP', color: '#ef4444', kind: 'mine' },
+  { id: 'v-bonfire', label: 'Bonfire Heal', cost: 200, tag: 'FIRE', color: '#f97316', kind: 'bonfire' },
+  { id: 'v-jumpshoes', label: 'Jump Shoes 90s', cost: 250, tag: 'JUMP', color: '#38bdf8', kind: 'jumpshoes' },
   { id: 'v-revive', label: 'Revive Card', cost: 450, tag: 'SELF', color: '#f43f5e', kind: 'revive' },
   { id: 'v-awm', label: 'AWM + 8x Scope', cost: 600, tag: 'SNIPER', color: '#f5c400', kind: 'awm' },
 ];

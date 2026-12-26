@@ -31,79 +31,76 @@ export function createTerrainTexture(
 
   const [c, ctx] = makeCanvas(512, 512);
   if (theme === 'pulau-api') {
-    // Lush, vibrant tropical island meadow grass with sunlit clover & wildflowers
-    ctx.fillStyle = '#40a842';
+    // Rich natural Free Fire Bermuda olive-emerald meadow grass (zero neon washout)
+    ctx.fillStyle = '#4e6b35';
     ctx.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 1600; i++) {
+    for (let i = 0; i < 1800; i++) {
       const tone = Math.random();
       ctx.fillStyle =
         tone < 0.34
-          ? 'rgba(104, 212, 76, 0.36)'
+          ? 'rgba(92, 126, 56, 0.34)'
           : tone < 0.68
-            ? 'rgba(42, 138, 52, 0.34)'
+            ? 'rgba(54, 78, 36, 0.36)'
             : tone < 0.88
-              ? 'rgba(162, 228, 88, 0.28)'
-              : 'rgba(224, 198, 120, 0.2)';
-      const w = 5 + Math.random() * 18;
+              ? 'rgba(116, 134, 68, 0.24)'
+              : 'rgba(132, 114, 78, 0.22)';
+      const w = 6 + Math.random() * 20;
       const h = 4 + Math.random() * 14;
       ctx.beginPath();
       ctx.ellipse(Math.random() * 512, Math.random() * 512, w, h, Math.random() * Math.PI, 0, Math.PI * 2);
       ctx.fill();
     }
-    // Subtle sunlit cobblestone pebble scatter
-    for (let i = 0; i < 45; i++) {
-      ctx.fillStyle = 'rgba(210, 200, 178, 0.32)';
+    // Subtle natural soil & stone flecks
+    for (let i = 0; i < 55; i++) {
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(98, 86, 66, 0.26)' : 'rgba(148, 140, 122, 0.2)';
       ctx.beginPath();
-      ctx.ellipse(Math.random() * 512, Math.random() * 512, 4 + Math.random() * 6, 3 + Math.random() * 4, Math.random() * Math.PI, 0, Math.PI * 2);
+      ctx.ellipse(Math.random() * 512, Math.random() * 512, 3 + Math.random() * 5, 2 + Math.random() * 4, Math.random() * Math.PI, 0, Math.PI * 2);
       ctx.fill();
     }
-    // Crisp layered grass blades
-    ctx.lineWidth = 2;
-    for (let i = 0; i < 420; i++) {
+    // Crisp dark/sunlit grass blade micro-detail (reads razor sharp under anisotropic filtering!)
+    ctx.lineWidth = 1.6;
+    for (let i = 0; i < 680; i++) {
       const x = Math.random() * 512;
       const y = Math.random() * 512;
-      ctx.strokeStyle = i % 3 === 0 ? 'rgba(190, 244, 108, 0.5)' : i % 3 === 1 ? 'rgba(34, 104, 42, 0.4)' : 'rgba(92, 192, 74, 0.42)';
+      ctx.strokeStyle =
+        i % 3 === 0
+          ? 'rgba(128, 164, 72, 0.42)'
+          : i % 3 === 1
+            ? 'rgba(38, 56, 26, 0.48)'
+            : 'rgba(78, 110, 48, 0.4)';
       ctx.beginPath();
       ctx.moveTo(x, y);
-      ctx.lineTo(x + (Math.random() - 0.5) * 9, y - 8 - Math.random() * 9);
+      ctx.lineTo(x + (Math.random() - 0.5) * 6, y - 6 - Math.random() * 7);
       ctx.stroke();
     }
-    // Colorful wildflower petals (yellow daisies, pink blossoms, white florets)
-    for (let i = 0; i < 72; i++) {
+    // Tiny subtle dry clover & dust speckles (no giant bright polka-dots)
+    for (let i = 0; i < 36; i++) {
       const fx = Math.random() * 512;
       const fy = Math.random() * 512;
-      ctx.fillStyle =
-        i % 4 === 0
-          ? 'rgba(255, 232, 84, 0.78)'
-          : i % 4 === 1
-            ? 'rgba(255, 255, 255, 0.68)'
-            : i % 4 === 2
-              ? 'rgba(255, 148, 178, 0.65)'
-              : 'rgba(255, 180, 92, 0.62)';
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(186, 174, 112, 0.36)' : 'rgba(210, 206, 186, 0.28)';
       ctx.beginPath();
-      ctx.arc(fx, fy, 2.2 + Math.random() * 2.2, 0, Math.PI * 2);
+      ctx.arc(fx, fy, 1.4 + Math.random() * 1.4, 0, Math.PI * 2);
       ctx.fill();
     }
   } else if (theme === 'lembah-merah') {
-    // Rich sunlit terracotta, turquoise oasis flecks & golden ochre canyon sand
-    ctx.fillStyle = '#d47440';
+    // Grounded warm desert terracotta & ochre canyon sand (anti-glare)
+    ctx.fillStyle = '#a86740';
     ctx.fillRect(0, 0, 512, 512);
     for (let i = 0; i < 1200; i++) {
       const tone = Math.random();
       ctx.fillStyle =
         tone < 0.38
-          ? 'rgba(246, 162, 92, 0.35)'
+          ? 'rgba(196, 134, 82, 0.3)'
           : tone < 0.74
-            ? 'rgba(176, 76, 44, 0.34)'
-            : 'rgba(252, 212, 134, 0.28)';
+            ? 'rgba(130, 68, 42, 0.34)'
+            : 'rgba(214, 176, 118, 0.22)';
       const r = 8 + Math.random() * 26;
       ctx.beginPath();
       ctx.ellipse(Math.random() * 512, Math.random() * 512, r, r * 0.42, 0.14, 0, Math.PI * 2);
       ctx.fill();
     }
-    // Wind-swept sand ripple bands
-    ctx.strokeStyle = 'rgba(255, 226, 166, 0.28)';
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(232, 198, 146, 0.2)';
+    ctx.lineWidth = 2.5;
     for (let y = 16; y < 512; y += 36) {
       ctx.beginPath();
       for (let x = 0; x <= 512; x += 20) {
@@ -113,9 +110,8 @@ export function createTerrainTexture(
       }
       ctx.stroke();
     }
-    // Sun-baked pebbles & cracked dry shale speckles
     for (let i = 0; i < 90; i++) {
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(128, 52, 32, 0.35)' : 'rgba(248, 218, 174, 0.32)';
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(98, 44, 28, 0.36)' : 'rgba(214, 184, 144, 0.26)';
       ctx.beginPath();
       ctx.arc(Math.random() * 512, Math.random() * 512, 2 + Math.random() * 4, 0, Math.PI * 2);
       ctx.fill();

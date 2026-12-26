@@ -34,7 +34,10 @@ function getContactShadowMat(): THREE.MeshBasicMaterial {
       map: createContactShadowTexture(),
       transparent: true,
       depthWrite: false,
-      opacity: 0.56,
+      opacity: 0.72,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -2,
     });
     _contactShadowMat.userData.shared = true;
   }
@@ -129,6 +132,12 @@ export interface CharacterAnimParams {
   throwing?: boolean;
   victory?: boolean;
   hurtFlash?: number;
+  moveRight?: number; // -1..1 local strafe velocity ratio
+  moveFwd?: number; // -1..1 local forward/backward velocity ratio
+  velY?: number; // vertical velocity for jump rise/apex/fall phases
+  turnVel?: number; // angular yaw velocity (rad/s) for head-lead & cloth whip
+  landImpact?: number; // 0..1 touchdown compression impulse
+  onZipline?: boolean;
 }
 
 export function createCharacterRig(
@@ -1851,7 +1860,7 @@ export function createCharacterRig(
 
     addM(
       arm,
-      geo('char:upperArm', () => new THREE.CapsuleGeometry(0.056, 0.17, 4, 8)),
+      geo('char:upperArm', () => new THREE.CapsuleGeometry(0.068, 0.175, 4, 8)),
       mats.jacket,
       0,
       -0.12,
@@ -1862,7 +1871,7 @@ export function createCharacterRig(
     if (side === 1) {
       const armband = addM(
         arm,
-        geo('char:armband', () => new THREE.TorusGeometry(0.056, 0.014, 6, 10)),
+        geo('char:armband', () => new THREE.TorusGeometry(0.068, 0.015, 6, 10)),
         mats.scarf,
         0,
         -0.11,
@@ -1878,7 +1887,7 @@ export function createCharacterRig(
     // Rounded elbow joint
     addM(
       forearm,
-      geo('char:elbow', () => new THREE.SphereGeometry(0.05, 8, 6)),
+      geo('char:elbow', () => new THREE.SphereGeometry(0.056, 8, 6)),
       darkMat,
       0,
       0,
@@ -1887,7 +1896,7 @@ export function createCharacterRig(
 
     addM(
       forearm,
-      geo('char:lowerArm', () => new THREE.CapsuleGeometry(0.048, 0.155, 4, 8)),
+      geo('char:lowerArm', () => new THREE.CapsuleGeometry(0.057, 0.16, 4, 8)),
       mats.jacket,
       0,
       -0.11,
@@ -1898,7 +1907,7 @@ export function createCharacterRig(
     // Sleek armored bracer cuff
     addM(
       forearm,
-      geo('char:bracer', () => new THREE.CylinderGeometry(0.052, 0.048, 0.095, 10)),
+      geo('char:bracer', () => new THREE.CylinderGeometry(0.06, 0.054, 0.098, 10)),
       gunmetalMat,
       0,
       -0.165,
@@ -1933,18 +1942,18 @@ export function createCharacterRig(
 
     addM(
       leg,
-      geo('char:thigh', () => new THREE.CapsuleGeometry(0.072, 0.275, 4, 10)),
+      geo('char:thigh', () => new THREE.CapsuleGeometry(0.088, 0.28, 4, 10)),
       mats.pants,
       0,
       -0.2,
       0,
       true,
-    ).scale.set(1, 1, 1.06);
+    ).scale.set(1.04, 1, 1.08);
 
     // Tactical rounded thigh strap & pocket
     const strap = addM(
       leg,
-      geo('char:thighStrap', () => new THREE.TorusGeometry(0.072, 0.011, 5, 10)),
+      geo('char:thighStrap', () => new THREE.TorusGeometry(0.088, 0.012, 5, 10)),
       darkMat,
       0,
       -0.19,
@@ -1959,39 +1968,39 @@ export function createCharacterRig(
     // Sculpted rounded tactical knee armor
     addM(
       shin,
-      geo('char:knee', () => new THREE.SphereGeometry(0.064, 8, 8)),
+      geo('char:knee', () => new THREE.SphereGeometry(0.072, 8, 8)),
       gunmetalMat,
       0,
       -0.015,
-      0.032,
-    ).scale.set(1.0, 1.08, 0.85);
+      0.036,
+    ).scale.set(1.04, 1.08, 0.85);
 
     addM(
       shin,
-      geo('char:calf', () => new THREE.CapsuleGeometry(0.06, 0.24, 4, 10)),
+      geo('char:calf', () => new THREE.CapsuleGeometry(0.074, 0.245, 4, 10)),
       mats.pants,
       0,
       -0.19,
       0,
       true,
-    ).scale.set(0.98, 1, 1.06);
+    ).scale.set(1.02, 1, 1.08);
 
     // Athletic sculpted combat boot (ankle collar + rounded toe + vibrant sole!)
     const bootUpper = addM(
       shin,
-      geo('char:bootUpper', () => new THREE.CapsuleGeometry(0.064, 0.125, 4, 10)),
+      geo('char:bootUpper', () => new THREE.CapsuleGeometry(0.072, 0.135, 4, 10)),
       mats.boots,
       0,
       -0.415,
-      0.052,
+      0.056,
       true,
     );
     bootUpper.rotation.x = Math.PI / 2;
-    bootUpper.scale.set(1.02, 1, 0.78);
+    bootUpper.scale.set(1.06, 1, 0.8);
 
     addM(
       shin,
-      geo('char:bootCollar', () => new THREE.CylinderGeometry(0.068, 0.064, 0.12, 10)),
+      geo('char:bootCollar', () => new THREE.CylinderGeometry(0.076, 0.072, 0.125, 10)),
       mats.boots,
       0,
       -0.365,
@@ -2000,14 +2009,14 @@ export function createCharacterRig(
 
     const sole = addM(
       shin,
-      geo('char:bootSole', () => new THREE.CapsuleGeometry(0.068, 0.132, 3, 8)),
+      geo('char:bootSole', () => new THREE.CapsuleGeometry(0.076, 0.142, 3, 8)),
       soleMat,
       0,
       -0.455,
-      0.054,
+      0.056,
     );
     sole.rotation.x = Math.PI / 2;
-    sole.scale.set(1.06, 1, 0.34);
+    sole.scale.set(1.08, 1, 0.34);
 
     return { leg, shin };
   };
@@ -2121,62 +2130,104 @@ export function createCharacterRig(
 
   // Fluid damped skeletal pose state
   let walkPhase = 0;
+  let crawlPhase = 0;
   let smoothCrouch = 0;
   let smoothSlide = 0;
   let smoothProne = 0;
   let smoothAim = 0;
   let smoothSpeed = 0;
   let smoothRecoil = 0;
+  let smoothMoveFwd = 0;
+  let smoothMoveRight = 0;
+  let smoothVelY = 0;
+  let smoothTurnVel = 0;
+  let smoothLand = 0;
+  let smoothPitch = 0;
+  let smoothHurt = 0;
+  let smoothThrow = 0;
+  let smoothZipline = 0;
 
   const damp = THREE.MathUtils.damp;
 
   const updateAnimation = (p: CharacterAnimParams) => {
-    const dt = Math.min(p.dt, 0.05);
+    const dt = Math.min(Math.max(p.dt, 0.001), 0.05);
     const t = p.time;
     const hasWp = p.hasWeapon ?? Boolean(currentWeaponMesh);
 
-    smoothSpeed = damp(smoothSpeed, p.speed, 11, dt);
+    const rawSpeed = Math.min(1.5, Math.max(0, p.speed));
+    const hasDir = p.moveFwd !== undefined || p.moveRight !== undefined;
+    const targetFwd = hasDir ? THREE.MathUtils.clamp(p.moveFwd ?? 0, -1.25, 1.25) : rawSpeed;
+    const targetRight = hasDir ? THREE.MathUtils.clamp(p.moveRight ?? 0, -1.25, 1.25) : 0;
+
+    smoothSpeed = damp(smoothSpeed, rawSpeed, 12, dt);
+    smoothMoveFwd = damp(smoothMoveFwd, targetFwd, 12, dt);
+    smoothMoveRight = damp(smoothMoveRight, targetRight, 12, dt);
     smoothCrouch = damp(smoothCrouch, p.crouching && !p.prone && !p.sliding ? 1 : 0, 12, dt);
     smoothSlide = damp(smoothSlide, p.sliding ? 1 : 0, 15, dt);
     smoothProne = damp(smoothProne, p.prone ? 1 : 0, 10, dt);
     smoothAim = damp(smoothAim, p.aiming ? 1 : 0, 14, dt);
-    smoothRecoil = damp(smoothRecoil, p.recoil ?? 0, 22, dt);
+    smoothRecoil = damp(smoothRecoil, p.recoil ?? 0, 24, dt);
+    smoothVelY = damp(smoothVelY, THREE.MathUtils.clamp(p.velY ?? 0, -18, 18), 11, dt);
+    smoothTurnVel = damp(smoothTurnVel, THREE.MathUtils.clamp(p.turnVel ?? 0, -6.5, 6.5), 11, dt);
+    smoothLand = damp(smoothLand, THREE.MathUtils.clamp(p.landImpact ?? 0, 0, 1), 18, dt);
+    smoothPitch = damp(smoothPitch, THREE.MathUtils.clamp(p.aimPitch ?? 0, -0.7, 0.8), 14, dt);
+    smoothHurt = damp(smoothHurt, THREE.MathUtils.clamp(p.hurtFlash ?? 0, 0, 1), 18, dt);
+    smoothThrow = damp(smoothThrow, p.throwing ? 1 : 0, 16, dt);
+    smoothZipline = damp(smoothZipline, p.onZipline ? 1 : 0, 14, dt);
 
-    const breathe = Math.sin(t * 2.3);
-    const swaySlow = Math.sin(t * 1.05);
+    const breathe = Math.sin(t * 2.25);
+    const breatheSlow = Math.sin(t * 1.12);
+    const swaySlow = Math.sin(t * 0.96);
+    const microLook = Math.sin(t * 0.68) * 0.12 + Math.sin(t * 1.73) * 0.04;
     const blinkCycle = t % 4.1;
     eyesGroup.scale.y = blinkCycle > 3.96 ? 0.08 : 1;
 
-    // Subtle chest breathing expansion + glowing accent pulse
+    // Subtle chest breathing expansion + glowing accent pulse (faster when sprinting!)
+    const breathAmp = 0.022 + smoothSpeed * 0.018;
+    const breathRate = smoothSpeed > 0.35 ? Math.sin(t * 5.2) : breathe;
     const breathBaseX = activeBodyType === 'female' ? 1.04 : 1.18;
-    const breathScale = 1 + breathe * 0.024;
-    chestMesh.scale.set(breathBaseX * breathScale, 1.0, (activeBodyType === 'female' ? 0.68 : 0.72) * breathScale);
+    const breathScale = 1 + breathRate * breathAmp;
+    chestMesh.scale.set(
+      breathBaseX * breathScale,
+      1.0 + breathRate * 0.01,
+      (activeBodyType === 'female' ? 0.68 : 0.72) * breathScale,
+    );
     accentGlowMat.emissiveIntensity = 0.85 + Math.sin(t * 3.4) * 0.25;
 
-    // Dynamic organic idle stance (heroic contrapposto weight shift!)
-    const femHipBoost = activeBodyType === 'female' ? 1.45 : 1.0;
+    // Organic heroic idle stance with contrapposto weight shift & micro-glances
+    const femHipBoost = activeBodyType === 'female' ? 1.4 : 1.0;
     let hipsX = swaySlow * 0.028 * femHipBoost;
-    let hipsY = 0.93 + breathe * 0.015;
+    let hipsY = 0.93 + breathe * 0.016;
     let hipsRotX = 0;
-    let hipsRotY = -0.14 + swaySlow * 0.055;
-    let torsoRotX = 0.022 + breathe * 0.02;
-    let torsoRotY = 0.14 - swaySlow * 0.05;
-    let torsoRotZ = -swaySlow * 0.028 * femHipBoost;
-    let headRotX = -breathe * 0.018;
-    let headRotY = Math.sin(t * 0.72) * 0.16;
+    let hipsRotY = -0.13 + swaySlow * 0.06;
+    let hipsRotZ = swaySlow * 0.028 * femHipBoost;
+
+    let torsoRotX = 0.02 + breathe * 0.022;
+    let torsoRotY = 0.13 - swaySlow * 0.055;
+    let torsoRotZ = -swaySlow * 0.032 * femHipBoost;
+
+    let headRotX = -breathe * 0.02 + breatheSlow * 0.025;
+    let headRotY = microLook;
     let headRotZ = Math.sin(t * 0.56) * 0.04;
 
-    let lArmX = -0.08 + breathe * 0.03;
-    let lArmZ = -0.2 - breathe * 0.02;
-    let lForeX = -0.32;
-    let rArmX = -0.08 + breathe * 0.03;
-    let rArmZ = 0.2 + breathe * 0.02;
-    let rForeX = -0.32;
+    let lArmX = -0.09 + breathe * 0.032;
+    let lArmY = 0;
+    let lArmZ = -0.2 - breathe * 0.024;
+    let lForeX = -0.34 - Math.max(0, breathe) * 0.05;
+    let lForeZ = 0;
 
-    let lLegX = -0.08 + swaySlow * 0.022;
-    let lShinX = 0.15;
-    let rLegX = 0.07 - swaySlow * 0.022;
-    let rShinX = 0.1;
+    let rArmX = -0.09 + breathe * 0.032;
+    let rArmY = 0;
+    let rArmZ = 0.2 + breathe * 0.024;
+    let rForeX = -0.34 - Math.max(0, breathe) * 0.05;
+    let rForeZ = 0;
+
+    let lLegX = -0.08 + swaySlow * 0.026;
+    let lLegZ = -0.025;
+    let lShinX = 0.15 + Math.max(0, -swaySlow) * 0.05;
+    let rLegX = 0.07 - swaySlow * 0.026;
+    let rLegZ = 0.025;
+    let rShinX = 0.1 + Math.max(0, swaySlow) * 0.05;
 
     let wpRotX = 0;
     let wpRotY = 0;
@@ -2185,19 +2236,18 @@ export function createCharacterRig(
     let wpPosY = -0.26;
     let wpPosZ = 0.12;
 
-    if (hasWp) {
-      const sprintCarry = p.sprinting && smoothSpeed > 0.35 && !p.aiming ? 1 : 0;
-      const inLobbyIdle = Boolean(p.lobbyPose) && smoothSpeed < 0.05 && !p.aiming && smoothRecoil < 0.01;
+    const inLobbyIdle = Boolean(p.lobbyPose) && smoothSpeed < 0.05 && !p.aiming && smoothRecoil < 0.01;
+    const sprintBlend = p.sprinting && smoothSpeed > 0.3 && !p.aiming && smoothCrouch < 0.3 ? Math.min(1, smoothSpeed) : 0;
 
+    if (hasWp) {
       if (inLobbyIdle) {
-        // Lively 4-stance hero choreography cycling smoothly every ~4.5s (NO stiff arms straight forward!)
+        // Lively 4-stance hero choreography cycling smoothly every ~4.6s
         const poseDur = 4.6;
         const phaseIdx = Math.floor(t / poseDur) % 4;
         const localU = (t % poseDur) / poseDur;
-        const wave = Math.sin(localU * Math.PI); // smooth peak in middle of stance
+        const wave = Math.sin(localU * Math.PI);
 
         if (phaseIdx === 0) {
-          // Stance 0: Confident Low-Ready Tactical Carry + scanning head look
           rArmX = -0.58 + breathe * 0.035;
           rArmZ = 0.22;
           rForeX = -0.92 + Math.sin(t * 1.4) * 0.05;
@@ -2212,9 +2262,8 @@ export function createCharacterRig(
           wpPosZ = 0.1;
           hipsRotY = -0.18 + swaySlow * 0.05;
           torsoRotY = 0.18;
-          headRotY = Math.sin(t * 1.15) * 0.26;
+          headRotY = Math.sin(t * 1.15) * 0.28;
         } else if (phaseIdx === 1) {
-          // Stance 1: Hero Right-Shoulder Rest & Left Hand on Hip!
           rArmX = -0.35 - wave * 0.95;
           rArmZ = 0.38;
           rForeX = -1.65 - wave * 0.32;
@@ -2229,10 +2278,9 @@ export function createCharacterRig(
           wpPosZ = 0.08;
           torsoRotY = -0.16;
           torsoRotZ = -0.05 * femHipBoost;
-          headRotY = 0.18;
+          headRotY = 0.22;
           headRotX = -0.06;
         } else if (phaseIdx === 2) {
-          // Stance 2: Weapon Inspect Tilt (tilts gun sideways to admire skin!)
           const tilt = Math.sin(localU * Math.PI * 2) * 0.28;
           rArmX = -0.96;
           rArmZ = 0.14;
@@ -2247,14 +2295,13 @@ export function createCharacterRig(
           wpPosY = -0.22;
           wpPosZ = 0.16;
           headRotX = 0.16;
-          headRotY = -0.16;
+          headRotY = -0.18;
           headRotZ = 0.09;
         } else {
-          // Stance 3: Relaxed Hip Carry & Energetic Stretch Look
           rArmX = -0.28 + breathe * 0.05;
           rArmZ = 0.26;
           rForeX = -0.68;
-          lArmX = -0.18 + wave * -1.45; // waves/raises free hand toward visor/sky
+          lArmX = -0.18 + wave * -1.45;
           lArmZ = -0.25 - wave * 0.32;
           lForeX = -0.35 - wave * 0.9;
           wpRotX = 0.52;
@@ -2265,73 +2312,295 @@ export function createCharacterRig(
           wpPosZ = 0.09;
           hipsY += wave * 0.035;
           torsoRotX -= wave * 0.08;
-          headRotY = Math.sin(t * 0.9) * 0.22;
+          headRotY = Math.sin(t * 0.9) * 0.24;
         }
       } else {
-        // Combat / Running ready stance
-        rArmX = -1.08 - smoothAim * 0.38 + breathe * 0.02 + sprintCarry * 0.32;
-        rArmZ = 0.14 - sprintCarry * 0.24;
-        rForeX = -0.36 + smoothAim * 0.28 - sprintCarry * 0.3;
+        // Combat / Running ready stance with gentle breathing gun sway
+        const aimBreath = (1 - smoothAim * 0.65) * 0.022;
+        rArmX = -1.08 - smoothAim * 0.36 + breathe * aimBreath + sprintBlend * 0.36;
+        rArmY = -smoothAim * 0.08 + sprintBlend * 0.22;
+        rArmZ = 0.14 - sprintBlend * 0.28;
+        rForeX = -0.38 + smoothAim * 0.26 - sprintBlend * 0.42;
 
-        lArmX = -1.16 - smoothAim * 0.3 + breathe * 0.02 + sprintCarry * 0.2;
-        lArmZ = -0.38 + sprintCarry * 0.15;
-        lForeX = -0.56 + smoothAim * 0.18 - sprintCarry * 0.2;
+        lArmX = -1.16 - smoothAim * 0.28 + breathe * aimBreath + sprintBlend * 0.24;
+        lArmY = 0.12 + sprintBlend * 0.26;
+        lArmZ = -0.38 + sprintBlend * 0.22;
+        lForeX = -0.56 + smoothAim * 0.16 - sprintBlend * 0.32;
 
-        wpRotX = 1.48 - smoothAim * 0.08 + sprintCarry * 0.14;
-        wpRotY = sprintCarry * 0.55;
-        wpRotZ = sprintCarry * 0.18;
-        wpPosX = -0.055;
-        wpPosY = -0.245;
+        wpRotX = 1.48 - smoothAim * 0.08 + sprintBlend * 0.18;
+        wpRotY = sprintBlend * 0.62;
+        wpRotZ = sprintBlend * 0.22;
+        wpPosX = -0.055 + smoothAim * 0.015;
+        wpPosY = -0.245 + Math.sin(t * 2.2) * 0.004;
         wpPosZ = 0.12;
-
-        if (p.aiming && p.aimPitch !== undefined) {
-          torsoRotX = -p.aimPitch * 0.45;
-          rArmX += -p.aimPitch * 0.55;
-          lArmX += -p.aimPitch * 0.55;
-        }
       }
 
       if (smoothRecoil > 0.002) {
-        rArmX -= smoothRecoil * 0.19;
-        rForeX -= smoothRecoil * 0.14;
-        lArmX -= smoothRecoil * 0.14;
-        wpPosZ -= smoothRecoil * 0.08;
-        wpRotX += smoothRecoil * 0.16;
-        torsoRotX -= smoothRecoil * 0.06;
-        headRotX -= smoothRecoil * 0.035;
+        rArmX -= smoothRecoil * 0.2;
+        rForeX -= smoothRecoil * 0.16;
+        lArmX -= smoothRecoil * 0.15;
+        wpPosZ -= smoothRecoil * 0.095;
+        wpRotX += smoothRecoil * 0.18;
+        torsoRotX -= smoothRecoil * 0.07;
+        headRotX -= smoothRecoil * 0.04;
       }
 
-      // Expressive Reload animation (dip weapon + swap magazine + bolt rack)
+      // Detailed 4-Stage Free Fire Weapon Reload Animation
       if (p.reloading) {
-        const rp = p.reloadProgress ?? 0.5;
-        const magDip = Math.sin(Math.min(1, rp) * Math.PI);
-        rArmX = THREE.MathUtils.lerp(rArmX, -0.78, magDip);
-        rForeX = THREE.MathUtils.lerp(rForeX, -0.72, magDip);
-        lArmX = THREE.MathUtils.lerp(lArmX, -0.55 + Math.sin(rp * Math.PI * 3) * 0.28, magDip);
-        lForeX = THREE.MathUtils.lerp(lForeX, -0.95, magDip);
-        wpRotZ += magDip * 0.55;
-        wpRotX -= magDip * 0.4;
-        torsoRotX += magDip * 0.12;
-        headRotX += magDip * 0.18;
+        const rp = THREE.MathUtils.clamp(p.reloadProgress ?? 0.5, 0, 1);
+        const env = Math.sin(Math.min(1, Math.min(rp / 0.14, (1 - rp) / 0.16)) * Math.PI * 0.5);
+        const stage1 = THREE.MathUtils.smoothstep(rp, 0.0, 0.22); // cant rifle & drop left hand
+        const magOut = THREE.MathUtils.smoothstep(rp, 0.18, 0.34); // reach down to waist pouch
+        const magIn = THREE.MathUtils.smoothstep(rp, 0.36, 0.56); // sweep up & seat new mag
+        const magTap = Math.sin(THREE.MathUtils.clamp((rp - 0.54) / 0.1, 0, 1) * Math.PI); // firm tap
+        const boltPull = Math.sin(THREE.MathUtils.clamp((rp - 0.64) / 0.18, 0, 1) * Math.PI); // rack charging handle
+        const returnBlend = 1 - THREE.MathUtils.smoothstep(rp, 0.82, 1.0);
+        const w = env * returnBlend;
+
+        const pouchSwing = Math.sin(magOut * Math.PI * 0.5) * (1 - magIn);
+        rArmX = THREE.MathUtils.lerp(rArmX, -0.78 - boltPull * 0.14, w);
+        rForeX = THREE.MathUtils.lerp(rForeX, -0.74 - magTap * 0.12 + boltPull * 0.16, w);
+        rArmZ = THREE.MathUtils.lerp(rArmZ, 0.28, w);
+
+        const targetLArmX = -0.58 + pouchSwing * 0.42 - magIn * 0.35 - boltPull * 0.42 + magTap * 0.12;
+        const targetLForeX = -1.05 + pouchSwing * 0.55 - magIn * 0.12 - boltPull * 0.25;
+        const targetLArmZ = -0.45 + pouchSwing * 0.22 + boltPull * 0.22;
+        lArmX = THREE.MathUtils.lerp(lArmX, targetLArmX, w);
+        lForeX = THREE.MathUtils.lerp(lForeX, targetLForeX, w);
+        lArmZ = THREE.MathUtils.lerp(lArmZ, targetLArmZ, w);
+
+        wpRotZ += w * (0.58 * stage1 - boltPull * 0.26);
+        wpRotY += w * (0.18 * stage1 - boltPull * 0.22);
+        wpRotX += w * (-0.36 * stage1 + magTap * 0.14 + boltPull * 0.18);
+        wpPosY += w * (magTap * 0.025);
+        wpPosZ -= w * (boltPull * 0.055);
+        torsoRotX += w * (0.11 + magTap * 0.035);
+        torsoRotY += w * (-0.12 + boltPull * 0.14);
+        headRotX += w * (0.18 - boltPull * 0.08);
+        headRotY += w * -0.1;
       }
+    }
+
+    // Energetic Multi-Directional Locomotion (Walk / Jog / Sprint / Strafe / Backpedal)
+    const isMovingGround = smoothSpeed > 0.04 && !p.airborne && smoothSlide < 0.25 && smoothProne < 0.55;
+    if (isMovingGround) {
+      const freq = p.sprinting && smoothCrouch < 0.25 ? 14.4 : smoothCrouch > 0.25 ? 8.2 : 10.2;
+      const moveSign = smoothMoveFwd < -0.15 ? -1 : 1;
+      walkPhase += dt * freq * Math.max(0.45, Math.min(1.25, smoothSpeed)) * moveSign;
+      const s = Math.sin(walkPhase);
+      const c = Math.cos(walkPhase);
+      const s2 = Math.sin(walkPhase * 2);
+      const spdNorm = Math.min(1.15, smoothSpeed);
+      const fwdAbs = Math.abs(smoothMoveFwd);
+      const strafeRatio = THREE.MathUtils.clamp(smoothMoveRight, -1, 1);
+      const isSprint = p.sprinting && smoothCrouch < 0.25 && moveSign > 0;
+      const amp = spdNorm * (isSprint ? 1.02 : smoothCrouch > 0.25 ? 0.52 : 0.72);
+      const fwdWeight = Math.min(1, fwdAbs / Math.max(0.25, Math.hypot(smoothMoveFwd, smoothMoveRight)));
+      const sideWeight = Math.min(1, Math.abs(strafeRatio) / Math.max(0.25, Math.hypot(smoothMoveFwd, smoothMoveRight)));
+
+      // Weight transfer, pelvic drop, roll & counter-rotation
+      hipsX = s * (isSprint ? 0.04 : 0.028) * spdNorm * femHipBoost;
+      hipsY = 0.93 + Math.abs(c) * (isSprint ? 0.088 : 0.058) * spdNorm - smoothCrouch * 0.25 + s2 * 0.01 * spdNorm;
+      hipsRotY = -s * (isSprint ? 0.21 : 0.12) * spdNorm + strafeRatio * 0.22;
+      hipsRotZ = s * (isSprint ? 0.055 : 0.036) * spdNorm * femHipBoost;
+      hipsRotX = (isSprint ? 0.08 : 0.02) * spdNorm * moveSign;
+
+      torsoRotY = s * (isSprint ? 0.22 : 0.13) * spdNorm - strafeRatio * 0.16;
+      torsoRotX += (isSprint ? 0.31 : 0.11) * spdNorm * moveSign * (0.65 + fwdWeight * 0.35) + Math.abs(c) * 0.032 * spdNorm;
+      torsoRotZ = -s * 0.055 * spdNorm - strafeRatio * 0.18 * spdNorm; // natural bank into strafe!
+
+      headRotX += (isSprint ? -0.22 : -0.07) * spdNorm * moveSign;
+      headRotY = -torsoRotY * 0.56 + strafeRatio * 0.09;
+      headRotZ = torsoRotZ * -0.45;
+
+      // Legs swing naturally forward/back AND flare sideways when strafing
+      const legStride = amp * (0.42 + fwdWeight * 0.58);
+      lLegX = s * legStride;
+      lShinX = Math.max(0.06, -c * (isSprint ? 0.94 : 0.72) * spdNorm + 0.16 + smoothCrouch * 0.55);
+      rLegX = -s * legStride;
+      rShinX = Math.max(0.06, c * (isSprint ? 0.94 : 0.72) * spdNorm + 0.16 + smoothCrouch * 0.55);
+
+      // Side-stepping leg scissor tilt
+      const sideStep = s * sideWeight * spdNorm * 0.34;
+      lLegZ = -0.04 - Math.max(-0.18, sideStep) * (strafeRatio >= 0 ? 1 : -1);
+      rLegZ = 0.04 - Math.max(-0.18, -sideStep) * (strafeRatio >= 0 ? 1 : -1);
+
+      if (!hasWp) {
+        lArmX = -s * amp * 0.92;
+        lForeX = -0.32 - Math.abs(s) * 0.48 - (isSprint ? 0.44 : 0);
+        lArmZ = -0.18 - Math.abs(strafeRatio) * 0.08;
+        rArmX = s * amp * 0.92;
+        rForeX = -0.32 - Math.abs(s) * 0.48 - (isSprint ? 0.44 : 0);
+        rArmZ = 0.18 + Math.abs(strafeRatio) * 0.08;
+      } else if (!p.aiming) {
+        const wpBob = isSprint ? 0.14 : 0.075;
+        rArmX += s * wpBob * spdNorm;
+        lArmX += -s * wpBob * 0.85 * spdNorm;
+        rForeX += c * (wpBob * 0.7) * spdNorm;
+        wpRotZ += s * (isSprint ? 0.08 : 0.03) * spdNorm;
+        wpRotY += c * (isSprint ? 0.07 : 0.025) * spdNorm;
+      }
+    } else if (smoothCrouch > 0.02 && smoothProne < 0.5) {
+      hipsY = 0.93 - smoothCrouch * 0.27;
+      torsoRotX += 0.24 * smoothCrouch;
+      headRotX -= 0.18 * smoothCrouch;
+      lLegX = -0.62 * smoothCrouch;
+      lShinX = 1.12 * smoothCrouch;
+      rLegX = -0.36 * smoothCrouch;
+      rShinX = 0.94 * smoothCrouch;
+      lLegZ = -0.09 * smoothCrouch;
+      rLegZ = 0.09 * smoothCrouch;
+    }
+
+    // Power Tactical Slide (dramatic low kick-out + stabilizing hand!)
+    if (smoothSlide > 0.02) {
+      hipsY = THREE.MathUtils.lerp(hipsY, 0.41, smoothSlide);
+      hipsRotX = THREE.MathUtils.lerp(hipsRotX, -0.6, smoothSlide);
+      hipsRotY = THREE.MathUtils.lerp(hipsRotY, 0.3, smoothSlide);
+      hipsRotZ = THREE.MathUtils.lerp(hipsRotZ, 0.08, smoothSlide);
+      torsoRotX = THREE.MathUtils.lerp(torsoRotX, 0.32, smoothSlide);
+      torsoRotY = THREE.MathUtils.lerp(torsoRotY, -0.26, smoothSlide);
+      torsoRotZ = THREE.MathUtils.lerp(torsoRotZ, -0.1, smoothSlide);
+      headRotX = THREE.MathUtils.lerp(headRotX, 0.25, smoothSlide);
+      lLegX = THREE.MathUtils.lerp(lLegX, -1.0, smoothSlide);
+      lShinX = THREE.MathUtils.lerp(lShinX, 0.1, smoothSlide);
+      rLegX = THREE.MathUtils.lerp(rLegX, -0.12, smoothSlide);
+      rShinX = THREE.MathUtils.lerp(rShinX, 1.62, smoothSlide);
+      if (hasWp) {
+        rArmX = THREE.MathUtils.lerp(rArmX, -0.96, smoothSlide);
+        lArmX = THREE.MathUtils.lerp(lArmX, -1.05, smoothSlide);
+      } else {
+        lArmX = THREE.MathUtils.lerp(lArmX, 0.45, smoothSlide);
+        lArmZ = THREE.MathUtils.lerp(lArmZ, -0.65, smoothSlide);
+      }
+    }
+
+    // Multi-Phase Jump: Rising Tuck -> Apex Float -> Falling Brace
+    if (p.airborne && smoothZipline < 0.2) {
+      const airPhase = THREE.MathUtils.clamp(smoothVelY / 6.5, -1, 1); // +1 rising, 0 apex, -1 falling
+      const rising = Math.max(0, airPhase);
+      const falling = Math.max(0, -airPhase);
+
+      torsoRotX += 0.16 + rising * 0.1 - falling * 0.14;
+      torsoRotZ += -smoothMoveRight * 0.14;
+      lLegX = THREE.MathUtils.lerp(-0.46, -0.82, rising) + falling * 0.32;
+      lShinX = THREE.MathUtils.lerp(0.68, 1.15, rising) - falling * 0.3;
+      rLegX = THREE.MathUtils.lerp(0.24, -0.18, rising) - falling * 0.18;
+      rShinX = THREE.MathUtils.lerp(0.54, 0.88, rising) - falling * 0.18;
+      lLegZ = -0.07 - falling * 0.05;
+      rLegZ = 0.07 + falling * 0.05;
+      if (!hasWp) {
+        lArmX = THREE.MathUtils.lerp(-1.1, -1.65, falling);
+        rArmX = THREE.MathUtils.lerp(-1.1, -1.65, falling);
+        lArmZ = -0.35 - falling * 0.25;
+        rArmZ = 0.35 + falling * 0.25;
+        lForeX = -0.45;
+        rForeX = -0.45;
+      } else {
+        wpRotX += rising * -0.08 + falling * 0.06;
+      }
+    }
+
+    // Touchdown Landing Squash & Knee Compression
+    if (smoothLand > 0.01 && smoothProne < 0.2 && smoothSlide < 0.2) {
+      const lc = smoothLand;
+      hipsY -= lc * 0.22;
+      torsoRotX += lc * 0.26;
+      headRotX -= lc * 0.14;
+      lLegX -= lc * 0.42;
+      lShinX += lc * 0.72;
+      rLegX -= lc * 0.34;
+      rShinX += lc * 0.64;
+      wpPosY -= lc * 0.04;
+      wpRotX += lc * 0.12;
+    }
+
+    // Zipline Hang Pose
+    if (smoothZipline > 0.02) {
+      const swing = Math.sin(t * 5.2) * 0.09;
+      hipsY = THREE.MathUtils.lerp(hipsY, 0.86, smoothZipline);
+      torsoRotX = THREE.MathUtils.lerp(torsoRotX, -0.18 + swing, smoothZipline);
+      lArmX = THREE.MathUtils.lerp(lArmX, -2.92, smoothZipline);
+      rArmX = THREE.MathUtils.lerp(rArmX, -2.92, smoothZipline);
+      lArmZ = THREE.MathUtils.lerp(lArmZ, -0.16, smoothZipline);
+      rArmZ = THREE.MathUtils.lerp(rArmZ, 0.16, smoothZipline);
+      lForeX = THREE.MathUtils.lerp(lForeX, -0.28, smoothZipline);
+      rForeX = THREE.MathUtils.lerp(rForeX, -0.28, smoothZipline);
+      lLegX = THREE.MathUtils.lerp(lLegX, 0.35 + swing, smoothZipline);
+      rLegX = THREE.MathUtils.lerp(rLegX, 0.22 - swing, smoothZipline);
+      lShinX = THREE.MathUtils.lerp(lShinX, 0.85, smoothZipline);
+      rShinX = THREE.MathUtils.lerp(rShinX, 0.95, smoothZipline);
+    }
+
+    // Prone Tactical Elbow-Drag Crawl (with hip wiggle & alternate boot kicks!)
+    if (smoothProne > 0.02) {
+      if (smoothSpeed > 0.04) {
+        crawlPhase += dt * 7.6 * Math.min(1.3, smoothSpeed);
+      }
+      const crawl = smoothSpeed > 0.04 ? Math.sin(crawlPhase) : 0;
+      const crawlCos = smoothSpeed > 0.04 ? Math.cos(crawlPhase) : 0;
+      hipsY = THREE.MathUtils.lerp(hipsY, 0.22 + Math.abs(crawlCos) * 0.025, smoothProne);
+      hipsRotX = THREE.MathUtils.lerp(hipsRotX, 1.38, smoothProne);
+      hipsRotY = THREE.MathUtils.lerp(hipsRotY, crawl * 0.14, smoothProne);
+      hipsRotZ = THREE.MathUtils.lerp(hipsRotZ, crawlCos * 0.08, smoothProne);
+      torsoRotX = THREE.MathUtils.lerp(torsoRotX, -0.2, smoothProne);
+      torsoRotY = THREE.MathUtils.lerp(torsoRotY, -crawl * 0.12, smoothProne);
+      headRotX = THREE.MathUtils.lerp(headRotX, -1.04 - smoothPitch * 0.48, smoothProne);
+      lArmX = THREE.MathUtils.lerp(lArmX, -1.42 + crawl * 0.34, smoothProne);
+      lForeX = THREE.MathUtils.lerp(lForeX, -0.78 - Math.max(0, -crawl) * 0.35, smoothProne);
+      lArmZ = THREE.MathUtils.lerp(lArmZ, -0.34 - Math.max(0, crawl) * 0.18, smoothProne);
+      rArmX = THREE.MathUtils.lerp(rArmX, -1.42 - crawl * 0.34, smoothProne);
+      rForeX = THREE.MathUtils.lerp(rForeX, -0.78 - Math.max(0, crawl) * 0.35, smoothProne);
+      rArmZ = THREE.MathUtils.lerp(rArmZ, 0.34 + Math.max(0, -crawl) * 0.18, smoothProne);
+      lLegX = THREE.MathUtils.lerp(lLegX, 0.08 + crawl * 0.24, smoothProne);
+      rLegX = THREE.MathUtils.lerp(rLegX, 0.08 - crawl * 0.24, smoothProne);
+      lShinX = THREE.MathUtils.lerp(lShinX, 0.18 + Math.max(0, -crawl) * 0.42, smoothProne);
+      rShinX = THREE.MathUtils.lerp(rShinX, 0.18 + Math.max(0, crawl) * 0.42, smoothProne);
+    }
+
+    // Full Upper-Body Look Tracking (Up/Down Aim Pitch + Sharp Left/Right Turn Head-Lead)
+    if (!inLobbyIdle && smoothProne < 0.65 && smoothZipline < 0.3) {
+      const pitchScale = 0.45 + smoothAim * 0.55;
+      torsoRotX += -smoothPitch * 0.36 * pitchScale;
+      headRotX += -smoothPitch * 0.54 * pitchScale;
+      if (hasWp) {
+        rArmX += -smoothPitch * 0.52 * pitchScale;
+        lArmX += -smoothPitch * 0.52 * pitchScale;
+      }
+      // Subtle head-lead & torso bank on fast mouse/camera turning
+      const turnLead = THREE.MathUtils.clamp(smoothTurnVel * 0.085, -0.38, 0.38);
+      headRotY += turnLead;
+      torsoRotY += turnLead * 0.35;
+      torsoRotZ += THREE.MathUtils.clamp(-smoothTurnVel * 0.032, -0.14, 0.14);
+      headRotZ += THREE.MathUtils.clamp(-smoothTurnVel * 0.025, -0.1, 0.1);
     }
 
     // Heal channel animation (medkit wrap posture)
     if (p.healing) {
       const pulse = Math.sin(t * 7.5);
       torsoRotX += 0.24;
-      headRotX += 0.22;
-      lArmX = THREE.MathUtils.lerp(lArmX, -0.95 + pulse * 0.1, 0.85);
-      lForeX = THREE.MathUtils.lerp(lForeX, -1.25 + pulse * 0.15, 0.85);
-      rArmX = THREE.MathUtils.lerp(rArmX, -0.75, 0.65);
+      headRotX += 0.2 + Math.sin(t * 3.1) * 0.06;
+      lArmX = THREE.MathUtils.lerp(lArmX, -0.95 + pulse * 0.12, 0.85);
+      lForeX = THREE.MathUtils.lerp(lForeX, -1.25 + pulse * 0.16, 0.85);
+      rArmX = THREE.MathUtils.lerp(rArmX, -0.78 - pulse * 0.06, 0.65);
     }
 
-    // Quick grenade throw wind-up / follow-through
-    if (p.throwing) {
-      rArmX = -2.25;
-      rForeX = -0.3;
-      torsoRotY -= 0.45;
-      torsoRotX += 0.12;
+    // Quick grenade throw / Gloo deploy wind-up & snap
+    if (smoothThrow > 0.02) {
+      rArmX = THREE.MathUtils.lerp(rArmX, -2.3, smoothThrow);
+      rForeX = THREE.MathUtils.lerp(rForeX, -0.32, smoothThrow);
+      lArmX = THREE.MathUtils.lerp(lArmX, -0.85, smoothThrow * 0.6);
+      torsoRotY = THREE.MathUtils.lerp(torsoRotY, -0.48, smoothThrow);
+      torsoRotX = THREE.MathUtils.lerp(torsoRotX, 0.14, smoothThrow);
+    }
+
+    // Hit / Damage Flinch Jerk
+    if (smoothHurt > 0.02) {
+      const fl = smoothHurt;
+      torsoRotX -= fl * 0.24;
+      torsoRotZ += fl * 0.14 * Math.sin(t * 32);
+      headRotX -= fl * 0.22;
+      headRotY += fl * 0.18 * Math.cos(t * 28);
     }
 
     // Victory celebration stance
@@ -2343,81 +2612,6 @@ export function createCharacterRig(
       lForeX = -0.3;
       torsoRotX -= 0.1;
       headRotX -= 0.1;
-    }
-
-    // Energetic Walk / Sprint locomotion
-    if (smoothSpeed > 0.04 && !p.airborne && smoothSlide < 0.25) {
-      const freq = p.sprinting ? 14.2 : 9.8;
-      walkPhase += dt * freq * Math.max(0.45, smoothSpeed);
-      const s = Math.sin(walkPhase);
-      const c = Math.cos(walkPhase);
-      const amp = smoothSpeed * (p.sprinting ? 1.0 : 0.68);
-
-      hipsX = s * 0.03 * smoothSpeed;
-      hipsY = 0.93 + Math.abs(c) * 0.075 * smoothSpeed - smoothCrouch * 0.25;
-      hipsRotY = -s * (p.sprinting ? 0.18 : 0.11) * smoothSpeed;
-      torsoRotY = s * (p.sprinting ? 0.2 : 0.12) * smoothSpeed;
-      torsoRotX += (p.sprinting ? 0.3 : 0.11) * smoothSpeed + Math.abs(c) * 0.03 * smoothSpeed;
-      torsoRotZ = s * 0.06 * smoothSpeed;
-      headRotX += (p.sprinting ? -0.22 : -0.07) * smoothSpeed;
-      headRotY = -torsoRotY * 0.58;
-
-      lLegX = s * amp;
-      lShinX = Math.max(0.06, -c * 0.82 * smoothSpeed + 0.16);
-      rLegX = -s * amp;
-      rShinX = Math.max(0.06, c * 0.82 * smoothSpeed + 0.16);
-
-      if (!hasWp) {
-        lArmX = -s * amp * 0.88;
-        lForeX = -0.3 - Math.abs(s) * 0.44 - (p.sprinting ? 0.36 : 0);
-        rArmX = s * amp * 0.88;
-        rForeX = -0.3 - Math.abs(s) * 0.44 - (p.sprinting ? 0.36 : 0);
-      } else if (!p.aiming) {
-        rArmX += s * 0.09 * smoothSpeed;
-        lArmX += -s * 0.08 * smoothSpeed;
-        rForeX += c * 0.06 * smoothSpeed;
-      }
-    } else if (smoothCrouch > 0.02) {
-      hipsY = 0.93 - smoothCrouch * 0.27;
-      torsoRotX += 0.24 * smoothCrouch;
-      headRotX -= 0.18 * smoothCrouch;
-      lLegX = -0.62 * smoothCrouch;
-      lShinX = 1.1 * smoothCrouch;
-      rLegX = -0.38 * smoothCrouch;
-      rShinX = 0.92 * smoothCrouch;
-    }
-
-    // Power Slide
-    if (smoothSlide > 0.02) {
-      hipsY = THREE.MathUtils.lerp(hipsY, 0.42, smoothSlide);
-      hipsRotX = THREE.MathUtils.lerp(hipsRotX, -0.58, smoothSlide);
-      hipsRotY = THREE.MathUtils.lerp(hipsRotY, 0.28, smoothSlide);
-      torsoRotX = THREE.MathUtils.lerp(torsoRotX, 0.32, smoothSlide);
-      torsoRotY = THREE.MathUtils.lerp(torsoRotY, -0.25, smoothSlide);
-      headRotX = THREE.MathUtils.lerp(headRotX, 0.24, smoothSlide);
-      lLegX = THREE.MathUtils.lerp(lLegX, -0.95, smoothSlide);
-      lShinX = THREE.MathUtils.lerp(lShinX, 0.12, smoothSlide);
-      rLegX = THREE.MathUtils.lerp(rLegX, -0.15, smoothSlide);
-      rShinX = THREE.MathUtils.lerp(rShinX, 1.55, smoothSlide);
-      if (hasWp) {
-        rArmX = THREE.MathUtils.lerp(rArmX, -0.95, smoothSlide);
-        lArmX = THREE.MathUtils.lerp(lArmX, -1.02, smoothSlide);
-      }
-    }
-
-    // Airborne / Jump
-    if (p.airborne) {
-      torsoRotX += 0.14;
-      lLegX = -0.55;
-      lShinX = 0.82;
-      rLegX = 0.26;
-      rShinX = 0.58;
-      if (!hasWp) {
-        lArmX = -1.25;
-        rArmX = -1.25;
-        lForeX = -0.45;
-        rForeX = -0.45;
-      }
     }
 
     // Expressive Emotes (0..7)
@@ -2496,98 +2690,96 @@ export function createCharacterRig(
       currentWeaponMesh.visible = true;
     }
 
-    // Prone tactical crawl
-    if (smoothProne > 0.02) {
-      const crawl = smoothSpeed > 0.05 ? Math.sin(t * 7.8) : 0;
-      hipsY = THREE.MathUtils.lerp(hipsY, 0.22, smoothProne);
-      hipsRotX = THREE.MathUtils.lerp(hipsRotX, 1.38, smoothProne);
-      torsoRotX = THREE.MathUtils.lerp(torsoRotX, -0.18, smoothProne);
-      headRotX = THREE.MathUtils.lerp(headRotX, -1.05, smoothProne);
-      lArmX = THREE.MathUtils.lerp(lArmX, -1.45 + crawl * 0.26, smoothProne);
-      rArmX = THREE.MathUtils.lerp(rArmX, -1.45 - crawl * 0.26, smoothProne);
-      lLegX = THREE.MathUtils.lerp(lLegX, 0.08 + crawl * 0.16, smoothProne);
-      rLegX = THREE.MathUtils.lerp(rLegX, 0.08 - crawl * 0.16, smoothProne);
-      lShinX = THREE.MathUtils.lerp(lShinX, 0.15, smoothProne);
-      rShinX = THREE.MathUtils.lerp(rShinX, 0.15, smoothProne);
-    }
-
-    hips.position.x = damp(hips.position.x, hipsX, 12, dt);
-    hips.position.y = damp(hips.position.y, hipsY, 15, dt);
-    hips.rotation.x = damp(hips.rotation.x, hipsRotX, 13, dt);
+    hips.position.x = damp(hips.position.x, hipsX, 13, dt);
+    hips.position.y = damp(hips.position.y, hipsY, 16, dt);
+    hips.rotation.x = damp(hips.rotation.x, hipsRotX, 14, dt);
     hips.rotation.y = damp(hips.rotation.y, hipsRotY, 14, dt);
+    hips.rotation.z = damp(hips.rotation.z, hipsRotZ, 13, dt);
 
-    torso.rotation.x = damp(torso.rotation.x, torsoRotX, 13, dt);
-    torso.rotation.y = damp(torso.rotation.y, torsoRotY, 13, dt);
-    torso.rotation.z = damp(torso.rotation.z, torsoRotZ, 12, dt);
+    torso.rotation.x = damp(torso.rotation.x, torsoRotX, 14, dt);
+    torso.rotation.y = damp(torso.rotation.y, torsoRotY, 14, dt);
+    torso.rotation.z = damp(torso.rotation.z, torsoRotZ, 13, dt);
 
-    head.rotation.x = damp(head.rotation.x, headRotX, 11, dt);
-    head.rotation.y = damp(head.rotation.y, headRotY, 10, dt);
-    head.rotation.z = damp(head.rotation.z, headRotZ, 10, dt);
+    head.rotation.x = damp(head.rotation.x, headRotX, 13, dt);
+    head.rotation.y = damp(head.rotation.y, headRotY, 12, dt);
+    head.rotation.z = damp(head.rotation.z, headRotZ, 12, dt);
 
-    leftA.arm.rotation.x = damp(leftA.arm.rotation.x, lArmX, 15, dt);
-    leftA.arm.rotation.z = damp(leftA.arm.rotation.z, lArmZ, 14, dt);
-    leftA.forearm.rotation.x = damp(leftA.forearm.rotation.x, lForeX, 15, dt);
+    leftA.arm.rotation.x = damp(leftA.arm.rotation.x, lArmX, 16, dt);
+    leftA.arm.rotation.y = damp(leftA.arm.rotation.y, lArmY, 15, dt);
+    leftA.arm.rotation.z = damp(leftA.arm.rotation.z, lArmZ, 15, dt);
+    leftA.forearm.rotation.x = damp(leftA.forearm.rotation.x, lForeX, 16, dt);
+    leftA.forearm.rotation.z = damp(leftA.forearm.rotation.z, lForeZ, 14, dt);
 
-    rightA.arm.rotation.x = damp(rightA.arm.rotation.x, rArmX, 15, dt);
-    rightA.arm.rotation.z = damp(rightA.arm.rotation.z, rArmZ, 14, dt);
-    rightA.forearm.rotation.x = damp(rightA.forearm.rotation.x, rForeX, 15, dt);
+    rightA.arm.rotation.x = damp(rightA.arm.rotation.x, rArmX, 16, dt);
+    rightA.arm.rotation.y = damp(rightA.arm.rotation.y, rArmY, 15, dt);
+    rightA.arm.rotation.z = damp(rightA.arm.rotation.z, rArmZ, 15, dt);
+    rightA.forearm.rotation.x = damp(rightA.forearm.rotation.x, rForeX, 16, dt);
+    rightA.forearm.rotation.z = damp(rightA.forearm.rotation.z, rForeZ, 14, dt);
 
-    leftL.leg.rotation.x = damp(leftL.leg.rotation.x, lLegX, 15, dt);
-    leftL.shin.rotation.x = damp(leftL.shin.rotation.x, lShinX, 15, dt);
-    rightL.leg.rotation.x = damp(rightL.leg.rotation.x, rLegX, 15, dt);
-    rightL.shin.rotation.x = damp(rightL.shin.rotation.x, rShinX, 15, dt);
+    leftL.leg.rotation.x = damp(leftL.leg.rotation.x, lLegX, 16, dt);
+    leftL.leg.rotation.z = damp(leftL.leg.rotation.z, lLegZ, 14, dt);
+    leftL.shin.rotation.x = damp(leftL.shin.rotation.x, lShinX, 16, dt);
+    rightL.leg.rotation.x = damp(rightL.leg.rotation.x, rLegX, 16, dt);
+    rightL.leg.rotation.z = damp(rightL.leg.rotation.z, rLegZ, 14, dt);
+    rightL.shin.rotation.x = damp(rightL.shin.rotation.x, rShinX, 16, dt);
 
-    // Secondary cloth & wing physics sway
-    const wind = 0.08 + smoothSpeed * 0.62 + smoothSlide * 0.5 + (p.airborne ? 0.4 : 0);
+    // Secondary cloth, hair & wing physics reacting to speed, air velY, turn whip & landing bounce
+    const turnWhip = THREE.MathUtils.clamp(-smoothTurnVel * 0.12, -0.55, 0.55);
+    const fallLift = p.airborne ? THREE.MathUtils.clamp(-smoothVelY * 0.04, -0.25, 0.55) : 0;
+    const wind = 0.08 + smoothSpeed * 0.65 + smoothSlide * 0.5 + fallLift + smoothLand * 0.25;
     if (activeScarfStyle === 'scarf' || activeScarfStyle === 'cape') {
       scarfTail.rotation.x = damp(
         scarfTail.rotation.x,
-        wind + Math.sin(t * (3.8 + smoothSpeed * 4.5)) * (0.08 + smoothSpeed * 0.1),
-        10,
+        wind + Math.sin(t * (3.8 + smoothSpeed * 4.8)) * (0.08 + smoothSpeed * 0.11),
+        11,
         dt,
       );
-      scarfTail.rotation.z = damp(scarfTail.rotation.z, Math.sin(t * 2.6) * 0.11 + torsoRotZ * 1.4, 9, dt);
+      scarfTail.rotation.z = damp(scarfTail.rotation.z, Math.sin(t * 2.6) * 0.1 + torsoRotZ * 1.4 + turnWhip, 9, dt);
       if (activeScarfStyle === 'cape') {
         capeLowerPivot.rotation.x = damp(
           capeLowerPivot.rotation.x,
-          0.09 + smoothSpeed * 0.3 + Math.sin(t * 5.2 - 0.8) * 0.11,
+          0.09 + smoothSpeed * 0.34 + fallLift * 0.4 + Math.sin(t * 5.2 - 0.8) * 0.12,
           8,
           dt,
         );
+        capeLowerPivot.rotation.z = damp(capeLowerPivot.rotation.z, turnWhip * 0.6, 8, dt);
       }
     }
     if (activeOutfitStyle === 'trench') {
       trenchTailBack.rotation.x = damp(
         trenchTailBack.rotation.x,
-        0.04 + smoothSpeed * 0.44 + smoothSlide * 0.25 + Math.sin(t * 3.2) * 0.04,
+        0.04 + smoothSpeed * 0.46 + smoothSlide * 0.28 + fallLift * 0.35 + Math.sin(t * 3.2) * 0.04,
         10,
         dt,
       );
     }
     if (activeBackpackStyle === 'wings') {
-      const flap = Math.sin(t * 3.2) * 0.065 + smoothSpeed * 0.18 + (p.airborne ? 0.28 : 0);
+      const flap = Math.sin(t * 3.2) * 0.065 + smoothSpeed * 0.18 + (p.airborne ? 0.3 : 0) + smoothLand * 0.22;
       wingLeftPivot.rotation.y = damp(wingLeftPivot.rotation.y, flap, 10, dt);
       wingRightPivot.rotation.y = damp(wingRightPivot.rotation.y, -flap, 10, dt);
     }
-    // Dynamic flowing ponytail / twin-tails secondary motion
     if (activeHairStyle === 'ponytail') {
       ponytailPivot.rotation.x = damp(
         ponytailPivot.rotation.x,
-        smoothSpeed * 0.55 + Math.sin(t * (2.6 + smoothSpeed * 5.0)) * (0.09 + smoothSpeed * 0.1),
+        smoothSpeed * 0.58 + fallLift * 0.45 + smoothLand * 0.32 + Math.sin(t * (2.6 + smoothSpeed * 5.2)) * (0.09 + smoothSpeed * 0.11),
         10,
         dt,
       );
-      ponytailPivot.rotation.z = damp(ponytailPivot.rotation.z, Math.sin(t * 1.9) * 0.12 + torsoRotZ * 1.6, 8, dt);
+      ponytailPivot.rotation.z = damp(ponytailPivot.rotation.z, Math.sin(t * 1.9) * 0.12 + torsoRotZ * 1.6 + turnWhip * 0.9, 8, dt);
     } else if (activeHairStyle === 'twintails') {
       const swayT = Math.sin(t * (2.8 + smoothSpeed * 4.5)) * (0.1 + smoothSpeed * 0.14);
-      twinLeftPivot.rotation.x = damp(twinLeftPivot.rotation.x, smoothSpeed * 0.45 + swayT * 0.5, 10, dt);
-      twinRightPivot.rotation.x = damp(twinRightPivot.rotation.x, smoothSpeed * 0.45 - swayT * 0.5, 10, dt);
-      twinLeftPivot.rotation.z = damp(twinLeftPivot.rotation.z, -0.08 - smoothSpeed * 0.22 + swayT * 0.6, 9, dt);
-      twinRightPivot.rotation.z = damp(twinRightPivot.rotation.z, 0.08 + smoothSpeed * 0.22 + swayT * 0.6, 9, dt);
+      twinLeftPivot.rotation.x = damp(twinLeftPivot.rotation.x, smoothSpeed * 0.48 + fallLift * 0.4 + swayT * 0.5, 10, dt);
+      twinRightPivot.rotation.x = damp(twinRightPivot.rotation.x, smoothSpeed * 0.48 + fallLift * 0.4 - swayT * 0.5, 10, dt);
+      twinLeftPivot.rotation.z = damp(twinLeftPivot.rotation.z, -0.08 - smoothSpeed * 0.22 + swayT * 0.6 + turnWhip * 0.7, 9, dt);
+      twinRightPivot.rotation.z = damp(twinRightPivot.rotation.z, 0.08 + smoothSpeed * 0.22 + swayT * 0.6 + turnWhip * 0.7, 9, dt);
     }
 
-    weaponMount.position.set(wpPosX, wpPosY, wpPosZ);
-    weaponMount.rotation.set(wpRotX, wpRotY, wpRotZ);
+    weaponMount.position.x = damp(weaponMount.position.x, wpPosX, 20, dt);
+    weaponMount.position.y = damp(weaponMount.position.y, wpPosY, 20, dt);
+    weaponMount.position.z = damp(weaponMount.position.z, wpPosZ, 20, dt);
+    weaponMount.rotation.x = damp(weaponMount.rotation.x, wpRotX, 20, dt);
+    weaponMount.rotation.y = damp(weaponMount.rotation.y, wpRotY, 20, dt);
+    weaponMount.rotation.z = damp(weaponMount.rotation.z, wpRotZ, 20, dt);
   };
 
   const getMuzzleWorldPos = (out: THREE.Vector3) => {

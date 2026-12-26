@@ -53,7 +53,12 @@ import {
   disposeSafe,
 } from './textures';
 import {
+  buildBonfire,
+  buildCyberMushroom,
   buildExplosiveBarrel,
+  buildHelipad,
+  buildInfoBox,
+  buildLandmine,
   buildLaunchPad,
   buildLootPickup,
   buildMushroomProp,
@@ -61,6 +66,7 @@ import {
   buildRadioTower,
   buildSandbagWall,
   buildStreetLamp,
+  buildSupplyDrone,
   buildTacticalBuggy,
   buildTransportPlane,
   buildVendingMachine,
@@ -251,6 +257,9 @@ interface LootDrop {
     | 'coin'
     | 'chip'
     | 'key'
+    | 'mine'
+    | 'bonfire'
+    | 'jumpshoes'
     | 'deathbox';
   weaponId?: WeaponId;
   level?: number;
@@ -463,6 +472,11 @@ export class MatchEngine3D {
   private grounded = true;
   private coyoteTimer = 0;
   private jumpBufferTimer = 0;
+  private prevYaw = Math.PI;
+  private smoothedTurnVel = 0;
+  private landImpact = 0;
+  private hurtAnim = 0;
+  private throwAnimTimer = 0;
   private hp = 200;
   private maxHp = 200;
   private ep = 60;
@@ -604,7 +618,32 @@ export class MatchEngine3D {
   private arsenalVault: { group: THREE.Group; door: THREE.Mesh; beacon: THREE.Mesh; x: number; y: number; z: number; opened: boolean } | null = null;
   private blueZonePos: { x: number; z: number; r: number } | null = null;
   private blueZoneRingMesh?: THREE.Mesh;
-  private nearbySpecial: { kind: 'chest'; idx: number } | { kind: 'arsenal' } | null = null;
+  private nearbySpecial: { kind: 'chest'; idx: number } | { kind: 'arsenal' } | { kind: 'infobox'; idx: number } | null = null;
+  // Big Update: Info Box, Cyber Mushroom, Supply Drone, Landmine, Bonfire, Jump Shoes
+  private infoBoxes: Array<{ group: THREE.Group; screen: THREE.Mesh; ring: THREE.Mesh; x: number; y: number; z: number; used: boolean }> = [];
+  private cyberMushrooms: Array<{ group: THREE.Group; ring: THREE.Mesh; x: number; y: number; z: number; used: boolean }> = [];
+  private supplyDrones: Array<{
+    group: THREE.Group;
+    crate: THREE.Group;
+    rotors: THREE.Object3D[];
+    beam: THREE.Mesh;
+    x: number;
+    y: number;
+    z: number;
+    vx: number;
+    vz: number;
+    hp: number;
+    state: 'flying' | 'falling' | 'landed' | 'looted';
+    crateY: number;
+    crateOpened: boolean;
+  }> = [];
+  private landmines: Array<{ group: THREE.Group; led: THREE.Mesh; x: number; y: number; z: number; ownerId: string; armed: boolean; armTimer: number }> = [];
+  private bonfires: Array<{ group: THREE.Group; flame: THREE.Mesh; ring: THREE.Mesh; x: number; y: number; z: number; life: number }> = [];
+  private mines = 1;
+  private bonfiresCount = 0;
+  private jumpShoesLeft = 0;
+  private speedSurgeLeft = 0;
+  private zoneForecastPos: { x: number; z: number; r: number } | null = null;
   private paused = false;
   private finished = false;
   private matchResult: MatchHudState['result'] = null;
@@ -730,6 +769,7 @@ export class MatchEngine3D {
     } else if (this.equippedLoadout === 'bonfire') {
       this.medkits += 1;
       this.inhalers += 1;
+      this.bonfiresCount += 1;
       this.ep = Math.min(this.maxEp, this.ep + 30);
     } else if (this.equippedLoadout === 'gloo-pack') {
       this.glooWalls += 2;
@@ -775,8 +815,8 @@ export class MatchEngine3D {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.18;
-    const dprCap = gfx === 'max' ? 1.75 : gfx === 'high' ? 1.5 : gfx === 'medium' ? 1.2 : 1;
+    this.renderer.toneMappingExposure = 0.96;
+    const dprCap = gfx === 'max' ? 2.0 : gfx === 'high' ? 1.65 : gfx === 'medium' ? 1.35 : 1.0;
     this.baseDpr = this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, dprCap);
     this.renderer.setPixelRatio(this.baseDpr);
     this.renderer.shadowMap.enabled = wantShadows;
@@ -794,25 +834,25 @@ export class MatchEngine3D {
     this.scene = new THREE.Scene();
     const skyColors =
       this.mapId === 'pulau-api'
-        ? { top: '#1a75d2', mid: '#63c5ff', horiz: '#ffefc2', fog: '#a5daf7' }
+        ? { top: '#185499', mid: '#4e96db', horiz: '#cfe3f5', fog: '#9dc2df' }
         : this.mapId === 'lembah-merah'
-          ? { top: '#581c87', mid: '#f97316', horiz: '#fde047', fog: '#f5a962' }
+          ? { top: '#4a1d6e', mid: '#d96b27', horiz: '#f5d08a', fog: '#cc9466' }
           : this.mapId === 'iron-cage'
             ? { top: '#140f3d', mid: '#3b1d7a', horiz: '#ff5d8f', fog: '#3a2260' }
-            : { top: '#2b6cb0', mid: '#7cb4e8', horiz: '#edf2f7', fog: '#b8cfe5' };
+            : { top: '#245a94', mid: '#6398cc', horiz: '#dce7f2', fog: '#a3bfd8' };
 
     this.scene.background = createSkyGradientTexture(skyColors.top, skyColors.mid, skyColors.horiz);
-    const fogFar = this.arenaHalf > 140 ? (gfx === 'low' ? 300 : 420) : (gfx === 'low' ? 210 : 280);
-    this.scene.fog = new THREE.Fog(skyColors.fog, this.arenaHalf > 140 ? 115 : 76, fogFar);
+    const fogFar = this.arenaHalf > 140 ? (gfx === 'low' ? 280 : 390) : (gfx === 'low' ? 200 : 270);
+    this.scene.fog = new THREE.Fog(skyColors.fog, this.arenaHalf > 140 ? 110 : 72, fogFar);
 
     this.camera = new THREE.PerspectiveCamera(
       62,
       Math.max(container.clientWidth, 1) / Math.max(container.clientHeight, 1),
       0.25,
-      this.arenaHalf > 140 ? (gfx === 'low' ? 430 : 620) : (gfx === 'low' ? 310 : 440),
+      this.arenaHalf > 140 ? (gfx === 'low' ? 400 : 580) : (gfx === 'low' ? 290 : 420),
     );
 
-    if (!this.isSoftwareGl && gfx !== 'low') {
+    if (!this.isSoftwareGl && (gfx === 'high' || gfx === 'max')) {
       const pmrem = new THREE.PMREMGenerator(this.renderer);
       this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
       pmrem.dispose();
@@ -877,6 +917,10 @@ export class MatchEngine3D {
     this.spawnBlueZone();
     this.spawnWarChests();
     this.spawnArsenalVault();
+    this.spawnInfoBoxes();
+    this.spawnCyberMushrooms();
+    this.spawnSupplyDrones();
+    this.spawnHelipads();
     this.spawnBots();
 
     // Start in Drop Plane for BR modes, Buy Phase for CS modes, Instant Combat for Lone Wolf / Training
@@ -947,13 +991,13 @@ export class MatchEngine3D {
     const gfx = this.settings.graphics;
     const isNeon = this.mapId === 'iron-cage';
     const hemi = new THREE.HemisphereLight(
-      isNeon ? '#c4b5fd' : '#d6eeff',
-      isNeon ? '#312e81' : '#658550',
-      gfx === 'low' ? 1.55 : 1.3,
+      isNeon ? '#c4b5fd' : '#a8d5fa',
+      isNeon ? '#312e81' : '#3d4f2e',
+      gfx === 'low' ? 0.96 : 0.85,
     );
     this.scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight(isNeon ? '#f0abfc' : '#fff5d6', gfx === 'low' ? 2.15 : 2.5);
+    const sun = new THREE.DirectionalLight(isNeon ? '#f0abfc' : '#fff0c4', gfx === 'low' ? 1.8 : 2.0);
     sun.position.set(68, 92, 54);
     const wantShadows = !this.isSoftwareGl && gfx !== 'low' && this.settings.shadows;
     if (wantShadows) {
@@ -961,8 +1005,8 @@ export class MatchEngine3D {
       const shSize = gfx === 'max' ? 1024 : 512;
       sun.shadow.mapSize.set(shSize, shSize);
       sun.shadow.camera.near = 10;
-      sun.shadow.camera.far = 210;
-      const d = 42;
+      sun.shadow.camera.far = 190;
+      const d = 34;
       sun.shadow.camera.left = -d;
       sun.shadow.camera.right = d;
       sun.shadow.camera.top = d;
@@ -974,7 +1018,7 @@ export class MatchEngine3D {
     this.scene.add(sun);
     this.scene.add(sun.target);
 
-    const fill = new THREE.DirectionalLight(isNeon ? '#22d3ee' : horizColor, isNeon ? 1.05 : 0.65);
+    const fill = new THREE.DirectionalLight(isNeon ? '#22d3ee' : horizColor, isNeon ? 0.78 : 0.36);
     fill.position.set(-55, 32, -45);
     this.scene.add(fill);
   }
@@ -1039,26 +1083,27 @@ export class MatchEngine3D {
     sunDisc.lookAt(0, 0, 0);
     this.scene.add(sunDisc);
 
-    // Stylized drifting fluffy clouds (InstancedMesh = 1 single draw call!)
-    const cloudCount = 24;
-    const cloudGeo = new THREE.SphereGeometry(1, 8, 6);
+    // High-altitude wispy clouds (1 draw call, clean uncluttered horizon!)
+    const cloudCount = 16;
+    const cloudGeo = new THREE.SphereGeometry(1, 8, 5);
     const cloudMat = new THREE.MeshBasicMaterial({
-      color: this.mapId === 'iron-cage' ? '#a78bfa' : this.mapId === 'lembah-merah' ? '#ffedd5' : '#ffffff',
+      color: this.mapId === 'iron-cage' ? '#a78bfa' : this.mapId === 'lembah-merah' ? '#ffedd5' : '#f1f5f9',
       transparent: true,
-      opacity: this.mapId === 'iron-cage' ? 0.38 : 0.78,
+      opacity: this.mapId === 'iron-cage' ? 0.28 : 0.44,
+      depthWrite: false,
     });
     const clouds = new THREE.InstancedMesh(cloudGeo, cloudMat, cloudCount * 3);
     const cDummy = new THREE.Object3D();
     for (let i = 0; i < cloudCount; i++) {
       const a = (i / cloudCount) * Math.PI * 2 + Math.random() * 0.25;
-      const dist = 55 + Math.random() * 140;
+      const dist = 105 + Math.random() * 145;
       const cx = Math.cos(a) * dist;
-      const cy = 48 + Math.random() * 28;
+      const cy = 78 + Math.random() * 34;
       const cz = Math.sin(a) * dist;
-      const sc = 5 + Math.random() * 5;
+      const sc = 8 + Math.random() * 6;
       [-1, 0, 1].forEach((ox, k) => {
-        cDummy.position.set(cx + ox * sc * 0.85, cy + (k === 1 ? sc * 0.28 : 0), cz);
-        cDummy.scale.set(sc * (k === 1 ? 1.25 : 0.85), sc * (k === 1 ? 0.65 : 0.45), sc * 0.75);
+        cDummy.position.set(cx + ox * sc * 0.95, cy + (k === 1 ? sc * 0.2 : 0), cz);
+        cDummy.scale.set(sc * (k === 1 ? 1.4 : 0.95), sc * (k === 1 ? 0.42 : 0.3), sc * 0.72);
         cDummy.updateMatrix();
         clouds.setMatrixAt(i * 3 + k, cDummy.matrix);
       });
@@ -1375,11 +1420,11 @@ export class MatchEngine3D {
       const baseCount = this.mapId === 'pulau-api' ? 92 : 64;
       const treeCount = this.settings.graphics === 'low' ? Math.round(baseCount * 0.6) : baseCount;
       const trunkGeo = new THREE.CylinderGeometry(0.22, 0.38, 3.6, 7);
-      const trunkMat = new THREE.MeshStandardMaterial({ color: '#7c4a26', roughness: 0.9 });
+      const trunkMat = new THREE.MeshStandardMaterial({ color: '#59381f', roughness: 0.94 });
       const foliageGeo = new THREE.IcosahedronGeometry(1.95, 1);
       const foliageMat = new THREE.MeshStandardMaterial({
-        color: this.mapId === 'lembah-merah' ? '#f59e0b' : '#4ade80',
-        roughness: 0.78,
+        color: this.mapId === 'lembah-merah' ? '#c27829' : '#3a6b2f',
+        roughness: 0.9,
       });
 
       const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCount);
@@ -1417,12 +1462,12 @@ export class MatchEngine3D {
         canopyTop.setMatrixAt(placed, dummy.matrix);
 
         if (this.mapId === 'lembah-merah') {
-          tint.setHSL(0.06 + Math.random() * 0.05, 0.78, 0.5 + Math.random() * 0.14);
+          tint.setHSL(0.06 + Math.random() * 0.04, 0.56, 0.34 + Math.random() * 0.1);
         } else {
-          tint.setHSL(0.28 + Math.random() * 0.08, 0.65, 0.42 + Math.random() * 0.14);
+          tint.setHSL(0.26 + Math.random() * 0.07, 0.42, 0.25 + Math.random() * 0.1);
         }
         canopyBot.setColorAt(placed, tint);
-        tint.offsetHSL(0.02, 0.05, 0.12);
+        tint.offsetHSL(0.015, 0.04, 0.08);
         canopyTop.setColorAt(placed, tint);
 
         this.colliders.push({ minX: x - 0.55, maxX: x + 0.55, minZ: z - 0.55, maxZ: z + 0.55, height: gy + 4 });
@@ -1606,6 +1651,7 @@ export class MatchEngine3D {
     this.zonePhaseTimer = p.wait;
     this.zoneDamageDps = p.dps;
     this.zoneShrinking = false;
+    this.zoneForecastPos = null;
     if (this.targetZoneRingMesh) {
       this.targetZoneRingMesh.position.set(this.zoneTargetX, 1.2, this.zoneTargetZ);
       this.targetZoneRingMesh.scale.set(Math.max(1, nextR), 1, Math.max(1, nextR));
@@ -1751,12 +1797,18 @@ export class MatchEngine3D {
       } else if (roll < 0.85) {
         const lv = Math.random() > 0.62 ? 3 : 2;
         this.spawnLootItem(pt.x, pt.z, 'helmet', `Helm Lv.${lv}`, undefined, lv);
-      } else if (roll < 0.9) {
+      } else if (roll < 0.87) {
         this.spawnLootItem(pt.x, pt.z, 'att-silencer', 'Silencer');
-      } else if (roll < 0.95) {
+      } else if (roll < 0.91) {
         this.spawnLootItem(pt.x, pt.z, 'att-mag', 'Extended Mag Lv.2', undefined, 2);
-      } else {
+      } else if (roll < 0.94) {
         this.spawnLootItem(pt.x, pt.z, 'att-scope', 'Scope 4x', undefined, 4);
+      } else if (roll < 0.965) {
+        this.spawnLootItem(pt.x, pt.z, 'mine', 'Landmine');
+      } else if (roll < 0.985) {
+        this.spawnLootItem(pt.x, pt.z, 'bonfire', 'Bonfire Heal');
+      } else {
+        this.spawnLootItem(pt.x, pt.z, 'jumpshoes', 'Jump Shoes');
       }
     }
   }
@@ -1862,11 +1914,11 @@ export class MatchEngine3D {
 
     const poleMat = new THREE.MeshStandardMaterial({ color: '#3b4250', roughness: 0.55, metalness: 0.72 });
     const accentMat = new THREE.MeshStandardMaterial({ color: '#f5c400', roughness: 0.4, metalness: 0.45, emissive: '#f5c400', emissiveIntensity: 0.35 });
-    const cableMat = new THREE.MeshStandardMaterial({ color: '#11161d', roughness: 0.4, metalness: 0.85 });
-    const postGeo = new THREE.CylinderGeometry(0.18, 0.28, 6.8, 8);
-    const capGeo = new THREE.BoxGeometry(0.85, 0.42, 0.85);
-    const baseGeo = new THREE.CylinderGeometry(0.75, 0.95, 0.45, 8);
-    const markerGeo = new THREE.BoxGeometry(0.24, 0.24, 0.24);
+    const cableMat = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.45, metalness: 0.75 });
+    const postGeo = new THREE.CylinderGeometry(0.16, 0.24, 6.8, 7);
+    const capGeo = new THREE.BoxGeometry(0.75, 0.36, 0.75);
+    const baseGeo = new THREE.CylinderGeometry(0.68, 0.88, 0.42, 7);
+    const markerGeo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
     const up = new THREE.Vector3(0, 1, 0);
 
     routes.forEach((r) => {
@@ -1896,7 +1948,7 @@ export class MatchEngine3D {
       _v2.set(r.bx, by, r.bz);
       _v3.subVectors(_v2, _v1);
       const len = _v3.length();
-      const cableGeo = new THREE.CylinderGeometry(0.055, 0.055, len, 6);
+      const cableGeo = new THREE.CylinderGeometry(0.026, 0.026, len, 5);
       const cable = new THREE.Mesh(cableGeo, cableMat);
       cable.position.copy(_v1).addScaledVector(_v3, 0.5);
 
@@ -2120,6 +2172,19 @@ export class MatchEngine3D {
         life: 2.6,
       };
       audio.radarPing();
+    } else if (item.kind === 'mine') {
+      this.mines += 2;
+    } else if (item.kind === 'bonfire') {
+      this.bonfiresCount += 1;
+    } else if (item.kind === 'jumpshoes') {
+      this.jumpShoesLeft = 90;
+      this.streakBanner = {
+        text: this.settings.language === 'id' ? 'SEPATU LOMPAT!' : 'JUMP SHOES!',
+        sub: '+65% JUMP BOOST · 90s',
+        color: '#38bdf8',
+        life: 2.0,
+      };
+      this.spawnParticles(this.px, this.py + 0.3, this.pz, 'gloo', 12);
     } else if (item.kind === 'awm') {
       this.slots[this.activeSlot] = this.makeSlot('awm', this.slots[this.activeSlot].skin);
       this.slots[this.activeSlot].attachments.scope = 8;
@@ -2164,7 +2229,8 @@ export class MatchEngine3D {
       else if (i === 1) this.spawnLootItem(lx, lz, 'key', 'Arsenal Key');
       else if (i === 2) this.spawnLootItem(lx, lz, 'vest', 'Vest Lv.3', undefined, 3);
       else if (i === 3) this.spawnLootItem(lx, lz, 'helmet', 'Helm Lv.3', undefined, 3);
-      else this.spawnLootItem(lx, lz, 'coin', 'FF Coins');
+      else if (i === 4) this.spawnLootItem(lx, lz, 'jumpshoes', 'Jump Shoes');
+      else this.spawnLootItem(lx, lz, 'mine', 'Landmine');
     }
   }
 
@@ -2237,6 +2303,281 @@ export class MatchEngine3D {
     this.scene.add(g);
     this.colliders.push({ minX: vx - 3.5, maxX: vx + 3.5, minZ: vz - 2.6, maxZ: vz + 2.6, height: gy + 4.1 });
     this.arsenalVault = { group: g, door, beacon, x: vx, y: gy, z: vz, opened: false };
+  }
+
+  private spawnInfoBoxes() {
+    if (this.isCs || this.mode.id === 'training' || this.mapId === 'iron-cage' || this.mapId === 'factory') return;
+    const spots =
+      this.mapId === 'pulau-api'
+        ? [
+            { x: -16, z: -26 },
+            { x: 64, z: 30 },
+            { x: -78, z: 38 },
+            { x: 18, z: -86 },
+          ]
+        : [
+            { x: -24, z: -22 },
+            { x: 42, z: 28 },
+            { x: 12, z: -56 },
+          ];
+    spots.forEach((s) => {
+      const { group, screen, ring } = buildInfoBox();
+      const gy = groundHeightAt(s.x, s.z, this.mapId);
+      group.position.set(s.x, gy, s.z);
+      this.scene.add(group);
+      this.infoBoxes.push({ group, screen, ring, x: s.x, y: gy, z: s.z, used: false });
+      this.colliders.push({ minX: s.x - 0.72, maxX: s.x + 0.72, minZ: s.z - 0.56, maxZ: s.z + 0.56, height: gy + 2.1 });
+    });
+  }
+
+  private spawnCyberMushrooms() {
+    if (this.mapId === 'iron-cage') return;
+    const count = this.mapId === 'pulau-api' ? 6 : this.mapId === 'lembah-merah' ? 4 : 2;
+    for (let i = 0; i < count; i++) {
+      const pt = this.findSafeSpot(14, this.arenaHalf * 0.75);
+      const { group, ring } = buildCyberMushroom();
+      const gy = groundHeightAt(pt.x, pt.z, this.mapId);
+      group.position.set(pt.x, gy, pt.z);
+      this.scene.add(group);
+      this.cyberMushrooms.push({ group, ring, x: pt.x, y: gy, z: pt.z, used: false });
+    }
+  }
+
+  private triggerCyberMushroom(cm: { group: THREE.Group; ring: THREE.Mesh; x: number; y: number; z: number; used: boolean }) {
+    if (cm.used) return;
+    cm.used = true;
+    cm.group.visible = false;
+    this.spawnShockwave(cm.x, cm.y, cm.z, '#22d3ee', 12);
+    this.spawnParticles(cm.x, cm.y + 1.0, cm.z, 'gloo', 18);
+    audio.mushroom();
+    const dx = this.px - cm.x;
+    const dz = this.pz - cm.z;
+    if (dx * dx + dz * dz < 14 * 14) {
+      this.ep = Math.min(this.maxEp, this.ep + 80);
+      this.speedSurgeLeft = Math.max(this.speedSurgeLeft, 5.5);
+      this.streakBanner = {
+        text: this.settings.language === 'id' ? 'JAMUR SIBER!' : 'CYBER SURGE!',
+        sub: '+80 EP · +18% SPEED (5s)',
+        color: '#22d3ee',
+        life: 2.0,
+      };
+    }
+    this.addKillFeed('CYBER', this.settings.language === 'id' ? 'Pulsa Jamur Siber!' : 'Cyber EP Pulse!', 'LV.4', false, true);
+  }
+
+  private spawnSupplyDrones() {
+    if (this.isCs || this.mode.id === 'training' || this.mapId === 'iron-cage' || this.mapId === 'factory') return;
+    const count = this.mapId === 'pulau-api' ? 2 : 1;
+    for (let i = 0; i < count; i++) {
+      const { group, crate, rotors, beam } = buildSupplyDrone();
+      const ang = (i / count) * Math.PI * 2 + Math.random() * 0.8;
+      const startX = Math.cos(ang) * this.arenaHalf * 0.55;
+      const startZ = Math.sin(ang) * this.arenaHalf * 0.55;
+      const y = 26 + i * 3;
+      const speed = 7.5;
+      const dirX = -Math.cos(ang) + (Math.random() - 0.5) * 0.4;
+      const dirZ = -Math.sin(ang) + (Math.random() - 0.5) * 0.4;
+      const dLen = Math.hypot(dirX, dirZ) || 1;
+      group.position.set(startX, y, startZ);
+      this.scene.add(group);
+      this.supplyDrones.push({
+        group,
+        crate,
+        rotors,
+        beam,
+        x: startX,
+        y,
+        z: startZ,
+        vx: (dirX / dLen) * speed,
+        vz: (dirZ / dLen) * speed,
+        hp: 95,
+        state: 'flying',
+        crateY: y - 1.55,
+        crateOpened: false,
+      });
+    }
+  }
+
+  private spawnHelipads() {
+    if (this.mapId === 'iron-cage' || this.mapId === 'factory') return;
+    const spots =
+      this.mapId === 'pulau-api'
+        ? [
+            { x: 54, z: -62 },
+            { x: -64, z: 72 },
+          ]
+        : [{ x: 36, z: -42 }];
+    spots.forEach((s) => {
+      const pad = buildHelipad();
+      const gy = groundHeightAt(s.x, s.z, this.mapId);
+      pad.position.set(s.x, gy, s.z);
+      this.scene.add(pad);
+    });
+  }
+
+  public plantLandmine() {
+    if (this.finished || this.paused || this.phase !== 'combat' || this.activeVehicle || this.mines <= 0) return;
+    this.mines--;
+    const mx = this.px + Math.sin(this.yaw) * 1.4;
+    const mz = this.pz + Math.cos(this.yaw) * 1.4;
+    const my = groundHeightAt(mx, mz, this.mapId);
+    const { group, led } = buildLandmine();
+    group.position.set(mx, my, mz);
+    this.scene.add(group);
+    this.landmines.push({ group, led, x: mx, y: my, z: mz, ownerId: 'player', armed: false, armTimer: 1.1 });
+    audio.click(360);
+    this.addKillFeed('TRAP', this.settings.language === 'id' ? 'Ranjau Dipasang!' : 'Landmine Planted!', 'MINE', false, true);
+  }
+
+  public deployBonfire() {
+    if (this.finished || this.paused || this.phase !== 'combat' || this.activeVehicle || this.bonfiresCount <= 0) return;
+    this.bonfiresCount--;
+    const bx = this.px + Math.sin(this.yaw) * 2.1;
+    const bz = this.pz + Math.cos(this.yaw) * 2.1;
+    const by = groundHeightAt(bx, bz, this.mapId);
+    const { group, flame, ring } = buildBonfire();
+    group.position.set(bx, by, bz);
+    this.scene.add(group);
+    this.bonfires.push({ group, flame, ring, x: bx, y: by, z: bz, life: 14 });
+    this.spawnParticles(bx, by + 0.4, bz, 'fire', 10);
+    audio.heal();
+    this.addKillFeed('HEAL', this.settings.language === 'id' ? 'Api Unggun Aktif (14s)' : 'Bonfire Active (14s)', 'FIRE', false, true);
+  }
+
+  private updateSupplyDrones(dt: number) {
+    for (let i = 0; i < this.supplyDrones.length; i++) {
+      const d = this.supplyDrones[i];
+      if (d.state === 'looted') continue;
+      if (d.state === 'flying') {
+        d.x += d.vx * dt;
+        d.z += d.vz * dt;
+        const bound = this.arenaHalf * 0.72;
+        if (Math.abs(d.x) > bound) d.vx = -d.vx;
+        if (Math.abs(d.z) > bound) d.vz = -d.vz;
+        d.y = 26 + Math.sin(this.elapsed * 1.4 + i) * 1.2;
+        d.group.position.set(d.x, d.y, d.z);
+        for (const r of d.rotors) r.rotation.z += dt * 24;
+      } else if (d.state === 'falling') {
+        d.crateY -= 11 * dt;
+        const gy = groundHeightAt(d.x, d.z, this.mapId);
+        if (d.crateY <= gy + 0.55) {
+          d.crateY = gy + 0.55;
+          d.state = 'landed';
+          const landBeacon = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.16, 0.42, 22, 10, 1, true),
+            new THREE.MeshBasicMaterial({ color: '#facc15', transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false }),
+          );
+          landBeacon.position.y = 11;
+          d.crate.add(landBeacon);
+          this.spawnShockwave(d.x, gy, d.z, '#facc15', 6);
+          audio.crateOpen();
+        }
+        d.crate.position.set(d.x, d.crateY, d.z);
+      } else if (d.state === 'landed' && !d.crateOpened) {
+        d.crate.rotation.y += dt * 0.85;
+        const dx = this.px - d.x;
+        const dz = this.pz - d.z;
+        if (this.phase === 'combat' && dx * dx + dz * dz < 3.2 * 3.2) {
+          d.crateOpened = true;
+          d.state = 'looted';
+          this.scene.remove(d.crate);
+          const gift: WeaponId = Math.random() > 0.5 ? 'groza' : 'awm';
+          this.slots[2] = this.makeSlot(gift, 1);
+          this.slots[2].chipLv = Math.min(3, (this.slots[2].chipLv || 0) + 1) as 0 | 1 | 2 | 3;
+          this.armorLv = 3;
+          this.helmetLv = 3;
+          this.maxArmor = 120;
+          this.armor = 120;
+          this.glooWalls += 2;
+          this.mines += 1;
+          this.coins += 300;
+          this.spawnParticles(d.x, d.crateY + 0.5, d.z, 'spark', 18);
+          audio.victory();
+          this.streakBanner = {
+            text: this.settings.language === 'id' ? 'SUPLAI DRONE!' : 'DRONE CRATE!',
+            sub: `${WEAPONS[gift].name} · VEST/HELM 3 · +300c`,
+            color: '#facc15',
+            life: 2.6,
+          };
+          this.addKillFeed('DRONE', this.settings.language === 'id' ? 'Crate Drone Diambil!' : 'Supply Drone Looted!', 'GOLD', false, true);
+        }
+      }
+    }
+  }
+
+  private updateLandmines(dt: number) {
+    for (let i = this.landmines.length - 1; i >= 0; i--) {
+      const lm = this.landmines[i];
+      if (!lm.armed) {
+        lm.armTimer -= dt;
+        if (lm.armTimer <= 0) lm.armed = true;
+      }
+      lm.led.visible = lm.armed ? Math.sin(this.elapsed * 12) > 0 : Math.sin(this.elapsed * 4) > 0;
+      if (!lm.armed) continue;
+
+      let triggered = false;
+      for (let bi = 0; bi < this.bots.length; bi++) {
+        const bot = this.bots[bi];
+        if (!bot.alive || (this.isCs && bot.team === 'ally')) continue;
+        const dx = bot.x - lm.x;
+        const dz = bot.z - lm.z;
+        if (dx * dx + dz * dz < 2.6 * 2.6) {
+          triggered = true;
+          break;
+        }
+      }
+      if (triggered) {
+        this.scene.remove(lm.group);
+        disposeSafe(lm.group);
+        this.landmines.splice(i, 1);
+        this.createExplosion(lm.x, lm.y + 0.35, lm.z, 125, 6.2, 'LANDMINE', true, 'player');
+      }
+    }
+  }
+
+  private updateBonfires(dt: number) {
+    for (let i = this.bonfires.length - 1; i >= 0; i--) {
+      const bf = this.bonfires[i];
+      bf.life -= dt;
+      bf.flame.scale.set(
+        0.92 + Math.sin(this.elapsed * 14 + i) * 0.14,
+        0.85 + Math.cos(this.elapsed * 18 + i) * 0.2,
+        0.92 + Math.sin(this.elapsed * 12 + i) * 0.14,
+      );
+      if (this.phase === 'combat' && !this.playerDownedInCs) {
+        const dx = this.px - bf.x;
+        const dz = this.pz - bf.z;
+        if (dx * dx + dz * dz < 6.0 * 6.0) {
+          this.hp = Math.min(this.maxHp, this.hp + 12 * dt);
+          this.ep = Math.min(this.maxEp, this.ep + 14 * dt);
+        }
+      }
+      if (bf.life <= 0) {
+        this.scene.remove(bf.group);
+        disposeSafe(bf.group);
+        this.bonfires.splice(i, 1);
+      }
+    }
+  }
+
+  private updateCyberMushrooms() {
+    const cullSq = 110 * 110;
+    const touchSq = 2.2 * 2.2;
+    const pulse = 0.9 + Math.sin(this.elapsed * 4.5) * 0.14;
+    for (let i = 0; i < this.cyberMushrooms.length; i++) {
+      const cm = this.cyberMushrooms[i];
+      if (cm.used) continue;
+      const dx = this.px - cm.x;
+      const dz = this.pz - cm.z;
+      const dSq = dx * dx + dz * dz;
+      const vis = dSq < cullSq;
+      if (cm.group.visible !== vis) cm.group.visible = vis;
+      if (!vis) continue;
+      cm.ring.scale.setScalar(pulse);
+      if (this.phase === 'combat' && !this.activeVehicle && dSq < touchSq) {
+        this.triggerCyberMushroom(cm);
+      }
+    }
   }
 
   public interactSpecial() {
@@ -2313,6 +2654,49 @@ export class MatchEngine3D {
       };
       this.addKillFeed('VAULT', isId ? 'Gudang Arsenal Dibuka!' : 'Arsenal Unlocked!', 'GOLD', false, true);
       this.nearbySpecial = null;
+      return;
+    }
+
+    if (this.nearbySpecial.kind === 'infobox') {
+      const ib = this.infoBoxes[this.nearbySpecial.idx];
+      if (!ib || ib.used) return;
+      ib.used = true;
+      (ib.screen.material as THREE.MeshBasicMaterial).color.set('#22c55e');
+      ib.ring.visible = false;
+      const canForecast = this.zoneTargetRadius > this.mode.zoneEndRadius * 1.15;
+      if (canForecast) {
+        this.uavTimeLeft = Math.max(this.uavTimeLeft, 10);
+        this.coins += 150;
+        const nextR = Math.max(this.mode.zoneEndRadius, this.zoneTargetRadius * 0.56);
+        const shiftAng = Math.atan2(this.zoneTargetZ - this.zoneZ, this.zoneTargetX - this.zoneX) + (Math.random() - 0.5) * 0.6;
+        const shiftD = Math.max(0, this.zoneTargetRadius - nextR) * 0.35;
+        this.zoneForecastPos = {
+          x: Math.max(-this.arenaHalf * 0.5, Math.min(this.arenaHalf * 0.5, this.zoneTargetX + Math.cos(shiftAng) * shiftD)),
+          z: Math.max(-this.arenaHalf * 0.5, Math.min(this.arenaHalf * 0.5, this.zoneTargetZ + Math.sin(shiftAng) * shiftD)),
+          r: nextR,
+        };
+        this.streakBanner = {
+          text: isId ? 'INFO BOX TERDEKRIPSI!' : 'SAFE ZONE FORECAST!',
+          sub: isId ? 'ZONA BERIKUTNYA + RADAR 10s + 150c' : 'NEXT ZONE REVEALED · RADAR 10s · +150c',
+          color: '#fbbf24',
+          life: 2.8,
+        };
+        this.addKillFeed('INFO', isId ? 'Zona Berikutnya Terungkap!' : 'Next Zone Forecasted!', 'SCAN', false, true);
+      } else {
+        this.uavTimeLeft = Math.max(this.uavTimeLeft, 15);
+        this.coins += 200;
+        this.zoneForecastPos = null;
+        this.streakBanner = {
+          text: isId ? 'ZONA AKHIR!' : 'FINAL ZONE!',
+          sub: isId ? 'RADAR 15s + 200 KOIN' : 'RADAR 15s · +200 COINS',
+          color: '#fbbf24',
+          life: 2.6,
+        };
+        this.addKillFeed('INFO', isId ? 'Info Box: Zona Akhir!' : 'Info Box: Final Zone!', 'SCAN', false, true);
+      }
+      this.spawnShockwave(ib.x, ib.y, ib.z, '#fbbf24', 8);
+      audio.radarPing();
+      this.nearbySpecial = null;
     }
   }
 
@@ -2329,6 +2713,16 @@ export class MatchEngine3D {
       const dz = this.pz - ch.z;
       if (dx * dx + dz * dz < chestReachSq) {
         this.nearbySpecial = { kind: 'chest', idx: i };
+        return;
+      }
+    }
+    for (let i = 0; i < this.infoBoxes.length; i++) {
+      const ib = this.infoBoxes[i];
+      if (ib.used) continue;
+      const dx = this.px - ib.x;
+      const dz = this.pz - ib.z;
+      if (dx * dx + dz * dz < 4.5 * 4.5) {
+        this.nearbySpecial = { kind: 'infobox', idx: i };
         return;
       }
     }
@@ -2611,6 +3005,8 @@ export class MatchEngine3D {
     if (item.gloo) this.glooWalls += item.gloo;
     if (item.frag) this.frags += item.frag;
     if (item.smoke) this.smokes += item.smoke;
+    if (item.mine) this.mines += item.mine;
+    if (item.bonfire) this.bonfiresCount += item.bonfire;
     if (item.medkit) this.medkits += item.medkit;
     if (item.inhaler) this.inhalers += item.inhaler;
     audio.pickup();
@@ -2724,11 +3120,13 @@ export class MatchEngine3D {
       damageMult: this.operator.id === 'alvaro' && this.skillActiveLeft > 0 ? 1.35 : 1.0,
     });
     audio.click(kind === 'frag' ? 620 : 880);
+    this.throwAnimTimer = 0.28;
   }
 
   public deployGlooWall() {
     if (this.finished || this.paused || this.playerDownedInCs || this.activeVehicle || this.glooWalls <= 0 || this.phase !== 'combat') return;
     this.glooWalls--;
+    this.throwAnimTimer = 0.24;
     audio.glooWall();
 
     let dist = 3.2;
@@ -3388,7 +3786,9 @@ export class MatchEngine3D {
 
   private executePlayerJump() {
     const wasSliding = this.sliding;
-    this.pvy = wasSliding ? 8.95 : 8.55;
+    const shoeMult = this.jumpShoesLeft > 0 ? 1.38 : 1.0;
+    this.pvy = (wasSliding ? 8.95 : 8.55) * shoeMult;
+    if (this.jumpShoesLeft > 0) this.spawnParticles(this.px, this.py + 0.15, this.pz, 'gloo', 6);
     this.grounded = false;
     this.coyoteTimer = 0;
     this.jumpBufferTimer = 0;
@@ -3495,6 +3895,8 @@ export class MatchEngine3D {
     else if (code === 'Digit3') this.switchWeapon(2);
     else if (code === 'Digit4') this.throwGrenade('frag');
     else if (code === 'Digit5') this.throwGrenade('smoke');
+    else if (code === 'Digit6') this.plantLandmine();
+    else if (code === 'Digit7') this.deployBonfire();
     else if (code === 'Escape') this.togglePause();
   };
 
@@ -3595,20 +3997,20 @@ export class MatchEngine3D {
       this.fpsFrames = 0;
       this.fpsAccum = 0;
 
-      // Adaptive Dynamic Resolution keeps gameplay responsive on weaker GPUs
+      // Adaptive Dynamic Resolution with sharper 0.85 floor (never blurry Vaseline!)
       if (this.settings.autoResolution && !this.paused && !this.finished) {
-        if (this.currentFps < 40) {
+        if (this.currentFps < 34) {
           this.slowFrames++;
           this.fastFrames = 0;
-          if (this.slowFrames >= 2 && this.dynScale > 0.65) {
-            this.dynScale = Math.max(0.65, this.dynScale - 0.12);
-            this.renderer.setPixelRatio(Math.max(0.65, this.baseDpr * this.dynScale));
+          if (this.slowFrames >= 3 && this.dynScale > 0.85) {
+            this.dynScale = Math.max(0.85, this.dynScale - 0.08);
+            this.renderer.setPixelRatio(Math.max(0.85, this.baseDpr * this.dynScale));
             this.slowFrames = 0;
           }
-        } else if (this.currentFps > 58) {
+        } else if (this.currentFps > 54) {
           this.fastFrames++;
           this.slowFrames = 0;
-          if (this.fastFrames >= 5 && this.dynScale < 1) {
+          if (this.fastFrames >= 4 && this.dynScale < 1) {
             this.dynScale = Math.min(1, this.dynScale + 0.08);
             this.renderer.setPixelRatio(this.baseDpr * this.dynScale);
             this.fastFrames = 0;
@@ -3619,12 +4021,12 @@ export class MatchEngine3D {
 
     if (!this.paused && !this.finished) {
       this.update(dt);
-      // Keep shadow frustum tightly centered around the player & throttle updates for crisp fast shadows
+      // Keep shadow frustum tightly centered around the player & throttle updates for smooth FPS
       if (this.renderer.shadowMap.enabled && this.sunLight) {
         this.sunLight.position.set(this.px + 42, this.py + 62, this.pz + 34);
         this.sunLight.target.position.set(this.px, this.py, this.pz);
         this.shadowAccum += dt;
-        if (this.shadowAccum >= 0.34) {
+        if (this.shadowAccum >= 0.5) {
           this.shadowAccum = 0;
           this.renderer.shadowMap.needsUpdate = true;
         }
@@ -3796,7 +4198,17 @@ export class MatchEngine3D {
         this.yaw = Math.atan2((z.bx - z.ax) * this.ziplineDir, (z.bz - z.az) * this.ziplineDir);
         this.playerRig.root.position.set(this.px, this.py, this.pz);
         this.playerRig.root.rotation.y = this.yaw;
-        this.playerRig.updateAnimation({ dt, time: this.elapsed, speed: 0, airborne: true, aiming: false, hasWeapon: false });
+        this.playerRig.updateAnimation({
+          dt,
+          time: this.elapsed,
+          speed: 0.25,
+          airborne: true,
+          onZipline: true,
+          aiming: false,
+          hasWeapon: false,
+          velY: (z.by - z.ay) * this.ziplineDir * 0.25,
+          aimPitch: this.pitch,
+        });
         if ((this.ziplineDir === 1 && this.ziplineT >= 1) || (this.ziplineDir === -1 && this.ziplineT <= 0)) {
           this.activeZiplineIdx = -1;
           this.pvy = 3.2;
@@ -3810,6 +4222,8 @@ export class MatchEngine3D {
       }
     }
 
+    if (this.jumpShoesLeft > 0) this.jumpShoesLeft = Math.max(0, this.jumpShoesLeft - dt);
+    if (this.speedSurgeLeft > 0) this.speedSurgeLeft = Math.max(0, this.speedSurgeLeft - dt);
     this.updateZone(dt);
     this.updateRedZone(dt);
     this.updateBots(dt);
@@ -3824,6 +4238,10 @@ export class MatchEngine3D {
     this.updateZiplines();
     this.updateSpecialInteractables();
     this.updateMushrooms();
+    this.updateCyberMushrooms();
+    this.updateSupplyDrones(dt);
+    this.updateLandmines(dt);
+    this.updateBonfires(dt);
     this.updateVendingProximity();
     this.updateAirdrops(dt);
     this.updateFloatingFeedback(dt);
@@ -4050,7 +4468,7 @@ export class MatchEngine3D {
         this.healing = false;
       }
 
-      const kiraBoost = this.operator.id === 'kira' && this.skillActiveLeft > 0 ? 1.32 : 1.0;
+      const kiraBoost = (this.operator.id === 'kira' && this.skillActiveLeft > 0 ? 1.32 : 1.0) * (this.speedSurgeLeft > 0 ? 1.18 : 1.0);
       const mobMult = (WEAPONS[this.slots[this.activeSlot].weapon].stats.mobility / 100) * 0.18 + 0.88;
       const speed =
         (this.prone
@@ -4118,12 +4536,19 @@ export class MatchEngine3D {
 
     const gy = groundHeightAt(this.px, this.pz, this.mapId);
     if (!this.grounded) {
+      const fallingVel = this.pvy;
       this.pvy -= 22.5 * dt;
       this.py += this.pvy * dt;
       if (this.py <= gy) {
         this.py = gy;
         this.pvy = 0;
         this.grounded = true;
+        if (fallingVel < -3.6) {
+          const impact = Math.min(1, (-fallingVel - 3.0) / 11.0);
+          this.landImpact = Math.max(this.landImpact, impact);
+          this.spawnParticles(this.px, this.py + 0.08, this.pz, 'dust', impact > 0.55 ? 6 : 3);
+          audio.step();
+        }
         if (this.jumpBufferTimer > 0) {
           this.executePlayerJump();
         }
@@ -4142,6 +4567,18 @@ export class MatchEngine3D {
       }
     }
 
+    // Decay transient animation impulses & compute local directional/turn velocities
+    if (this.landImpact > 0) this.landImpact = Math.max(0, this.landImpact - dt * 3.8);
+    if (this.hurtAnim > 0) this.hurtAnim = Math.max(0, this.hurtAnim - dt * 4.5);
+    if (this.throwAnimTimer > 0) this.throwAnimTimer = Math.max(0, this.throwAnimTimer - dt);
+
+    let dYawFrame = this.yaw - this.prevYaw;
+    while (dYawFrame > Math.PI) dYawFrame -= Math.PI * 2;
+    while (dYawFrame < -Math.PI) dYawFrame += Math.PI * 2;
+    this.prevYaw = this.yaw;
+    const rawTurnVel = dYawFrame / Math.max(dt, 0.008);
+    this.smoothedTurnVel = THREE.MathUtils.damp(this.smoothedTurnVel, THREE.MathUtils.clamp(rawTurnVel, -6.5, 6.5), 14, dt);
+
     const curSpeed = Math.hypot(this.pvx, this.pvz);
     if (this.grounded && curSpeed > 2.2 && !this.sliding) {
       this.stepTimer -= dt;
@@ -4150,6 +4587,12 @@ export class MatchEngine3D {
         audio.step();
       }
     }
+
+    // Project world velocity into player's local forward/right basis for authentic strafe & backpedal cycles
+    const sinYLocal = Math.sin(this.yaw);
+    const cosYLocal = Math.cos(this.yaw);
+    const localFwd = (this.pvx * sinYLocal + this.pvz * cosYLocal) / 9.2;
+    const localRight = (this.pvx * -cosYLocal + this.pvz * sinYLocal) / 9.2;
 
     this.playerRig.root.position.set(this.px, this.py, this.pz);
     this.playerRig.root.rotation.y = this.yaw;
@@ -4162,17 +4605,26 @@ export class MatchEngine3D {
       dt,
       time: this.elapsed,
       speed: curSpeed / 10,
+      moveFwd: localFwd,
+      moveRight: localRight,
       sprinting: this.sprinting,
       crouching: this.crouching,
       sliding: this.sliding,
       prone: this.prone,
       aiming: this.ads || this.firingHeld,
       airborne: !this.grounded,
+      velY: this.pvy,
+      turnVel: this.smoothedTurnVel,
+      landImpact: this.landImpact,
       recoil: this.recoilAmt,
       reloading: this.reloading,
       reloadProgress: this.reloading ? Math.min(1, 1 - this.reloadTimer / (activeWpDef.reloadMs / 1000)) : 0,
       healing: this.healing,
+      throwing: this.throwAnimTimer > 0,
+      hurtFlash: this.hurtAnim,
       emoteId: this.activeEmoteId,
+      emoteTime: this.activeEmoteId >= 0 ? Math.max(0, 2.8 - this.activeEmoteTimer) : 0,
+      emoteDuration: 2.8,
       lobbyPose: false,
       hasWeapon: true,
       aimPitch: this.pitch,
@@ -4600,6 +5052,7 @@ export class MatchEngine3D {
 
       if (this.phase === 'buy' || this.csResetTimer > 0) continue;
 
+      const prevBotYaw = bot.yaw;
       if (bot.glooCooldown > 0) bot.glooCooldown -= dt;
       if (bot.grenadeCooldown > 0) bot.grenadeCooldown -= dt;
       if (bot.jumpCooldown > 0) bot.jumpCooldown -= dt;
@@ -4958,10 +5411,23 @@ export class MatchEngine3D {
               ? tick % 8 === 0
               : false;
       if (doAnim) {
+        const bSin = Math.sin(bot.yaw);
+        const bCos = Math.cos(bot.yaw);
+        const bFwd = (bot.vx * bSin + bot.vz * bCos) / 7.5;
+        const bRight = (bot.vx * -bCos + bot.vz * bSin) / 7.5;
+        let bDy = bot.yaw - prevBotYaw;
+        while (bDy > Math.PI) bDy -= Math.PI * 2;
+        while (bDy < -Math.PI) bDy += Math.PI * 2;
+        const bTurnVel = THREE.MathUtils.clamp(bDy / Math.max(dt, 0.008), -5, 5);
         bot.rig.updateAnimation({
           dt: distSq < 1800 ? dt : distSq < 4900 ? dt * 3 : dt * 6,
           time: this.elapsed,
           speed: Math.hypot(bot.vx, bot.vz) / 8,
+          moveFwd: bFwd,
+          moveRight: bRight,
+          velY: bot.vy,
+          turnVel: bTurnVel,
+          hurtFlash: bot.hitFlash > 0 ? Math.min(1, bot.hitFlash * 4) : 0,
           sprinting,
           crouching: bot.crouching,
           aiming: hasLos && targetDist < 42,
@@ -5018,6 +5484,61 @@ export class MatchEngine3D {
           bestT = t;
           hitKind = 'barrel';
           hitBarrel = bar;
+        }
+      }
+
+      // 2b. Player shots can pop Cyber Mushrooms & knock down flying Supply Drones (stops bullet cleanly!)
+      if (b.isPlayer) {
+        let hitWorldSpecial = false;
+        for (let ci = 0; ci < this.cyberMushrooms.length; ci++) {
+          const cm = this.cyberMushrooms[ci];
+          if (cm.used) continue;
+          const tc = this.rayHitsVerticalCylinder(prevX, prevY, prevZ, stepX, stepY, stepZ, Math.min(1, bestT), cm.x, cm.z, cm.y, cm.y + 1.85, 0.95);
+          if (tc !== null && tc < bestT) {
+            bestT = tc;
+            hitWorldSpecial = true;
+            this.triggerCyberMushroom(cm);
+            this.hitmarker = 'body';
+            this.hitmarkerTimer = 0.14;
+            audio.hitmarker(false, false);
+            break;
+          }
+        }
+        if (!hitWorldSpecial) {
+          for (let di = 0; di < this.supplyDrones.length; di++) {
+            const dr = this.supplyDrones[di];
+            if (dr.state !== 'flying') continue;
+            const td = this.rayHitsVerticalCylinder(prevX, prevY, prevZ, stepX, stepY, stepZ, Math.min(1, bestT), dr.x, dr.z, dr.y - 2.3, dr.y + 0.9, 1.9);
+            if (td !== null && td < bestT) {
+              bestT = td;
+              hitWorldSpecial = true;
+              dr.hp -= b.damage;
+              this.spawnParticles(dr.x, dr.y - 1.0, dr.z, 'spark', 6);
+              this.hitmarker = dr.hp <= 0 ? 'kill' : 'body';
+              this.hitmarkerTimer = 0.18;
+              audio.hitmarker(false, dr.hp <= 0);
+              if (dr.hp <= 0) {
+                dr.state = 'falling';
+                dr.crateY = dr.y - 1.55;
+                dr.group.remove(dr.crate);
+                dr.crate.position.set(dr.x, dr.crateY, dr.z);
+                this.scene.add(dr.crate);
+                dr.beam.visible = false;
+                this.scene.remove(dr.group);
+                this.spawnParticles(dr.x, dr.y, dr.z, 'fire', 18);
+                audio.explosion(0.32);
+                this.addKillFeed('DRONE', this.settings.language === 'id' ? 'Drone Suplai Jatuh!' : 'Supply Drone Downed!', 'DROP', false, true);
+              }
+              break;
+            }
+          }
+        }
+        if (hitWorldSpecial) {
+          b.mesh.visible = false;
+          if (this.playerBulletPool.length < 36) this.playerBulletPool.push(b.mesh);
+          else this.scene.remove(b.mesh);
+          this.bullets.splice(i, 1);
+          continue;
         }
       }
 
@@ -5524,6 +6045,7 @@ export class MatchEngine3D {
     const actual = Math.max(1, Math.round(dmg * mult));
     this.hp = Math.max(0, this.hp - actual);
     this.damageFlash = 1;
+    this.hurtAnim = Math.max(this.hurtAnim, 0.85);
     this.cameraShake = Math.max(this.cameraShake, 0.22);
 
     if (fromAngleRad !== undefined) {
@@ -5601,6 +6123,21 @@ export class MatchEngine3D {
       });
     }
     this.smokeClouds = [];
+    for (const lm of this.landmines) {
+      this.scene.remove(lm.group);
+      disposeSafe(lm.group);
+    }
+    this.landmines = [];
+    for (const bf of this.bonfires) {
+      this.scene.remove(bf.group);
+      disposeSafe(bf.group);
+    }
+    this.bonfires = [];
+    this.bountyBotId = null;
+    this.bountyTimer = 0;
+    this.jumpShoesLeft = 0;
+    this.speedSurgeLeft = 0;
+    this.zoneForecastPos = null;
     for (let i = this.colliders.length - 1; i >= 0; i--) {
       if (this.colliders[i].isGloo) {
         const g = this.colliders[i].glooRef;
@@ -5794,10 +6331,18 @@ export class MatchEngine3D {
     } else if (lt.type === 'key') {
       this.arsenalKeys++;
       audio.coinPickup();
+    } else if (lt.type === 'mine') {
+      this.mines++;
+    } else if (lt.type === 'bonfire') {
+      this.bonfiresCount++;
+    } else if (lt.type === 'jumpshoes') {
+      this.jumpShoesLeft = Math.max(this.jumpShoesLeft, 90);
+      this.spawnParticles(this.px, this.py + 0.3, this.pz, 'gloo', 10);
     } else if (lt.type === 'deathbox') {
       this.medkits++;
       this.glooWalls++;
       this.frags += 1;
+      if (Math.random() < 0.45) this.mines += 1;
       this.coins += 150;
       const cur = this.slots[this.activeSlot];
       cur.reserve = Math.min(WEAPONS[cur.weapon].reserveMax, cur.reserve + WEAPONS[cur.weapon].magSize);
@@ -5997,8 +6542,11 @@ export class MatchEngine3D {
   }
 
   private addKillFeed(killer: string, victim: string, weapon: string, headshot: boolean, isPlayer: boolean) {
+    // Keep feed spotless like real Free Fire — suppress noisy loot/EP/minor status text spam
+    const silentTags = ['LOOT', 'EP', 'SHOP', 'ARMOR', 'PET', 'TRAP', 'HEAL', 'CYBER', 'INFO', 'CHEST'];
+    if (silentTags.includes(killer)) return;
     this.killFeed.unshift({ id: this.nextId++, killer, victim, weapon, headshot, isPlayer, time: this.elapsed });
-    if (this.killFeed.length > 5) this.killFeed.pop();
+    if (this.killFeed.length > 3) this.killFeed.pop();
   }
 
   private updateCamera(dt: number) {
@@ -6050,7 +6598,8 @@ export class MatchEngine3D {
     } else {
       const shoulder = this.ads ? 0.34 : 0.78;
       const dist = this.ads ? (scope >= 4 ? 0.25 : 1.95) : this.sprinting ? 5.6 : 4.85;
-      const pivotY = this.py + (this.prone ? 0.56 : this.crouching || this.sliding ? 1.15 : 1.56);
+      const landDip = this.landImpact * 0.24;
+      const pivotY = this.py + (this.prone ? 0.56 : this.crouching || this.sliding ? 1.15 : 1.56) - landDip;
 
       const sinY = Math.sin(this.yaw);
       const cosY = Math.cos(this.yaw);
@@ -6235,6 +6784,21 @@ export class MatchEngine3D {
     this.warChests.forEach((ch) => {
       if (!ch.opened) entities.push({ x: ch.x / this.arenaHalf, z: ch.z / this.arenaHalf, type: 'chest' });
     });
+    this.infoBoxes.forEach((ib) => {
+      if (!ib.used) entities.push({ x: ib.x / this.arenaHalf, z: ib.z / this.arenaHalf, type: 'infobox' });
+    });
+    this.cyberMushrooms.forEach((cm) => {
+      if (!cm.used) entities.push({ x: cm.x / this.arenaHalf, z: cm.z / this.arenaHalf, type: 'cyber' });
+    });
+    this.supplyDrones.forEach((dr) => {
+      if (dr.state !== 'looted') entities.push({ x: dr.x / this.arenaHalf, z: dr.z / this.arenaHalf, type: 'drone' });
+    });
+    this.landmines.forEach((lm) => {
+      entities.push({ x: lm.x / this.arenaHalf, z: lm.z / this.arenaHalf, type: 'mine' });
+    });
+    this.bonfires.forEach((bf) => {
+      entities.push({ x: bf.x / this.arenaHalf, z: bf.z / this.arenaHalf, type: 'bonfire' });
+    });
     if (this.arsenalVault && !this.arsenalVault.opened) {
       entities.push({ x: this.arsenalVault.x / this.arenaHalf, z: this.arsenalVault.z / this.arenaHalf, type: 'arsenal' });
     }
@@ -6374,11 +6938,25 @@ export class MatchEngine3D {
       interactPrompt: this.nearbySpecial
         ? this.nearbySpecial.kind === 'chest'
           ? (isId ? 'Buka War Chest (E)' : 'Open War Chest (E)')
-          : this.arsenalKeys > 0
-            ? (isId ? 'Buka Arsenal [KUNCI] (E)' : 'Unlock Arsenal [KEY] (E)')
-            : (isId ? 'Buka Arsenal [400 Koin] (E)' : 'Unlock Arsenal [400c] (E)')
+          : this.nearbySpecial.kind === 'infobox'
+            ? (isId ? 'Scan Info Box (E)' : 'Scan Info Box (E)')
+            : this.arsenalKeys > 0
+              ? (isId ? 'Buka Arsenal [KUNCI] (E)' : 'Unlock Arsenal [KEY] (E)')
+              : (isId ? 'Buka Arsenal [400 Koin] (E)' : 'Unlock Arsenal [400c] (E)')
         : null,
       onZipline: this.activeZiplineIdx >= 0,
+      mines: this.mines,
+      bonfires: this.bonfiresCount,
+      jumpShoesLeft: Math.ceil(this.jumpShoesLeft),
+      speedSurgeLeft: Math.ceil(this.speedSurgeLeft),
+      bonfireActive: this.bonfires.some((bf) => (this.px - bf.x) ** 2 + (this.pz - bf.z) ** 2 < 36),
+      forecastZone: this.zoneForecastPos
+        ? {
+            x: this.zoneForecastPos.x / this.arenaHalf,
+            z: this.zoneForecastPos.z / this.arenaHalf,
+            r: this.zoneForecastPos.r / this.arenaHalf,
+          }
+        : null,
       reviveCards: this.reviveCards,
       arsenalKeys: this.arsenalKeys,
       redZone: this.redZoneActive

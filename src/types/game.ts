@@ -207,6 +207,8 @@ export interface CsBuyItem {
   smoke?: number;
   medkit?: number;
   inhaler?: number;
+  mine?: number;
+  bonfire?: number;
 }
 
 export interface VendingItemDef {
@@ -215,7 +217,7 @@ export interface VendingItemDef {
   cost: number;
   tag: string;
   color: string;
-  kind: 'gloo' | 'medkit' | 'supermed' | 'vest3' | 'helm3' | 'awm' | 'uav' | 'frag' | 'chip' | 'revive' | 'bounty';
+  kind: 'gloo' | 'medkit' | 'supermed' | 'vest3' | 'helm3' | 'awm' | 'uav' | 'frag' | 'chip' | 'revive' | 'bounty' | 'mine' | 'bonfire' | 'jumpshoes';
 }
 
 export type HudControlId =
@@ -545,7 +547,7 @@ export interface DamageIndicator {
 export interface MinimapEntity {
   x: number; // -1 to 1 normalized
   z: number; // -1 to 1 normalized
-  type: 'bot' | 'ally' | 'loot' | 'airdrop' | 'firing' | 'gloo' | 'vehicle' | 'deathbox' | 'scan' | 'smoke' | 'barrel' | 'vending' | 'launchpad' | 'mushroom' | 'footstep' | 'chest' | 'arsenal' | 'bounty';
+  type: 'bot' | 'ally' | 'loot' | 'airdrop' | 'firing' | 'gloo' | 'vehicle' | 'deathbox' | 'scan' | 'smoke' | 'barrel' | 'vending' | 'launchpad' | 'mushroom' | 'footstep' | 'chest' | 'arsenal' | 'bounty' | 'infobox' | 'cyber' | 'drone' | 'mine' | 'bonfire';
 }
 
 export type MatchPhase = 'plane' | 'skydive' | 'parachute' | 'combat' | 'buy';
@@ -603,6 +605,11 @@ export interface MatchHudState {
   glooWalls: number;
   frags: number;
   smokes: number;
+  mines?: number;
+  bonfires?: number;
+  jumpShoesLeft?: number;
+  bonfireActive?: boolean;
+  speedSurgeLeft?: number;
   kills: number;
   damage: number;
   headshots: number;
@@ -657,6 +664,7 @@ export interface MatchHudState {
   reviveCards?: number;
   arsenalKeys?: number;
   bountyTarget?: { name: string; distanceM: number; timeLeft: number } | null;
+  forecastZone?: { x: number; z: number; r: number } | null;
   redZone?: { x: number; z: number; r: number } | null;
   blueZone?: { x: number; z: number; r: number } | null;
   vehicle: VehicleHudState | null;

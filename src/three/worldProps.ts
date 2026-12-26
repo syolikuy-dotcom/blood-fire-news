@@ -360,6 +360,9 @@ export function buildLootPickup(
     | 'coin'
     | 'chip'
     | 'key'
+    | 'mine'
+    | 'bonfire'
+    | 'jumpshoes'
     | 'deathbox',
   weaponId?: WeaponId,
   level?: number,
@@ -378,16 +381,20 @@ export function buildLootPickup(
           ? '#60a5fa'
           : type === 'gloo'
             ? '#22d3ee'
-            : type === 'frag'
+            : type === 'frag' || type === 'bonfire'
               ? '#fb923c'
-              : type === 'smoke'
-                ? '#e2e8f0'
-                : type === 'vest' || type === 'helmet'
-                  ? level === 3
-                    ? '#f59e0b'
-                    : '#38bdf8'
-                  : type.startsWith('att-') || type === 'key'
-                    ? '#c084fc'
+              : type === 'mine'
+                ? '#f43f5e'
+                : type === 'jumpshoes'
+                  ? '#38bdf8'
+                  : type === 'smoke'
+                    ? '#e2e8f0'
+                    : type === 'vest' || type === 'helmet'
+                      ? level === 3
+                        ? '#f59e0b'
+                        : '#38bdf8'
+                      : type.startsWith('att-') || type === 'key'
+                        ? '#c084fc'
                     : '#facc15';
 
   // Glowing ground rarity ring + light beam
@@ -516,6 +523,24 @@ export function buildLootPickup(
     const stripe = new THREE.Mesh(propGeo('lt:keyS', () => new THREE.BoxGeometry(0.42, 0.06, 0.075)), whiteMat);
     stripe.position.set(0, 0.62, 0);
     g.add(card, stripe);
+  } else if (type === 'mine') {
+    const disc = new THREE.Mesh(propGeo('lt:mineD', () => new THREE.CylinderGeometry(0.26, 0.3, 0.1, 12)), darkMat);
+    disc.position.y = 0.48;
+    const led = new THREE.Mesh(propGeo('lt:mineL', () => new THREE.SphereGeometry(0.08, 8, 8)), mainMat);
+    led.position.y = 0.55;
+    g.add(disc, led);
+  } else if (type === 'bonfire') {
+    const base = new THREE.Mesh(propGeo('lt:bfB', () => new THREE.CylinderGeometry(0.26, 0.3, 0.1, 10)), darkMat);
+    base.position.y = 0.46;
+    const fl = new THREE.Mesh(propGeo('lt:bfF', () => new THREE.ConeGeometry(0.18, 0.42, 8)), mainMat);
+    fl.position.y = 0.7;
+    g.add(base, fl);
+  } else if (type === 'jumpshoes') {
+    const sole = new THREE.Mesh(propGeo('lt:jsS', () => new THREE.BoxGeometry(0.24, 0.1, 0.44)), whiteMat);
+    sole.position.y = 0.46;
+    const upper = new THREE.Mesh(propGeo('lt:jsU', () => new THREE.BoxGeometry(0.22, 0.22, 0.26)), mainMat);
+    upper.position.set(0, 0.6, -0.05);
+    g.add(sole, upper);
   } else {
     // Silencer / Mag / Repair / Grip: sleek glowing core module
     const core = new THREE.Mesh(propGeo('lt:mod', () => new THREE.CapsuleGeometry(0.12, 0.38, 4, 10)), mainMat);
@@ -952,3 +977,268 @@ export function buildStreetLamp(): THREE.Group {
 
   return g;
 }
+
+/**
+ * Free Fire Info Box (Kotak Info) — reveals the next Safe Zone & sweeps radar.
+ */
+export function buildInfoBox(): { group: THREE.Group; screen: THREE.Mesh; ring: THREE.Mesh } {
+  const group = new THREE.Group();
+  const baseMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.45, metalness: 0.7 });
+  const yellowMat = new THREE.MeshStandardMaterial({ color: '#f59e0b', roughness: 0.32, metalness: 0.55 });
+  const screenMat = new THREE.MeshBasicMaterial({ color: '#38bdf8' });
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: '#fbbf24',
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0.55,
+    depthWrite: false,
+  });
+
+  const plinth = new THREE.Mesh(propGeo('ib:plinth', () => new THREE.BoxGeometry(1.4, 0.32, 1.1)), baseMat);
+  plinth.position.y = 0.16;
+  plinth.castShadow = true;
+  group.add(plinth);
+
+  const stand = new THREE.Mesh(propGeo('ib:stand', () => new THREE.BoxGeometry(0.92, 1.55, 0.62)), yellowMat);
+  stand.position.y = 1.05;
+  stand.castShadow = true;
+  group.add(stand);
+
+  const visor = new THREE.Mesh(propGeo('ib:visor', () => new THREE.BoxGeometry(1.02, 0.18, 0.78)), baseMat);
+  visor.position.set(0, 1.9, 0.06);
+  group.add(visor);
+
+  const screen = new THREE.Mesh(propGeo('ib:scr', () => new THREE.PlaneGeometry(0.7, 0.48)), screenMat);
+  screen.position.set(0, 1.38, 0.32);
+  group.add(screen);
+
+  const antenna = new THREE.Mesh(propGeo('ib:ant', () => new THREE.CylinderGeometry(0.035, 0.055, 1.35, 6)), baseMat);
+  antenna.position.set(0.32, 2.6, -0.15);
+  group.add(antenna);
+
+  const tip = new THREE.Mesh(propGeo('ib:tip', () => new THREE.SphereGeometry(0.11, 8, 8)), new THREE.MeshBasicMaterial({ color: '#facc15' }));
+  tip.position.set(0.32, 3.3, -0.15);
+  group.add(tip);
+
+  const ring = new THREE.Mesh(propGeo('ib:ring', () => new THREE.RingGeometry(1.2, 1.48, 22)), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.08;
+  group.add(ring);
+
+  return { group, screen, ring };
+}
+
+/**
+ * Free Fire Cyber Mushroom (Jamur Siber Lv.4) — shoot or touch for 12m EP healing pulse + speed surge.
+ */
+export function buildCyberMushroom(): { group: THREE.Group; ring: THREE.Mesh } {
+  const group = new THREE.Group();
+  const stemMat = new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.3, metalness: 0.75 });
+  const capMat = new THREE.MeshStandardMaterial({
+    color: '#06b6d4',
+    emissive: '#22d3ee',
+    emissiveIntensity: 0.85,
+    roughness: 0.2,
+    metalness: 0.35,
+  });
+  const trimMat = new THREE.MeshBasicMaterial({ color: '#e879f9' });
+
+  const stem = new THREE.Mesh(propGeo('cm:stem', () => new THREE.CylinderGeometry(0.24, 0.38, 1.05, 10)), stemMat);
+  stem.position.y = 0.52;
+  stem.castShadow = true;
+  group.add(stem);
+
+  const cap = new THREE.Mesh(
+    propGeo('cm:cap', () => new THREE.SphereGeometry(0.88, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.58)),
+    capMat,
+  );
+  cap.position.y = 0.96;
+  cap.castShadow = true;
+  group.add(cap);
+
+  const band = new THREE.Mesh(propGeo('cm:band', () => new THREE.TorusGeometry(0.68, 0.06, 6, 18)), trimMat);
+  band.rotation.x = Math.PI / 2;
+  band.position.y = 1.04;
+  group.add(band);
+
+  const ring = new THREE.Mesh(
+    propGeo('cm:ring', () => new THREE.RingGeometry(1.15, 1.45, 22)),
+    new THREE.MeshBasicMaterial({ color: '#22d3ee', side: THREE.DoubleSide, transparent: true, opacity: 0.55, depthWrite: false }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.08;
+  group.add(ring);
+
+  return { group, ring };
+}
+
+/**
+ * Free Fire Flying Supply Drone carrying a golden drop crate.
+ */
+export function buildSupplyDrone(): { group: THREE.Group; crate: THREE.Group; rotors: THREE.Object3D[]; beam: THREE.Mesh } {
+  const group = new THREE.Group();
+  const hullMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.35, metalness: 0.78 });
+  const glowMat = new THREE.MeshBasicMaterial({ color: '#38bdf8' });
+  const goldMat = new THREE.MeshStandardMaterial({
+    color: '#facc15',
+    emissive: '#f59e0b',
+    emissiveIntensity: 0.42,
+    roughness: 0.3,
+    metalness: 0.55,
+  });
+  const rotorMat = new THREE.MeshBasicMaterial({ color: '#e2e8f0', transparent: true, opacity: 0.55, side: THREE.DoubleSide });
+
+  const body = new THREE.Mesh(propGeo('dr:body', () => new THREE.BoxGeometry(2.2, 0.65, 2.2)), hullMat);
+  group.add(body);
+
+  const core = new THREE.Mesh(propGeo('dr:core', () => new THREE.SphereGeometry(0.45, 10, 8)), glowMat);
+  core.position.y = 0.35;
+  group.add(core);
+
+  const rotors: THREE.Object3D[] = [];
+  const corners = [
+    [-1.45, -1.45],
+    [1.45, -1.45],
+    [-1.45, 1.45],
+    [1.45, 1.45],
+  ];
+  corners.forEach(([rx, rz]) => {
+    const arm = new THREE.Mesh(propGeo('dr:arm', () => new THREE.BoxGeometry(0.24, 0.16, 1.45)), hullMat);
+    arm.position.set(rx * 0.55, 0.12, rz * 0.55);
+    arm.rotation.y = Math.atan2(rx, rz);
+    group.add(arm);
+
+    const disc = new THREE.Mesh(propGeo('dr:rot', () => new THREE.RingGeometry(0.18, 0.72, 12)), rotorMat);
+    disc.rotation.x = -Math.PI / 2;
+    disc.position.set(rx, 0.3, rz);
+    group.add(disc);
+    rotors.push(disc);
+  });
+
+  const crate = new THREE.Group();
+  const cBox = new THREE.Mesh(propGeo('dr:crate', () => new THREE.BoxGeometry(1.35, 1.1, 1.35)), goldMat);
+  crate.add(cBox);
+  const strap = new THREE.Mesh(propGeo('dr:strap', () => new THREE.BoxGeometry(1.42, 0.24, 1.42)), hullMat);
+  crate.add(strap);
+  crate.position.y = -1.55;
+  group.add(crate);
+
+  const beam = new THREE.Mesh(
+    propGeo('dr:beam', () => new THREE.CylinderGeometry(0.22, 1.3, 24, 10, 1, true)),
+    new THREE.MeshBasicMaterial({ color: '#facc15', transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }),
+  );
+  beam.position.y = -13;
+  group.add(beam);
+
+  return { group, crate, rotors, beam };
+}
+
+/**
+ * Free Fire Proximity Landmine (Ranjau Darat).
+ */
+export function buildLandmine(): { group: THREE.Group; led: THREE.Mesh } {
+  const group = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: '#27272a', roughness: 0.45, metalness: 0.72 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: '#b91c1c', roughness: 0.4, metalness: 0.5 });
+
+  const base = new THREE.Mesh(propGeo('lm:base', () => new THREE.CylinderGeometry(0.36, 0.44, 0.14, 12)), bodyMat);
+  base.position.y = 0.07;
+  group.add(base);
+
+  const ring = new THREE.Mesh(propGeo('lm:ring', () => new THREE.TorusGeometry(0.26, 0.035, 6, 14)), trimMat);
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = 0.14;
+  group.add(ring);
+
+  const led = new THREE.Mesh(
+    propGeo('lm:led', () => new THREE.SphereGeometry(0.08, 8, 8)),
+    new THREE.MeshBasicMaterial({ color: '#ff2b2b' }),
+  );
+  led.position.y = 0.18;
+  group.add(led);
+
+  return { group, led };
+}
+
+/**
+ * Free Fire Bonfire (Api Unggun) — deploys a warm 6m healing & EP campfire aura.
+ */
+export function buildBonfire(): { group: THREE.Group; flame: THREE.Mesh; ring: THREE.Mesh } {
+  const group = new THREE.Group();
+  const woodMat = new THREE.MeshStandardMaterial({ color: '#5c3416', roughness: 0.9, metalness: 0.04 });
+  const stoneMat = new THREE.MeshStandardMaterial({ color: '#64748b', roughness: 0.85, metalness: 0.08 });
+  const flameMat = new THREE.MeshBasicMaterial({ color: '#fb923c', transparent: true, opacity: 0.92 });
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: '#22c55e',
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0.28,
+    depthWrite: false,
+  });
+
+  for (let i = 0; i < 4; i++) {
+    const log = new THREE.Mesh(propGeo('bf:log', () => new THREE.CylinderGeometry(0.09, 0.11, 1.15, 7)), woodMat);
+    log.rotation.z = Math.PI / 2;
+    log.rotation.y = (i / 4) * Math.PI;
+    log.position.y = 0.12;
+    group.add(log);
+  }
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const stone = new THREE.Mesh(propGeo('bf:st', () => new THREE.DodecahedronGeometry(0.16, 0)), stoneMat);
+    stone.position.set(Math.cos(a) * 0.62, 0.1, Math.sin(a) * 0.62);
+    group.add(stone);
+  }
+
+  const flame = new THREE.Mesh(propGeo('bf:fl', () => new THREE.ConeGeometry(0.36, 1.05, 8)), flameMat);
+  flame.position.y = 0.56;
+  group.add(flame);
+
+  const ring = new THREE.Mesh(propGeo('bf:ring', () => new THREE.RingGeometry(5.55, 6.0, 28)), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.09;
+  group.add(ring);
+
+  return { group, flame, ring };
+}
+
+/**
+ * Iconic Tactical Helipad landmark for Solara Island / Red Canyon.
+ */
+export function buildHelipad(): THREE.Group {
+  const g = new THREE.Group();
+  const slabMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.88, metalness: 0.15 });
+  const paintMat = new THREE.MeshBasicMaterial({ color: '#facc15', side: THREE.DoubleSide });
+  const lightMat = new THREE.MeshBasicMaterial({ color: '#38bdf8' });
+
+  const pad = new THREE.Mesh(propGeo('hp:pad', () => new THREE.CylinderGeometry(7.2, 7.6, 0.36, 20)), slabMat);
+  pad.position.y = 0.18;
+  pad.receiveShadow = true;
+  g.add(pad);
+
+  const circle = new THREE.Mesh(propGeo('hp:cir', () => new THREE.RingGeometry(5.2, 5.7, 28)), paintMat);
+  circle.rotation.x = -Math.PI / 2;
+  circle.position.y = 0.38;
+  g.add(circle);
+
+  const barGeo = propGeo('hp:bar', () => new THREE.BoxGeometry(0.65, 0.04, 4.4));
+  const left = new THREE.Mesh(barGeo, paintMat);
+  left.position.set(-1.5, 0.38, 0);
+  g.add(left);
+  const right = new THREE.Mesh(barGeo, paintMat);
+  right.position.set(1.5, 0.38, 0);
+  g.add(right);
+  const mid = new THREE.Mesh(propGeo('hp:mid', () => new THREE.BoxGeometry(3.2, 0.04, 0.65)), paintMat);
+  mid.position.set(0, 0.38, 0);
+  g.add(mid);
+
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const beacon = new THREE.Mesh(propGeo('hp:bcn', () => new THREE.SphereGeometry(0.18, 6, 6)), lightMat);
+    beacon.position.set(Math.cos(a) * 6.8, 0.42, Math.sin(a) * 6.8);
+    g.add(beacon);
+  }
+
+  return g;
+}
+

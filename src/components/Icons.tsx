@@ -245,31 +245,28 @@ export type TacticalIconId =
 export function TacticalIcon({ id, className = 'w-6 h-6' }: { id: TacticalIconId; className?: string }) {
   switch (id) {
     case 'fire':
-      // Angled heavy rifle bullet + kinetic muzzle burst (Free Fire / PUBG iconic fire button)
+      // Crisp iconic Free Fire shooting reticle + triple bullet tracer silhouette
       return (
         <svg viewBox="0 0 32 32" className={className} fill="none" aria-hidden="true">
+          <circle cx="16" cy="16" r="10.2" stroke="currentColor" strokeWidth="2.1" opacity="0.88" />
+          <path d="M16 4v5M16 23v5M4 16h5M23 16h5" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
           <path
-            d="M8.5 23.5l5.2-5.2 2.6 2.6-5.2 5.2H8.5v-2.6z"
-            fill="currentColor"
-            opacity="0.92"
-          />
-          <path
-            d="M14.2 17.8l7.2-7.2c2.2-2.2 4.8-3 5.8-2-.9 1.1-1.7 3.7-3.9 5.9l-7.2 7.2-1.9-3.9z"
+            d="M16 9.2c2.2 2.4 3 4.8 3 8.2v3.6h-6v-3.6c0-3.4.8-5.8 3-8.2z"
             fill="currentColor"
           />
-          <path d="M22.5 5.5l1.6 3.3M26.5 9.5l-3.3-1.6M11 7l1 3M7 11l3 1" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" opacity="0.8" />
+          <rect x="12.5" y="21.8" width="7" height="2" rx="0.6" fill="currentColor" opacity="0.92" />
         </svg>
       );
     case 'leftFire':
-      // Left-index dual-chevron bullet trigger icon
+      // Secondary trigger bullet icon
       return (
         <svg viewBox="0 0 32 32" className={className} fill="none" aria-hidden="true">
           <path
-            d="M16 5c2.2 3 3.2 6.2 3.2 10.5V22h-6.4v-6.5C12.8 11.2 13.8 8 16 5z"
+            d="M16 6.5c2 2.6 2.8 5.4 2.8 9.2v5.8h-5.6v-5.8c0-3.8.8-6.6 2.8-9.2z"
             fill="currentColor"
           />
-          <rect x="12.2" y="23.5" width="7.6" height="3" rx="0.8" fill="currentColor" opacity="0.9" />
-          <path d="M7 13l-2.5 3L7 19M25 13l2.5 3L25 19" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" opacity="0.75" />
+          <rect x="12.4" y="22.8" width="7.2" height="2.6" rx="0.7" fill="currentColor" opacity="0.9" />
+          <path d="M7.5 13.5l-2.2 2.5 2.2 2.5M24.5 13.5l2.2 2.5-2.2 2.5" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" opacity="0.78" />
         </svg>
       );
     case 'scope':
@@ -285,12 +282,12 @@ export function TacticalIcon({ id, className = 'w-6 h-6' }: { id: TacticalIconId
         </svg>
       );
     case 'jump':
-      // Dynamic leaping soldier silhouette (authentic Free Fire / PUBG Mobile jump glyph)
+      // Unmistakable upward leap chevron + boost bar (clearly distinct from sprint/crouch!)
       return (
-        <svg viewBox="0 0 32 32" className={className} fill="currentColor" aria-hidden="true">
-          <circle cx="18.2" cy="6.2" r="2.7" />
-          <path d="M10.5 11.4l5.4-1.5c1.1-.3 2.3.1 3 1l4.8 4.4c.7.6.6 1.7-.1 2.2-.6.5-1.5.4-2.1-.1l-3.1-2.5-1.8 4.2 4.1 2.7c.7.5 1 1.4.6 2.2l-2.3 4.3c-.4.8-1.4 1.1-2.2.6-.7-.4-1-1.3-.6-2.1l1.5-2.9-4.7-2.8-2.9 4c-.5.7-1.5.9-2.2.4-.7-.5-.9-1.5-.4-2.2l3.4-4.9 1.6-4.1-3.1.9c-.8.2-1.7-.2-1.9-1.1-.2-.8.2-1.6 1-1.9z" />
-          <path d="M6.5 27.5h18" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" opacity="0.45" />
+        <svg viewBox="0 0 32 32" className={className} fill="none" aria-hidden="true">
+          <path d="M8 18.5L16 9l8 9.5" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M11 23.5L16 17.5l5 6" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" opacity="0.78" />
+          <path d="M9 27.5h14" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" opacity="0.55" />
         </svg>
       );
     case 'crouch':

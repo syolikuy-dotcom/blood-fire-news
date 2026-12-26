@@ -20,6 +20,12 @@ import {
   Radar,
   Radio,
   Coins,
+  Users,
+  Shield,
+  Zap,
+  Flame,
+  Bomb,
+  Crosshair,
 } from 'lucide-react';
 import { CS_BUY_ITEMS, DEFAULT_HUD_PRESETS, FF_VENDING_ITEMS } from '../data/catalog';
 import { getT } from '../services/i18n';
@@ -51,6 +57,8 @@ interface MatchHUDProps {
   onToggleVehicle: () => void;
   onToggleZipline?: () => void;
   onInteractSpecial?: () => void;
+  onPlantMine?: () => void;
+  onDeployBonfire?: () => void;
   onQuickCallout?: (text: string) => void;
   onSwitchWeapon: (slot: number) => void;
   onSetWaypoint: (normX: number, normZ: number) => void;
@@ -102,6 +110,8 @@ export function MatchHUD({
   onToggleVehicle,
   onToggleZipline,
   onInteractSpecial,
+  onPlantMine,
+  onDeployBonfire,
   onQuickCallout,
   onSwitchWeapon,
   onSetWaypoint,
@@ -396,10 +406,10 @@ export function MatchHUD({
         </div>
       )}
 
-      {/* Top-Center Compass Bar */}
+      {/* Top-Center Compass Bar (compact, icon-only status, zero overlap with top-right) */}
       {!hud.finished && (
-        <div className="flex absolute top-2 sm:top-3 short:top-1.5 left-1/2 -translate-x-1/2 flex-col items-center gap-0.5 pointer-events-none">
-          <div className="relative w-44 sm:w-72 short:w-44 h-5 sm:h-7 short:h-5 bg-[#0c1016]/85 border border-white/15 overflow-hidden">
+        <div className="flex absolute top-1.5 sm:top-2.5 left-1/2 -translate-x-1/2 flex-col items-center gap-0.5 pointer-events-none">
+          <div className="relative w-32 sm:w-64 short:w-32 h-4 sm:h-6 bg-black/48 rounded-lg border-b border-white/15 overflow-hidden">
             {COMPASS_LABELS.map((c) => {
               let diff = c.deg - headingDeg;
               if (diff > 180) diff -= 360;
@@ -409,7 +419,7 @@ export function MatchHUD({
               return (
                 <div
                   key={c.label}
-                  className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 text-[9px] sm:text-[10px] short:text-[8px] font-mono font-bold text-white/85"
+                  className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 text-[8.5px] sm:text-[10px] font-mono font-bold text-white/90"
                   style={{ left: `${pct}%` }}
                 >
                   {c.label}
@@ -423,33 +433,42 @@ export function MatchHUD({
               const pct = Math.max(4, Math.min(96, 50 + (diff / 75) * 50));
               return (
                 <div
-                  className="absolute bottom-0.5 -translate-x-1/2 w-1.5 h-1.5 sm:w-2 sm:h-2 rotate-45 bg-[#f5c400]"
+                  className="absolute bottom-0.5 -translate-x-1/2 w-1.5 h-1.5 rotate-45 bg-[#f5c400]"
                   style={{ left: `${pct}%` }}
                 />
               );
             })()}
-            <div className="absolute top-0 left-1/2 -translate-x-1/2 w-0.5 h-1.5 sm:h-2 bg-[#f5c400]" />
+            <div className="absolute top-0 left-1/2 -translate-x-1/2 w-0.5 h-1.5 bg-[#f5c400]" />
           </div>
-          <div className="flex items-center gap-2 sm:gap-3 text-[9px] sm:text-[10px] short:text-[8.5px] font-mono tabular-nums text-white/85 bg-black/65 px-2 py-0.5 whitespace-nowrap">
+          <div className="flex items-center gap-1.5 sm:gap-2 text-[8.5px] sm:text-[9.5px] font-mono tabular-nums text-white/90 bg-black/48 px-2 py-0.5 rounded-full whitespace-nowrap border border-white/10">
             <span>{Math.round(headingDeg)}°</span>
-            {hud.waypoint && (
-              <span className="text-[#f5c400]">PIN {hud.waypoint.distanceM}m</span>
-            )}
-            {hud.bountyTarget && (
-              <span className="text-[#ff5252] font-black animate-pulse">
-                BOUNTY {hud.bountyTarget.distanceM}m ({hud.bountyTarget.timeLeft}s)
+            {hud.modeId !== 'training' && (
+              <span className={`flex items-center gap-0.5 font-bold ${hud.zoneShrinking ? 'text-[#ff6a6a]' : 'text-[#38bdf8]'}`}>
+                <span>Z{hud.zonePhase}</span>
+                <span>{formatTime(hud.zoneTimer)}</span>
               </span>
             )}
-            {hud.modeId !== 'training' && (
-              <span className={hud.zoneShrinking ? 'text-[#ff6a6a]' : 'text-[#19d8ff]'}>
-                Z{hud.zonePhase} · {hud.zoneShrinking ? (isId ? 'KECIL' : 'SHRINK') : (isId ? 'AMAN' : 'SAFE')} {formatTime(hud.zoneTimer)}
+            {hud.waypoint && <span className="text-[#f5c400]">{hud.waypoint.distanceM}m</span>}
+            {hud.bountyTarget && (
+              <span className="flex items-center gap-0.5 text-[#ff5252] font-black animate-pulse">
+                <Crosshair className="w-2.5 h-2.5" />
+                {hud.bountyTarget.distanceM}m
               </span>
             )}
             {(hud.uavTimeLeft || 0) > 0 && (
               <span className="flex items-center gap-0.5 text-[#c084fc] font-black">
                 <Radar className="w-2.5 h-2.5 animate-pulse" />
-                UAV {Math.ceil(hud.uavTimeLeft || 0)}s
+                {Math.ceil(hud.uavTimeLeft || 0)}
               </span>
+            )}
+            {(hud.jumpShoesLeft || 0) > 0 && (
+              <span className="text-[#38bdf8] font-black">↑{hud.jumpShoesLeft}</span>
+            )}
+            {(hud.speedSurgeLeft || 0) > 0 && (
+              <span className="text-[#22d3ee] font-black">⚡{hud.speedSurgeLeft}</span>
+            )}
+            {hud.bonfireActive && (
+              <Flame className="w-2.5 h-2.5 text-[#fb923c] animate-pulse" />
             )}
           </div>
         </div>
@@ -512,7 +531,7 @@ export function MatchHUD({
             </div>
           </div>
           {hud.csState.weaponPairLabel && (
-            <div className="text-[8.5px] sm:text-[9.5px] font-mono font-bold text-[#f5c400]/90 bg-black/70 px-2 py-0.5 whitespace-nowrap">
+            <div className="text-[8.5px] sm:text-[9.5px] font-mono font-bold text-[#f5c400]/90 bg-black/68 px-2.5 py-0.5 rounded-full border border-[#f5c400]/25 whitespace-nowrap">
               {hud.csState.weaponPairLabel}
             </div>
           )}
@@ -627,20 +646,57 @@ export function MatchHUD({
         </div>
       )}
 
-      {/* Reload / Heal progress bar */}
-      {(hud.reloading || hud.healing) && (
-        <div className="absolute top-[56%] short:top-[52%] left-1/2 -translate-x-1/2 w-36 sm:w-44 tac-panel p-1 text-center">
-          <div className="text-[9px] sm:text-[10px] font-black tracking-wider text-white mb-0.5">
-            {hud.reloading ? t.reload : hud.healLabel}
+      {/* Compact unobstructed animated Bullet Reload / Heal circular indicator */}
+      {(hud.reloading || hud.healing) && (() => {
+        const isReload = hud.reloading;
+        const pct = Math.max(0, Math.min(1, isReload ? hud.reloadProgress : hud.healProgress));
+        const r = 17;
+        const circ = 2 * Math.PI * r;
+        const offset = circ * (1 - pct);
+        return (
+          <div className="absolute top-[55.5%] short:top-[53%] left-1/2 -translate-x-1/2 pointer-events-none select-none z-10">
+            <div className="relative w-11 h-11 flex items-center justify-center">
+              <svg viewBox="0 0 44 44" className="w-full h-full -rotate-90 drop-shadow-[0_2px_6px_rgba(0,0,0,0.75)]">
+                <circle cx="22" cy="22" r={r} fill="rgba(8,12,18,0.42)" stroke="rgba(255,255,255,0.18)" strokeWidth="2.6" />
+                <circle
+                  cx="22"
+                  cy="22"
+                  r={r}
+                  fill="none"
+                  stroke={isReload ? '#f5c400' : '#22c55e'}
+                  strokeWidth="2.6"
+                  strokeLinecap="round"
+                  strokeDasharray={circ}
+                  strokeDashoffset={offset}
+                />
+              </svg>
+              {isReload ? (
+                <div className="absolute inset-0 flex items-center justify-center gap-[2.5px]">
+                  <svg viewBox="0 0 8 18" className="w-[5.5px] h-3.5 animate-bullet-1 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
+                    <path d="M4 0C5.7 0 7 2.8 7 5.5V15H1V5.5C1 2.8 2.3 0 4 0Z" fill="#ffd84d" />
+                    <rect x="0.6" y="15.2" width="6.8" height="2.2" rx="0.5" fill="#d97706" />
+                  </svg>
+                  <svg viewBox="0 0 8 18" className="w-[5.5px] h-3.5 animate-bullet-2 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
+                    <path d="M4 0C5.7 0 7 2.8 7 5.5V15H1V5.5C1 2.8 2.3 0 4 0Z" fill="#ffe066" />
+                    <rect x="0.6" y="15.2" width="6.8" height="2.2" rx="0.5" fill="#d97706" />
+                  </svg>
+                  <svg viewBox="0 0 8 18" className="w-[5.5px] h-3.5 animate-bullet-3 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
+                    <path d="M4 0C5.7 0 7 2.8 7 5.5V15H1V5.5C1 2.8 2.3 0 4 0Z" fill="#ffd84d" />
+                    <rect x="0.6" y="15.2" width="6.8" height="2.2" rx="0.5" fill="#d97706" />
+                  </svg>
+                </div>
+              ) : (
+                <div className="absolute inset-0 flex items-center justify-center">
+                  <svg viewBox="0 0 24 24" className="w-5 h-5 animate-pulse drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]">
+                    <rect x="9.5" y="4" width="5" height="16" rx="1.4" fill="#4ade80" />
+                    <rect x="4" y="9.5" width="16" height="5" rx="1.4" fill="#4ade80" />
+                  </svg>
+                </div>
+              )}
+            </div>
           </div>
-          <div className="h-1.5 bg-white/15 overflow-hidden">
-            <div
-              className={`h-full ${hud.reloading ? 'bg-[#f5c400]' : 'bg-[#22c55e]'}`}
-              style={{ width: `${Math.round((hud.reloading ? hud.reloadProgress : hud.healProgress) * 100)}%` }}
-            />
-          </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Interactive Loot / Vehicle / Zipline / Chest / Arsenal / Vending Prompt */}
       {!hud.paused && !hud.finished && hud.phase === 'combat' && (hud.lootPrompt || hud.vehiclePrompt || hud.ziplinePrompt || hud.interactPrompt || (hud.vendingNearby && !hud.csState)) && (
@@ -690,22 +746,28 @@ export function MatchHUD({
         </div>
       )}
 
-      {/* Top-Left Clickable Live Radar Minimap */}
+      {/* Top-Left Clean Radar Minimap (no giant loot blob clutter, no overlapping map name text!) */}
       <button
         onClick={() => setMapOpen(true)}
-        className="absolute top-2 left-2 sm:top-4 sm:left-4 short:top-1.5 short:left-2 w-20 h-20 sm:w-32 sm:h-32 short:w-[74px] short:h-[74px] bg-[#0b1018]/92 border border-white/25 hover:border-[#f5c400] chamfer-sm overflow-hidden pointer-events-auto shadow-xl"
+        className="absolute top-1.5 left-1.5 sm:top-3 sm:left-3 w-[68px] h-[68px] sm:w-28 sm:h-28 rounded-xl bg-[#0b131d]/78 border border-white/25 hover:border-[#f5c400] overflow-hidden pointer-events-auto shadow-lg"
         title={`${t.tacticalMap} (Tab / N)`}
+        aria-label={t.tacticalMap}
       >
-        {/* Subtle live radar sweep arc */}
-        <div
-          className="absolute inset-0 pointer-events-none animate-radar-sweep opacity-20"
-          style={{
-            background: 'conic-gradient(from 0deg, rgba(25,216,255,0.55) 0deg, transparent 48deg, transparent 360deg)',
-          }}
-        />
         <svg viewBox="-1 -1 2 2" className="relative w-full h-full">
-          <line x1="-1" y1="0" x2="1" y2="0" stroke="rgba(255,255,255,0.08)" strokeWidth="0.02" />
-          <line x1="0" y1="-1" x2="0" y2="1" stroke="rgba(255,255,255,0.08)" strokeWidth="0.02" />
+          <rect x="-1" y="-1" width="2" height="2" fill="rgba(22,36,30,0.65)" />
+          <line x1="-1" y1="0" x2="1" y2="0" stroke="rgba(255,255,255,0.12)" strokeWidth="0.015" />
+          <line x1="0" y1="-1" x2="0" y2="1" stroke="rgba(255,255,255,0.12)" strokeWidth="0.015" />
+          {hud.pois.map((poi) => (
+            <rect
+              key={poi.name}
+              x={poi.normX - 0.04}
+              y={poi.normZ - 0.03}
+              width="0.08"
+              height="0.06"
+              rx="0.01"
+              fill="rgba(203,213,225,0.22)"
+            />
+          ))}
           {hud.planeNormPath && hud.phase !== 'combat' && (
             <line
               x1={hud.planeNormPath.x1}
@@ -713,35 +775,36 @@ export function MatchHUD({
               x2={hud.planeNormPath.x2}
               y2={hud.planeNormPath.z2}
               stroke="#f5c400"
-              strokeWidth="0.03"
-              strokeDasharray="0.08 0.06"
+              strokeWidth="0.025"
+              strokeDasharray="0.07 0.05"
             />
           )}
           <circle
             cx={hud.zoneNormX}
             cy={hud.zoneNormZ}
             r={Math.max(0.05, hud.zoneNormR)}
-            fill="rgba(25,216,255,0.08)"
+            fill="rgba(25,216,255,0.06)"
             stroke="#19d8ff"
-            strokeWidth="0.04"
+            strokeWidth="0.03"
           />
           <circle
             cx={hud.targetZoneNormX}
             cy={hud.targetZoneNormZ}
             r={targetZoneR}
             fill="none"
-            stroke="rgba(255,255,255,0.68)"
-            strokeDasharray="0.08 0.07"
-            strokeWidth="0.025"
+            stroke="rgba(255,255,255,0.8)"
+            strokeDasharray="0.06 0.05"
+            strokeWidth="0.02"
           />
-          {hud.blueZone && (
+          {hud.forecastZone && (
             <circle
-              cx={hud.blueZone.x}
-              cy={hud.blueZone.z}
-              r={Math.max(0.08, hud.blueZone.r)}
-              fill="rgba(56,189,248,0.22)"
-              stroke="#38bdf8"
-              strokeWidth="0.028"
+              cx={hud.forecastZone.x}
+              cy={hud.forecastZone.z}
+              r={Math.max(0.04, hud.forecastZone.r)}
+              fill="none"
+              stroke="#fbbf24"
+              strokeDasharray="0.04 0.04"
+              strokeWidth="0.02"
             />
           )}
           {hud.redZone && (
@@ -749,9 +812,9 @@ export function MatchHUD({
               cx={hud.redZone.x}
               cy={hud.redZone.z}
               r={Math.max(0.08, hud.redZone.r)}
-              fill="rgba(239,68,68,0.28)"
+              fill="rgba(239,68,68,0.22)"
               stroke="#ff3b3b"
-              strokeWidth="0.032"
+              strokeWidth="0.025"
             />
           )}
           {safeZoneGuide && (
@@ -760,219 +823,209 @@ export function MatchHUD({
               y1={safeZoneGuide.y1}
               x2={safeZoneGuide.x2}
               y2={safeZoneGuide.y2}
-              stroke="rgba(255,255,255,0.9)"
-              strokeWidth="0.028"
-              strokeDasharray="0.06 0.05"
+              stroke="rgba(255,255,255,0.85)"
+              strokeWidth="0.022"
+              strokeDasharray="0.05 0.04"
             />
           )}
-          {hud.minimapEntities.map((ent, idx) => (
-            <circle
-              key={idx}
-              cx={ent.x}
-              cy={ent.z}
-              r={
-                ent.type === 'bounty'
-                  ? 0.095
-                  : ent.type === 'airdrop' || ent.type === 'arsenal'
-                    ? 0.085
-                    : ent.type === 'firing' || ent.type === 'scan' || ent.type === 'chest'
-                      ? 0.075
-                      : ent.type === 'footstep'
-                        ? 0.068
-                        : ent.type === 'vending'
-                          ? 0.065
-                          : ent.type === 'vehicle'
-                            ? 0.06
-                            : ent.type === 'launchpad'
-                              ? 0.055
-                              : 0.045
-              }
-              fill={
-                ent.type === 'bounty'
-                  ? '#ff2b2b'
-                  : ent.type === 'ally'
-                    ? '#38bdf8'
-                    : ent.type === 'airdrop'
-                      ? '#f5c400'
-                      : ent.type === 'arsenal'
-                        ? '#fde047'
-                        : ent.type === 'chest'
-                          ? '#a855f7'
-                          : ent.type === 'gloo' || ent.type === 'vending'
-                            ? '#22d3ee'
-                            : ent.type === 'launchpad'
-                              ? '#facc15'
-                              : ent.type === 'mushroom'
-                                ? '#4ade80'
-                                : ent.type === 'vehicle'
-                                  ? '#a3e635'
-                                  : ent.type === 'deathbox'
-                                    ? '#fbbf24'
-                                    : ent.type === 'scan'
-                                      ? '#c084fc'
-                                      : ent.type === 'footstep'
-                                        ? '#fb923c'
-                                        : ent.type === 'firing'
-                                          ? '#ff2b2b'
-                                          : 'rgba(239,68,68,0.65)'
-              }
-              stroke={ent.type === 'bounty' ? '#fff' : undefined}
-              strokeWidth={ent.type === 'bounty' ? 0.025 : undefined}
-              className={ent.type === 'bounty' ? 'animate-pulse' : undefined}
-              opacity={ent.type === 'footstep' ? 0.85 : 1}
-            />
-          ))}
+          {/* Show ONLY critical tactical signals on corner radar (keeps map spotless!) */}
+          {hud.minimapEntities
+            .filter((e) =>
+              e.type === 'bounty' ||
+              e.type === 'ally' ||
+              e.type === 'firing' ||
+              e.type === 'scan' ||
+              e.type === 'airdrop' ||
+              e.type === 'drone' ||
+              e.type === 'arsenal',
+            )
+            .slice(0, 14)
+            .map((ent, idx) => (
+              <circle
+                key={idx}
+                cx={ent.x}
+                cy={ent.z}
+                r={ent.type === 'bounty' || ent.type === 'airdrop' || ent.type === 'drone' ? 0.052 : 0.04}
+                fill={
+                  ent.type === 'bounty' || ent.type === 'firing'
+                    ? '#ff3b3b'
+                    : ent.type === 'ally'
+                      ? '#38bdf8'
+                      : ent.type === 'scan'
+                        ? '#c084fc'
+                        : '#facc15'
+                }
+                stroke={ent.type === 'bounty' ? '#fff' : undefined}
+                strokeWidth={ent.type === 'bounty' ? 0.015 : undefined}
+              />
+            ))}
           {hud.waypoint && (
-            <circle cx={hud.waypoint.normX} cy={hud.waypoint.normZ} r="0.07" fill="none" stroke="#f5c400" strokeWidth="0.035" />
+            <circle cx={hud.waypoint.normX} cy={hud.waypoint.normZ} r="0.055" fill="none" stroke="#f5c400" strokeWidth="0.025" />
           )}
           <g transform={`translate(${hud.playerNormX}, ${hud.playerNormZ}) rotate(${180 - (hud.playerYaw * 180) / Math.PI})`}>
-            <polygon points="0,-0.12 0.07,0.08 0,0.03 -0.07,0.08" fill="#f5c400" stroke="#000" strokeWidth="0.02" />
+            <polygon points="0,-0.11 0.065,0.075 0,0.025 -0.065,0.075" fill="#facc15" stroke="#000" strokeWidth="0.018" />
           </g>
         </svg>
-        <div className="absolute bottom-0.5 inset-x-0 text-center text-[9px] font-mono tabular-nums text-white/80 bg-black/60 flex items-center justify-center gap-1">
-          <MapIcon className="w-2.5 h-2.5" />
-          <span>{hud.mapName}</span>
-        </div>
+        <MapIcon className="absolute bottom-1 right-1 w-2.5 h-2.5 text-white/75 pointer-events-none" />
       </button>
 
-      {/* Top-Left Kill Feed */}
-      <div className="absolute top-[94px] sm:top-[152px] short:top-[82px] left-2 sm:left-4 short:left-2 space-y-0.5 max-w-[165px] sm:max-w-[235px] short:max-w-[160px] pointer-events-none">
-        {hud.killFeed.slice(0, 3).map((k) => (
+      {/* Ultra-compact Kill Feed (combat eliminations only, zero spam!) */}
+      <div className="absolute top-[74px] sm:top-[128px] left-1.5 sm:left-3 space-y-0.5 max-w-[140px] sm:max-w-[195px] pointer-events-none">
+        {hud.killFeed.slice(0, 2).map((k) => (
           <div
             key={k.id}
-            className={`px-1.5 py-0.5 text-[9px] sm:text-[10px] short:text-[8.5px] font-bold flex items-center gap-1 animate-feed-in ${
-              k.isPlayer ? 'bg-[#1a1410]/94 border border-[#f5c400]/55' : 'bg-black/82'
+            className={`px-2 py-0.5 text-[8.5px] sm:text-[9.5px] font-bold flex items-center gap-1 rounded-md ${
+              k.isPlayer ? 'bg-[#1a1410]/85 border-l-2 border-[#f5c400]' : 'bg-black/52'
             }`}
           >
             <span className="text-[#f5c400] truncate">{k.killer}</span>
-            <span className="text-white/50 shrink-0">[{k.weapon}{k.headshot ? ' HS' : ''}]</span>
-            <span className="text-[#ff6a6a] truncate">{k.victim}</span>
+            <Skull className={`w-2.5 h-2.5 shrink-0 ${k.headshot ? 'text-[#ff3b3b]' : 'text-white/60'}`} />
+            <span className="text-[#ff7878] truncate">{k.victim}</span>
           </div>
         ))}
       </div>
 
-      {/* Top-Right Counters & Tactical Buttons */}
-      <div className="absolute top-2 right-2 sm:top-4 sm:right-4 short:top-1.5 short:right-2 flex items-center gap-1 sm:gap-1.5 pointer-events-auto">
-        <div className="h-8 sm:h-9 short:h-7 px-2 sm:px-3 short:px-2 tac-panel flex items-center gap-1.5 sm:gap-2.5 short:gap-1.5 text-[10px] sm:text-xs short:text-[10px] font-black tabular-nums whitespace-nowrap">
-          <span>{isId ? 'SISA' : 'A'} <span className="text-[#f5c400]">{hud.alive}</span></span>
-          <span className="text-white/25">|</span>
-          <span>K <span className="text-[#ef4444]">{hud.kills}</span></span>
+      {/* Top-Right Compact Icon+Number Stats & Icon-Only Actions (zero collision with compass!) */}
+      <div className="absolute top-1.5 right-1.5 sm:top-3 sm:right-3 flex flex-col items-end gap-1 pointer-events-auto">
+        <div className="h-6 sm:h-8 px-2.5 bg-black/58 border border-white/15 flex items-center gap-2 text-[10px] sm:text-xs font-black tabular-nums whitespace-nowrap rounded-xl shadow-md">
+          <span className="flex items-center gap-0.5 text-[#f5c400]" title={isId ? 'Sisa Pemain' : 'Alive'}>
+            <Users className="w-3 h-3" />
+            {hud.alive}
+          </span>
+          <span className="flex items-center gap-0.5 text-[#ff5252]" title="Kills">
+            <Skull className="w-3 h-3" />
+            {hud.kills}
+          </span>
           {!hud.csState && (
-            <>
-              <span className="text-white/25">|</span>
-              <span className="flex items-center gap-0.5 text-[#facc15]" title="FF Coins">
-                <Coins className="w-3 h-3 short:w-2.5 short:h-2.5" />
-                {hud.coins}
-              </span>
-              {(hud.reviveCards || 0) > 0 && (
-                <>
-                  <span className="text-white/25">|</span>
-                  <span className="text-[#f43f5e] font-black" title={isId ? 'Kartu Revive Mandiri' : 'Self-Revive Card'}>
-                    REV {hud.reviveCards}
-                  </span>
-                </>
-              )}
-              {(hud.arsenalKeys || 0) > 0 && (
-                <>
-                  <span className="text-white/25">|</span>
-                  <span className="text-[#c084fc] font-black" title={isId ? 'Kunci Arsenal' : 'Arsenal Key'}>
-                    KEY {hud.arsenalKeys}
-                  </span>
-                </>
-              )}
-            </>
+            <span className="flex items-center gap-0.5 text-[#facc15]" title="Coins">
+              <Coins className="w-3 h-3" />
+              {hud.coins}
+            </span>
           )}
           {settings.showFps && (
-            <>
-              <span className="text-white/25">|</span>
-              <span className="text-[#34d399] font-mono">{hud.fps}</span>
-            </>
+            <span className="text-[#34d399] font-mono text-[9px]">{hud.fps}</span>
           )}
         </div>
-        {!hud.csState && hud.phase === 'combat' && !hud.finished && (
-          <button
-            onClick={() => { setVendingOpen((v) => !v); setBagOpen(false); setMapOpen(false); }}
-            aria-label={isId ? 'Toko Vending' : 'Vending Shop'}
-            className={`w-8 h-8 sm:w-9 sm:h-9 short:w-7 short:h-7 tac-card flex items-center justify-center transition-colors ${
-              vendingOpen || hud.vendingNearby
-                ? 'border-[#22d3ee] text-[#22d3ee]'
-                : 'hover:border-[#22d3ee] text-white'
-            }`}
-            title={isId ? 'Toko Koin FF' : 'FF Coin Shop'}
-          >
-            <Store className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-          </button>
-        )}
-        {hud.phase === 'combat' && !hud.finished && onQuickCallout && (
-          <div className="relative">
+        <div className="flex items-center gap-1">
+          {!hud.csState && hud.phase === 'combat' && !hud.finished && (
             <button
-              onClick={() => { setRadioOpen((v) => !v); setVendingOpen(false); setBagOpen(false); setMapOpen(false); }}
-              aria-label={isId ? 'Pesan Radio Cepat' : 'Quick Radio'}
-              className={`w-8 h-8 sm:w-9 sm:h-9 short:w-7 short:h-7 tac-card flex items-center justify-center transition-colors ${
-                radioOpen ? 'border-[#38bdf8] text-[#38bdf8]' : 'hover:border-[#38bdf8] text-white'
+              onClick={() => { setVendingOpen((v) => !v); setBagOpen(false); setMapOpen(false); }}
+              aria-label={isId ? 'Toko Vending' : 'Vending Shop'}
+              className={`w-6 h-6 sm:w-8 sm:h-8 rounded-lg bg-black/58 border flex items-center justify-center transition-colors shadow-sm ${
+                vendingOpen || hud.vendingNearby
+                  ? 'border-[#22d3ee] text-[#22d3ee]'
+                  : 'border-white/20 text-white/90 hover:border-[#22d3ee]'
               }`}
-              title={isId ? 'Radio Cepat' : 'Quick Callouts'}
+              title={isId ? 'Toko Koin FF' : 'FF Coin Shop'}
             >
-              <Radio className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              <Store className="w-3.5 h-3.5" />
             </button>
-            {radioOpen && (
-              <div className="absolute right-0 top-9 short:top-8 w-40 tac-panel-accent p-1.5 flex flex-col gap-1 z-50 shadow-2xl">
-                {(isId
-                  ? ['Musuh di depan!', 'Ayo ke Zona!', 'Loot bagus di sini!', 'Pasang Gloo Wall!', 'Ayo Serang!', 'Gas Booyah!']
-                  : ['Enemy Ahead!', 'Move to Zone!', 'Good Loot Here!', 'Gloo Wall Up!', 'Push Now!', 'Let\'s Booyah!']
-                ).map((msg) => (
-                  <button
-                    key={msg}
-                    onClick={() => {
-                      onQuickCallout(msg);
-                      setRadioOpen(false);
-                    }}
-                    className="px-2 py-1 text-left text-[10px] font-bold bg-white/5 hover:bg-[#38bdf8] hover:text-[#111] transition-colors chamfer-sm whitespace-nowrap"
-                  >
-                    {msg}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-        {hud.phase === 'combat' && !hud.finished && !hud.vehicle && (
+          )}
+          {hud.phase === 'combat' && !hud.finished && onQuickCallout && (
+            <div className="relative">
+              <button
+                onClick={() => { setRadioOpen((v) => !v); setVendingOpen(false); setBagOpen(false); setMapOpen(false); }}
+                aria-label={isId ? 'Pesan Radio Cepat' : 'Quick Radio'}
+                className={`w-6 h-6 sm:w-8 sm:h-8 rounded-lg bg-black/58 border flex items-center justify-center transition-colors shadow-sm ${
+                  radioOpen ? 'border-[#38bdf8] text-[#38bdf8]' : 'border-white/20 text-white/90 hover:border-[#38bdf8]'
+                }`}
+                title={isId ? 'Radio Cepat' : 'Quick Callouts'}
+              >
+                <Radio className="w-3.5 h-3.5" />
+              </button>
+              {radioOpen && (
+                <div className="absolute right-0 top-9 w-36 tac-panel-accent p-1.5 flex flex-col gap-1 z-50 shadow-2xl">
+                  {(isId
+                    ? ['Musuh di depan!', 'Ayo ke Zona!', 'Loot bagus!', 'Gloo Wall!', 'Ayo Serang!', 'Gas Booyah!']
+                    : ['Enemy Ahead!', 'Move to Zone!', 'Good Loot!', 'Gloo Wall!', 'Push Now!', 'Booyah!']
+                  ).map((msg) => (
+                    <button
+                      key={msg}
+                      onClick={() => {
+                        onQuickCallout(msg);
+                        setRadioOpen(false);
+                      }}
+                      className="px-2 py-1 rounded-lg text-left text-[10px] font-bold bg-white/5 hover:bg-[#38bdf8] hover:text-[#111] transition-colors whitespace-nowrap"
+                    >
+                      {msg}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+          {hud.phase === 'combat' && !hud.finished && !hud.vehicle && (
+            <button
+              onClick={() => {
+                const next = (emoteIdx + 1) % 4;
+                setEmoteIdx(next);
+                onTriggerEmote(next);
+              }}
+              aria-label="Emote"
+              className="w-6 h-6 sm:w-8 sm:h-8 rounded-lg bg-black/58 border border-white/20 hover:border-[#f5c400] flex items-center justify-center text-white/90 shadow-sm"
+              title="Emote"
+            >
+              <Smile className="w-3.5 h-3.5" />
+            </button>
+          )}
           <button
-            onClick={() => {
-              const next = (emoteIdx + 1) % 4;
-              setEmoteIdx(next);
-              onTriggerEmote(next);
-            }}
-            aria-label="Emote"
-            className="w-8 h-8 sm:w-9 sm:h-9 short:w-7 short:h-7 tac-card hover:border-[#f5c400] flex items-center justify-center text-white"
-            title={isId ? 'Emote' : 'Emote'}
+            onClick={() => { setBagOpen((v) => !v); setMapOpen(false); setVendingOpen(false); }}
+            aria-label={t.backpack}
+            className="w-6 h-6 sm:w-8 sm:h-8 rounded-lg bg-black/58 border border-white/20 hover:border-[#f5c400] flex items-center justify-center text-white/90 shadow-sm"
+            title={`${t.backpack} (B)`}
           >
-            <Smile className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+            <TacticalIcon id="bag" className="w-3.5 h-3.5" />
           </button>
-        )}
-        <button
-          onClick={() => { setBagOpen((v) => !v); setMapOpen(false); setVendingOpen(false); }}
-          aria-label={t.backpack}
-          className="w-8 h-8 sm:w-9 sm:h-9 short:w-7 short:h-7 tac-card hover:border-[#f5c400] flex items-center justify-center text-white"
-          title={`${t.backpack} (B)`}
-        >
-          <TacticalIcon id="bag" className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
-        </button>
-        <button
-          onClick={onToggleSound}
-          aria-label={t.audio}
-          className="w-8 h-8 sm:w-9 sm:h-9 short:w-7 short:h-7 tac-card hover:border-[#f5c400] flex items-center justify-center"
-        >
-          {soundOn ? <Volume2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> : <VolumeX className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-white/50" />}
-        </button>
-        <button
-          onClick={onTogglePause}
-          aria-label={t.matchPaused}
-          className="w-8 h-8 sm:w-9 sm:h-9 short:w-7 short:h-7 tac-card hover:border-[#e0202a] flex items-center justify-center"
-        >
-          <Pause className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-        </button>
+          <button
+            onClick={onToggleSound}
+            aria-label={t.audio}
+            className="w-6 h-6 sm:w-8 sm:h-8 rounded-lg bg-black/58 border border-white/20 hover:border-[#f5c400] flex items-center justify-center text-white/90 shadow-sm"
+          >
+            {soundOn ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5 text-white/45" />}
+          </button>
+          <button
+            onClick={onTogglePause}
+            aria-label={t.matchPaused}
+            className="w-6 h-6 sm:w-8 sm:h-8 rounded-lg bg-black/58 border border-white/20 hover:border-[#e0202a] flex items-center justify-center text-white/90 shadow-sm"
+          >
+            <Pause className="w-3.5 h-3.5" />
+          </button>
+        </div>
       </div>
+
+      {/* Compact icon-only Mine & Bonfire buttons tucked neatly near left utility stack */}
+      {!hud.vehicle && hud.phase === 'combat' && !hud.finished && ((hud.mines || 0) > 0 || (hud.bonfires || 0) > 0) && (
+        <div className="absolute left-2 sm:left-3 bottom-[36%] flex items-center gap-1.5 pointer-events-auto">
+          {(hud.mines || 0) > 0 && onPlantMine && (
+            <button
+              type="button"
+              onClick={onPlantMine}
+              className="relative w-8 h-8 rounded-full bg-black/68 border border-[#f43f5e]/80 text-[#fda4af] flex items-center justify-center active:scale-95"
+              title="Mine (6)"
+              aria-label="Landmine"
+            >
+              <Bomb className="w-4 h-4" />
+              <span className="absolute -bottom-1 -right-1 min-w-[14px] h-3.5 px-0.5 rounded-full bg-[#0c1016] border border-[#f43f5e]/80 text-[8px] font-mono font-black text-white flex items-center justify-center">
+                {hud.mines}
+              </span>
+            </button>
+          )}
+          {(hud.bonfires || 0) > 0 && onDeployBonfire && (
+            <button
+              type="button"
+              onClick={onDeployBonfire}
+              className="relative w-8 h-8 rounded-full bg-black/68 border border-[#fb923c]/80 text-[#fdba74] flex items-center justify-center active:scale-95"
+              title="Bonfire (7)"
+              aria-label="Bonfire"
+            >
+              <Flame className="w-4 h-4" />
+              <span className="absolute -bottom-1 -right-1 min-w-[14px] h-3.5 px-0.5 rounded-full bg-[#0c1016] border border-[#fb923c]/80 text-[8px] font-mono font-black text-white flex items-center justify-center">
+                {hud.bonfires}
+              </span>
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Right-side touch swipe-to-aim area (works on phones & tablets without blocking mouse pointer lock) */}
       <div
@@ -1193,11 +1246,13 @@ export function MatchHUD({
             </button>
           )}
 
-          {/* Reload */}
+          {/* Reload (shows live progress arc while reloading) */}
           <button
             type="button"
             onClick={onReload}
-            className="absolute rounded-full bg-[#0d1118]/82 active:bg-white/25 border-2 border-white/40 text-white flex items-center justify-center pointer-events-auto"
+            className={`absolute rounded-full bg-[#0d1118]/82 active:bg-white/25 border-2 flex items-center justify-center pointer-events-auto transition-colors ${
+              hud.reloading ? 'border-[#f5c400]/45 text-[#f5c400]' : 'border-white/40 text-white'
+            }`}
             style={{
               left: `${hudLayout.reload.x}%`,
               top: `${hudLayout.reload.y}%`,
@@ -1209,7 +1264,22 @@ export function MatchHUD({
             title="Reload (R)"
             aria-label="Reload"
           >
-            <TacticalIcon id="reload" className="w-5 h-5" />
+            {hud.reloading && (
+              <svg viewBox="0 0 40 40" className="absolute -inset-[2px] w-[40px] h-[40px] -rotate-90 pointer-events-none">
+                <circle
+                  cx="20"
+                  cy="20"
+                  r="18"
+                  fill="none"
+                  stroke="#f5c400"
+                  strokeWidth="2.6"
+                  strokeLinecap="round"
+                  strokeDasharray={2 * Math.PI * 18}
+                  strokeDashoffset={2 * Math.PI * 18 * (1 - Math.max(0, Math.min(1, hud.reloadProgress)))}
+                />
+              </svg>
+            )}
+            <TacticalIcon id="reload" className={`w-5 h-5 ${hud.reloading ? 'animate-spin' : ''}`} />
           </button>
 
           {/* Operator Active Skill */}
@@ -1329,60 +1399,50 @@ export function MatchHUD({
         </>
       )}
 
-      {/* Bottom-Center Health, EP, Armor & Weapon Slots (STRICTLY bounded center lane on Android landscape) */}
+      {/* Slim, Clean Bottom-Center Weapon Silhouettes + Icon Armor/EP/HP Bar */}
       {!hud.vehicle && (
-        <div className="absolute bottom-2 sm:bottom-3 short:bottom-1.5 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1 sm:gap-1.5 short:gap-1 w-[min(94vw,470px)] short:w-[clamp(220px,42vw,330px)] pointer-events-auto">
+        <div className="absolute bottom-1.5 sm:bottom-2.5 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1 w-[min(90vw,410px)] short:w-[clamp(210px,38vw,300px)] pointer-events-auto">
           <div className="flex items-center gap-1 w-full">
             {hud.slots.map((s, idx) => (
               <button
                 key={s.weapon + idx}
                 onClick={() => onSwitchWeapon(idx)}
-                className={`flex-1 h-10 sm:h-12 short:h-9 px-1.5 sm:px-2 short:px-1 border flex items-center justify-between gap-1 min-w-0 transition-colors ${
+                className={`flex-1 h-8 sm:h-10 px-2 border flex items-center justify-between gap-1 min-w-0 transition-colors rounded-xl shadow-sm ${
                   idx === hud.activeSlot
-                    ? 'bg-[#1f1c14]/95 border-[#f5c400]'
-                    : 'bg-[#0e1118]/85 border-white/15 opacity-75 hover:opacity-100'
+                    ? 'bg-black/74 border-[#f5c400]'
+                    : 'bg-black/48 border-white/15 opacity-75 hover:opacity-100'
                 }`}
               >
-                <div className="hidden sm:block short:hidden w-10 h-6 shrink-0">
+                <div className="w-9 h-4 sm:w-11 sm:h-5 shrink-0">
                   <WeaponSilhouette weaponId={s.weapon} skinId={s.skin} />
                 </div>
-                <div className="text-left sm:text-right short:text-center leading-tight min-w-0 w-full">
-                  <div className="text-[9px] sm:text-[10px] short:text-[8.5px] font-black truncate flex items-center sm:justify-end short:justify-center gap-1">
-                    <span className="truncate">{s.name}</span>
-                    {(s.chipLv || 0) > 0 && (
-                      <span className="text-[7.5px] px-1 bg-[#facc15] text-[#111] font-black shrink-0 leading-tight">
-                        L{s.chipLv}
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-[9px] sm:text-[10px] short:text-[8.5px] font-mono tabular-nums text-[#f5c400]">
-                    {s.ammo}/{s.reserve}
-                  </div>
-                </div>
+                <span className="text-[8.5px] sm:text-[10px] font-mono font-bold tabular-nums text-[#f5c400] truncate">
+                  {s.ammo}/{s.reserve}
+                </span>
               </button>
             ))}
           </div>
 
-          <div className="w-full bg-[#0c1016]/95 border border-white/15 p-1 sm:p-1.5 short:p-1 space-y-0.5 sm:space-y-1">
-            <div className="flex items-center gap-1.5 text-[8px] sm:text-[9px] font-mono tabular-nums">
-              <span className="text-[#38bdf8] shrink-0 font-bold" title="Vest Armor">V{hud.armorLv}</span>
-              <div className="flex-1 h-1 sm:h-1.5 bg-white/10 overflow-hidden">
-                <div className="h-full bg-[#38bdf8] transition-all duration-100" style={{ width: `${armorPct}%` }} />
+          <div className="w-full bg-black/58 border border-white/15 px-2 py-1 space-y-0.5 rounded-xl shadow-md">
+            <div className="flex items-center gap-1.5 text-[8px] font-mono tabular-nums">
+              <Shield className="w-2.5 h-2.5 text-[#38bdf8] shrink-0" />
+              <span className="text-[#38bdf8] font-bold">{hud.armorLv}</span>
+              <div className="flex-1 h-1 bg-white/15 overflow-hidden rounded-full">
+                <div className="h-full bg-[#38bdf8]" style={{ width: `${armorPct}%` }} />
               </div>
-              <span className="text-white/75 shrink-0 font-bold" title="Helmet Level">H{hud.helmetLv}</span>
-              <span className="text-[#f5c400] shrink-0 font-bold" title="Energy Points">EP</span>
-              <div className="flex-1 h-1 sm:h-1.5 bg-white/10 overflow-hidden">
-                <div className="h-full bg-[#f5c400] transition-all duration-100" style={{ width: `${epPct}%` }} />
+              <Zap className="w-2.5 h-2.5 text-[#f5c400] shrink-0 ml-1" />
+              <div className="flex-1 h-1 bg-white/15 overflow-hidden rounded-full">
+                <div className="h-full bg-[#f5c400]" style={{ width: `${epPct}%` }} />
               </div>
             </div>
-            <div className="relative h-3 sm:h-3.5 short:h-2.5 bg-white/10 overflow-hidden">
+            <div className="relative h-2.5 sm:h-3 bg-white/15 overflow-hidden rounded-full">
               <div
-                className={`h-full transition-all duration-100 ${hpPct < 30 ? 'bg-[#ef4444]' : 'bg-white'}`}
+                className={`h-full ${hpPct < 30 ? 'bg-[#ef4444]' : 'bg-white'}`}
                 style={{ width: `${hpPct}%` }}
               />
-              <div className="absolute inset-0 px-1.5 flex items-center justify-between text-[8.5px] sm:text-[10px] short:text-[8px] font-black tabular-nums mix-blend-difference text-white">
-                <span>HP {hud.hp}/{hud.maxHp}</span>
-                <span className="truncate ml-1">{activeSlot?.name} · {activeSlot?.ammo}/{activeSlot?.reserve}</span>
+              <div className="absolute inset-0 px-1.5 flex items-center justify-between text-[8px] sm:text-[9px] font-black tabular-nums mix-blend-difference text-white">
+                <span>{hud.hp}/{hud.maxHp}</span>
+                <span>{activeSlot?.name}</span>
               </div>
             </div>
           </div>
@@ -1500,7 +1560,7 @@ export function MatchHUD({
                 </button>
               </div>
             </div>
-            <div className="relative aspect-square w-full max-w-[min(86vw,62dvh)] mx-auto bg-[#161d26] border border-white/15 overflow-hidden">
+            <div className="relative aspect-square w-full max-w-[min(86vw,62dvh)] mx-auto bg-[#161d26] border border-white/15 rounded-xl overflow-hidden">
               <svg viewBox="-1 -1 2 2" className="w-full h-full cursor-crosshair" onClick={handleFullMapClick}>
                 <line x1="-1" y1="0" x2="1" y2="0" stroke="rgba(255,255,255,0.08)" strokeWidth="0.008" />
                 <line x1="0" y1="-1" x2="0" y2="1" stroke="rgba(255,255,255,0.08)" strokeWidth="0.008" />
@@ -1532,6 +1592,17 @@ export function MatchHUD({
                   strokeDasharray="0.04 0.03"
                   strokeWidth="0.012"
                 />
+                {hud.forecastZone && (
+                  <circle
+                    cx={hud.forecastZone.x}
+                    cy={hud.forecastZone.z}
+                    r={Math.max(0.04, hud.forecastZone.r)}
+                    fill="none"
+                    stroke="#fbbf24"
+                    strokeDasharray="0.03 0.03"
+                    strokeWidth="0.014"
+                  />
+                )}
                 {hud.blueZone && (
                   <circle
                     cx={hud.blueZone.x}
@@ -1592,15 +1663,15 @@ export function MatchHUD({
                     r={
                       ent.type === 'bounty'
                         ? 0.042
-                        : ent.type === 'airdrop' || ent.type === 'arsenal'
+                        : ent.type === 'airdrop' || ent.type === 'arsenal' || ent.type === 'drone'
                           ? 0.036
-                          : ent.type === 'chest'
+                          : ent.type === 'chest' || ent.type === 'infobox' || ent.type === 'cyber'
                             ? 0.03
-                            : ent.type === 'vending' || ent.type === 'vehicle'
+                            : ent.type === 'vending' || ent.type === 'vehicle' || ent.type === 'bonfire'
                               ? 0.025
                               : ent.type === 'footstep'
                                 ? 0.026
-                                : ent.type === 'launchpad'
+                                : ent.type === 'launchpad' || ent.type === 'mine'
                                   ? 0.022
                                   : ent.type === 'mushroom'
                                     ? 0.018
@@ -1611,31 +1682,39 @@ export function MatchHUD({
                         ? '#ff2b2b'
                         : ent.type === 'ally'
                           ? '#38bdf8'
-                          : ent.type === 'airdrop'
+                          : ent.type === 'airdrop' || ent.type === 'drone'
                             ? '#f5c400'
                             : ent.type === 'arsenal'
                               ? '#fde047'
-                              : ent.type === 'chest'
-                                ? '#a855f7'
-                                : ent.type === 'vending' || ent.type === 'gloo'
-                                  ? '#22d3ee'
-                                  : ent.type === 'launchpad'
-                                    ? '#facc15'
-                                    : ent.type === 'mushroom'
-                                      ? '#4ade80'
-                                      : ent.type === 'vehicle'
-                                        ? '#a3e635'
-                                        : ent.type === 'deathbox'
-                                          ? '#fbbf24'
-                                          : ent.type === 'scan'
-                                            ? '#c084fc'
-                                            : ent.type === 'footstep'
-                                              ? '#fb923c'
-                                              : '#ef4444'
+                              : ent.type === 'infobox'
+                                ? '#fbbf24'
+                                : ent.type === 'cyber'
+                                  ? '#06b6d4'
+                                  : ent.type === 'bonfire'
+                                    ? '#fb923c'
+                                    : ent.type === 'mine'
+                                      ? '#f43f5e'
+                                      : ent.type === 'chest'
+                                        ? '#a855f7'
+                                        : ent.type === 'vending' || ent.type === 'gloo'
+                                          ? '#22d3ee'
+                                          : ent.type === 'launchpad'
+                                            ? '#facc15'
+                                            : ent.type === 'mushroom'
+                                              ? '#4ade80'
+                                              : ent.type === 'vehicle'
+                                                ? '#a3e635'
+                                                : ent.type === 'deathbox'
+                                                  ? '#fbbf24'
+                                                  : ent.type === 'scan'
+                                                    ? '#c084fc'
+                                                    : ent.type === 'footstep'
+                                                      ? '#fb923c'
+                                                      : '#ef4444'
                     }
-                    stroke={ent.type === 'bounty' ? '#fff' : undefined}
-                    strokeWidth={ent.type === 'bounty' ? 0.012 : undefined}
-                    className={ent.type === 'bounty' ? 'animate-pulse' : undefined}
+                    stroke={ent.type === 'bounty' || ent.type === 'drone' ? '#fff' : undefined}
+                    strokeWidth={ent.type === 'bounty' ? 0.012 : ent.type === 'drone' ? 0.008 : undefined}
+                    className={ent.type === 'bounty' || ent.type === 'drone' ? 'animate-pulse' : undefined}
                     opacity={ent.type === 'footstep' ? 0.85 : 1}
                   />
                 ))}
@@ -1647,12 +1726,16 @@ export function MatchHUD({
                 </g>
               </svg>
             </div>
-            <div className="mt-2.5 flex items-center justify-between text-[10px] text-white/65 gap-2 flex-wrap">
-              <span>{isId ? 'Zona' : 'Zone'} {hud.zonePhase} ({hud.zoneRadius}m) → {hud.zoneTargetRadius}m</span>
-              <span>
-                {isId
-                  ? 'Biru Area = Loot Tinggi · Merah = Bahaya · Ungu = War Chest · Emas = Arsenal'
-                  : 'Blue Zone = High Loot · Red = Danger · Purple = Chest · Gold = Arsenal'}
+            <div className="mt-2.5 flex items-center justify-between text-[9.5px] sm:text-[10px] text-white/75 gap-2 flex-wrap">
+              <span className="font-mono">{isId ? 'Zona' : 'Zone'} {hud.zonePhase} ({hud.zoneRadius}m) → {hud.zoneTargetRadius}m</span>
+              <span className="flex items-center gap-x-2 gap-y-0.5 flex-wrap">
+                <span className="text-[#38bdf8]">● {isId ? 'Zona Biru' : 'Blue'}</span>
+                <span className="text-[#ff5252]">● {isId ? 'Bahaya/Bounty' : 'Red/Bounty'}</span>
+                <span className="text-[#fbbf24]">● {isId ? 'Info/Z+1' : 'Info/Z+1'}</span>
+                <span className="text-[#facc15]">● {isId ? 'Drone/Arsenal' : 'Drone/Vault'}</span>
+                <span className="text-[#c084fc]">● Chest</span>
+                <span className="text-[#22d3ee]">● Cyber/Shop</span>
+                <span className="text-[#fb923c]">● Fire/Step</span>
               </span>
             </div>
           </div>
@@ -1668,12 +1751,12 @@ export function MatchHUD({
           </div>
           <div className="space-y-2 mb-3">
             {hud.slots.map((s, i) => (
-              <div key={i} className={`p-2 border ${i === hud.activeSlot ? 'border-[#f5c400] bg-[#1a1812]' : 'border-white/10 bg-[#141720]'}`}>
+              <div key={i} className={`p-2 rounded-lg border ${i === hud.activeSlot ? 'border-[#f5c400] bg-[#1a1812]' : 'border-white/10 bg-[#141720]'}`}>
                 <div className="flex justify-between text-xs font-black">
                   <span className="flex items-center gap-1.5">
                     <span>{s.name}</span>
                     {(s.chipLv || 0) > 0 && (
-                      <span className="text-[9px] px-1 bg-[#facc15] text-[#111] font-black">
+                      <span className="text-[9px] px-1.5 rounded-md bg-[#facc15] text-[#111] font-black">
                         CHIP LV.{s.chipLv}
                       </span>
                     )}
@@ -1689,21 +1772,21 @@ export function MatchHUD({
           <div className="grid grid-cols-3 gap-1.5">
             <button
               onClick={onMedkit}
-              className="p-2 bg-[#16241b] border border-[#22c55e]/50 text-[10px] font-bold flex flex-col items-center gap-0.5 tabular-nums"
+              className="p-2 rounded-lg bg-[#16241b] border border-[#22c55e]/50 text-[10px] font-bold flex flex-col items-center gap-0.5 tabular-nums"
             >
               <Heart className="w-3.5 h-3.5 text-[#22c55e]" />
               <span>Med {hud.medkits}</span>
             </button>
             <button
               onClick={onInhaler}
-              className="p-2 bg-[#252011] border border-[#f5c400]/50 text-[10px] font-bold flex flex-col items-center gap-0.5 tabular-nums"
+              className="p-2 rounded-lg bg-[#252011] border border-[#f5c400]/50 text-[10px] font-bold flex flex-col items-center gap-0.5 tabular-nums"
             >
               <Wind className="w-3.5 h-3.5 text-[#f5c400]" />
               <span>Inh {hud.inhalers}</span>
             </button>
             <button
               onClick={onRepairKit}
-              className="p-2 bg-[#12202d] border border-[#38bdf8]/50 text-[10px] font-bold flex flex-col items-center gap-0.5 tabular-nums"
+              className="p-2 rounded-lg bg-[#12202d] border border-[#38bdf8]/50 text-[10px] font-bold flex flex-col items-center gap-0.5 tabular-nums"
             >
               <Wrench className="w-3.5 h-3.5 text-[#38bdf8]" />
               <span>Rep {hud.repairKits}</span>

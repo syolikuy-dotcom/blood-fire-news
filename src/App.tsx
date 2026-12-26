@@ -1291,6 +1291,8 @@ export default function App() {
           onToggleVehicle={() => matchCtrlRef.current?.toggleVehicle()}
           onToggleZipline={() => matchCtrlRef.current?.toggleZipline()}
           onInteractSpecial={() => matchCtrlRef.current?.interactSpecial()}
+          onPlantMine={() => matchCtrlRef.current?.plantLandmine()}
+          onDeployBonfire={() => matchCtrlRef.current?.deployBonfire()}
           onQuickCallout={(msg) => matchCtrlRef.current?.sendQuickCallout(msg)}
           onSwitchWeapon={(slot) => matchCtrlRef.current?.switchWeapon(slot)}
           onSetWaypoint={(nx, nz) => matchCtrlRef.current?.setWaypoint(nx, nz)}
