@@ -2427,6 +2427,7 @@ export class MatchEngine3D {
     this.landmines.push({ group, led, x: mx, y: my, z: mz, ownerId: 'player', armed: false, armTimer: 1.1 });
     audio.click(360);
     this.addKillFeed('TRAP', this.settings.language === 'id' ? 'Ranjau Dipasang!' : 'Landmine Planted!', 'MINE', false, true);
+    this.emitHud();
   }
 
   public deployBonfire() {
@@ -2442,6 +2443,7 @@ export class MatchEngine3D {
     this.spawnParticles(bx, by + 0.4, bz, 'fire', 10);
     audio.heal();
     this.addKillFeed('HEAL', this.settings.language === 'id' ? 'Api Unggun Aktif (14s)' : 'Bonfire Active (14s)', 'FIRE', false, true);
+    this.emitHud();
   }
 
   private updateSupplyDrones(dt: number) {

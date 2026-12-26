@@ -243,7 +243,11 @@ export function MatchHUD({
   const handleMainFireDown = (e: React.PointerEvent) => {
     e.stopPropagation();
     fireDrag.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    try {
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    } catch {
+      // ignore unsupported capture
+    }
     onFire(true);
   };
   const handleMainFireMove = (e: React.PointerEvent) => {
@@ -262,7 +266,11 @@ export function MatchHUD({
   const handleAimStart = (e: React.PointerEvent) => {
     if (aimTouch.current !== null) return;
     aimTouch.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    try {
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    } catch {
+      // ignore unsupported capture
+    }
   };
   const handleAimMove = (e: React.PointerEvent) => {
     if (!aimTouch.current || aimTouch.current.id !== e.pointerId) return;
@@ -312,6 +320,22 @@ export function MatchHUD({
 
   return (
     <div className="absolute inset-0 z-20 pointer-events-none overflow-hidden select-none safe-pad">
+      {/* Right-side touch swipe-to-aim area kept strictly at z-0 beneath all buttons & menus */}
+      <div
+        className="absolute right-0 top-[76px] sm:top-[90px] bottom-28 short:bottom-[120px] w-[52%] z-0 touch-none"
+        style={{ pointerEvents: isTouch && !hud.paused && !hud.finished && !mapOpen && !bagOpen && !vendingOpen ? 'auto' : 'none' }}
+        onPointerDown={(e) => {
+          if (e.pointerType === 'touch') {
+            setRadioOpen(false);
+            handleAimStart(e);
+          }
+        }}
+        onPointerMove={(e) => {
+          if (e.pointerType === 'touch') handleAimMove(e);
+        }}
+        onPointerUp={handleAimEnd}
+        onPointerCancel={handleAimEnd}
+      />
       {/* Smoke screen tint when standing inside smoke cloud */}
       {hud.inSmoke && !hud.finished && (
         <div className="absolute inset-0 bg-[#cbd5e1]/38 pointer-events-none" />
@@ -625,7 +649,7 @@ export function MatchHUD({
 
       {/* Plane / Skydive / Parachute Drop Prompt */}
       {(hud.phase === 'plane' || hud.phase === 'skydive' || hud.phase === 'parachute') && !hud.finished && (
-        <div className="absolute bottom-28 short:bottom-[86px] left-1/2 -translate-x-1/2 flex flex-col items-center gap-1.5 short:gap-1 pointer-events-auto z-10">
+        <div className="absolute bottom-28 short:bottom-[86px] left-1/2 -translate-x-1/2 flex flex-col items-center gap-1.5 short:gap-1 pointer-events-auto z-20">
           <div className="tac-panel px-3 py-1 short:py-0.5 flex items-center gap-3 short:gap-2 text-[11px] short:text-[9.5px] font-mono tabular-nums whitespace-nowrap">
             <span>ALT <strong className="text-[#f5c400]">{hud.altitude}m</strong></span>
             <span>SPD <strong className="text-[#38bdf8]">{hud.dropSpeed}</strong></span>
@@ -700,7 +724,7 @@ export function MatchHUD({
 
       {/* Interactive Loot / Vehicle / Zipline / Chest / Arsenal / Vending Prompt */}
       {!hud.paused && !hud.finished && hud.phase === 'combat' && (hud.lootPrompt || hud.vehiclePrompt || hud.ziplinePrompt || hud.interactPrompt || (hud.vendingNearby && !hud.csState)) && (
-        <div className="absolute top-[63%] short:bottom-[86px] short:top-auto left-1/2 -translate-x-1/2 flex items-center gap-1.5 pointer-events-auto z-10 flex-wrap justify-center">
+        <div className="absolute top-[63%] short:bottom-[86px] short:top-auto left-1/2 -translate-x-1/2 flex items-center gap-1.5 pointer-events-auto z-20 flex-wrap justify-center">
           {hud.interactPrompt && onInteractSpecial && (
             <button
               onClick={onInteractSpecial}
@@ -748,8 +772,9 @@ export function MatchHUD({
 
       {/* Top-Left Clean Radar Minimap (no giant loot blob clutter, no overlapping map name text!) */}
       <button
-        onClick={() => setMapOpen(true)}
-        className="absolute top-1.5 left-1.5 sm:top-3 sm:left-3 w-[68px] h-[68px] sm:w-28 sm:h-28 rounded-xl bg-[#0b131d]/78 border border-white/25 hover:border-[#f5c400] overflow-hidden pointer-events-auto shadow-lg"
+        type="button"
+        onClick={() => { setMapOpen(true); setBagOpen(false); setVendingOpen(false); setRadioOpen(false); }}
+        className="absolute top-1.5 left-1.5 sm:top-3 sm:left-3 z-20 w-[68px] h-[68px] sm:w-28 sm:h-28 rounded-xl bg-[#0b131d]/78 border border-white/25 hover:border-[#f5c400] overflow-hidden pointer-events-auto shadow-lg"
         title={`${t.tacticalMap} (Tab / N)`}
         aria-label={t.tacticalMap}
       >
@@ -885,8 +910,8 @@ export function MatchHUD({
         ))}
       </div>
 
-      {/* Top-Right Compact Icon+Number Stats & Icon-Only Actions (zero collision with compass!) */}
-      <div className="absolute top-1.5 right-1.5 sm:top-3 sm:right-3 flex flex-col items-end gap-1 pointer-events-auto">
+      {/* Top-Right Compact Icon+Number Stats & Icon-Only Actions (always z-30 above swipe-to-aim!) */}
+      <div className="absolute top-1.5 right-1.5 sm:top-3 sm:right-3 z-30 flex flex-col items-end gap-1 pointer-events-auto">
         <div className="h-6 sm:h-8 px-2.5 bg-black/58 border border-white/15 flex items-center gap-2 text-[10px] sm:text-xs font-black tabular-nums whitespace-nowrap rounded-xl shadow-md">
           <span className="flex items-center gap-0.5 text-[#f5c400]" title={isId ? 'Sisa Pemain' : 'Alive'}>
             <Users className="w-3 h-3" />
@@ -909,7 +934,8 @@ export function MatchHUD({
         <div className="flex items-center gap-1">
           {!hud.csState && hud.phase === 'combat' && !hud.finished && (
             <button
-              onClick={() => { setVendingOpen((v) => !v); setBagOpen(false); setMapOpen(false); }}
+              type="button"
+              onClick={() => { setVendingOpen((v) => !v); setBagOpen(false); setMapOpen(false); setRadioOpen(false); }}
               aria-label={isId ? 'Toko Vending' : 'Vending Shop'}
               className={`w-6 h-6 sm:w-8 sm:h-8 rounded-lg bg-black/58 border flex items-center justify-center transition-colors shadow-sm ${
                 vendingOpen || hud.vendingNearby
@@ -918,12 +944,13 @@ export function MatchHUD({
               }`}
               title={isId ? 'Toko Koin FF' : 'FF Coin Shop'}
             >
-              <Store className="w-3.5 h-3.5" />
+              <Store className="w-3.5 h-3.5 pointer-events-none" />
             </button>
           )}
           {hud.phase === 'combat' && !hud.finished && onQuickCallout && (
             <div className="relative">
               <button
+                type="button"
                 onClick={() => { setRadioOpen((v) => !v); setVendingOpen(false); setBagOpen(false); setMapOpen(false); }}
                 aria-label={isId ? 'Pesan Radio Cepat' : 'Quick Radio'}
                 className={`w-6 h-6 sm:w-8 sm:h-8 rounded-lg bg-black/58 border flex items-center justify-center transition-colors shadow-sm ${
@@ -931,7 +958,7 @@ export function MatchHUD({
                 }`}
                 title={isId ? 'Radio Cepat' : 'Quick Callouts'}
               >
-                <Radio className="w-3.5 h-3.5" />
+                <Radio className="w-3.5 h-3.5 pointer-events-none" />
               </button>
               {radioOpen && (
                 <div className="absolute right-0 top-9 w-36 tac-panel-accent p-1.5 flex flex-col gap-1 z-50 shadow-2xl">
@@ -940,6 +967,7 @@ export function MatchHUD({
                     : ['Enemy Ahead!', 'Move to Zone!', 'Good Loot!', 'Gloo Wall!', 'Push Now!', 'Booyah!']
                   ).map((msg) => (
                     <button
+                      type="button"
                       key={msg}
                       onClick={() => {
                         onQuickCallout(msg);
@@ -956,6 +984,7 @@ export function MatchHUD({
           )}
           {hud.phase === 'combat' && !hud.finished && !hud.vehicle && (
             <button
+              type="button"
               onClick={() => {
                 const next = (emoteIdx + 1) % 4;
                 setEmoteIdx(next);
@@ -965,37 +994,40 @@ export function MatchHUD({
               className="w-6 h-6 sm:w-8 sm:h-8 rounded-lg bg-black/58 border border-white/20 hover:border-[#f5c400] flex items-center justify-center text-white/90 shadow-sm"
               title="Emote"
             >
-              <Smile className="w-3.5 h-3.5" />
+              <Smile className="w-3.5 h-3.5 pointer-events-none" />
             </button>
           )}
           <button
-            onClick={() => { setBagOpen((v) => !v); setMapOpen(false); setVendingOpen(false); }}
+            type="button"
+            onClick={() => { setBagOpen((v) => !v); setMapOpen(false); setVendingOpen(false); setRadioOpen(false); }}
             aria-label={t.backpack}
             className="w-6 h-6 sm:w-8 sm:h-8 rounded-lg bg-black/58 border border-white/20 hover:border-[#f5c400] flex items-center justify-center text-white/90 shadow-sm"
             title={`${t.backpack} (B)`}
           >
-            <TacticalIcon id="bag" className="w-3.5 h-3.5" />
+            <TacticalIcon id="bag" className="w-3.5 h-3.5 pointer-events-none" />
           </button>
           <button
+            type="button"
             onClick={onToggleSound}
             aria-label={t.audio}
             className="w-6 h-6 sm:w-8 sm:h-8 rounded-lg bg-black/58 border border-white/20 hover:border-[#f5c400] flex items-center justify-center text-white/90 shadow-sm"
           >
-            {soundOn ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5 text-white/45" />}
+            {soundOn ? <Volume2 className="w-3.5 h-3.5 pointer-events-none" /> : <VolumeX className="w-3.5 h-3.5 text-white/45 pointer-events-none" />}
           </button>
           <button
+            type="button"
             onClick={onTogglePause}
             aria-label={t.matchPaused}
             className="w-6 h-6 sm:w-8 sm:h-8 rounded-lg bg-black/58 border border-white/20 hover:border-[#e0202a] flex items-center justify-center text-white/90 shadow-sm"
           >
-            <Pause className="w-3.5 h-3.5" />
+            <Pause className="w-3.5 h-3.5 pointer-events-none" />
           </button>
         </div>
       </div>
 
       {/* Compact icon-only Mine & Bonfire buttons tucked neatly near left utility stack */}
       {!hud.vehicle && hud.phase === 'combat' && !hud.finished && ((hud.mines || 0) > 0 || (hud.bonfires || 0) > 0) && (
-        <div className="absolute left-2 sm:left-3 bottom-[36%] flex items-center gap-1.5 pointer-events-auto">
+        <div className="absolute left-2 sm:left-3 bottom-[36%] z-20 flex items-center gap-1.5 pointer-events-auto">
           {(hud.mines || 0) > 0 && onPlantMine && (
             <button
               type="button"
@@ -1004,8 +1036,8 @@ export function MatchHUD({
               title="Mine (6)"
               aria-label="Landmine"
             >
-              <Bomb className="w-4 h-4" />
-              <span className="absolute -bottom-1 -right-1 min-w-[14px] h-3.5 px-0.5 rounded-full bg-[#0c1016] border border-[#f43f5e]/80 text-[8px] font-mono font-black text-white flex items-center justify-center">
+              <Bomb className="w-4 h-4 pointer-events-none" />
+              <span className="absolute -bottom-1 -right-1 min-w-[14px] h-3.5 px-0.5 rounded-full bg-[#0c1016] border border-[#f43f5e]/80 text-[8px] font-mono font-black text-white flex items-center justify-center pointer-events-none">
                 {hud.mines}
               </span>
             </button>
@@ -1018,28 +1050,14 @@ export function MatchHUD({
               title="Bonfire (7)"
               aria-label="Bonfire"
             >
-              <Flame className="w-4 h-4" />
-              <span className="absolute -bottom-1 -right-1 min-w-[14px] h-3.5 px-0.5 rounded-full bg-[#0c1016] border border-[#fb923c]/80 text-[8px] font-mono font-black text-white flex items-center justify-center">
+              <Flame className="w-4 h-4 pointer-events-none" />
+              <span className="absolute -bottom-1 -right-1 min-w-[14px] h-3.5 px-0.5 rounded-full bg-[#0c1016] border border-[#fb923c]/80 text-[8px] font-mono font-black text-white flex items-center justify-center pointer-events-none">
                 {hud.bonfires}
               </span>
             </button>
           )}
         </div>
       )}
-
-      {/* Right-side touch swipe-to-aim area (works on phones & tablets without blocking mouse pointer lock) */}
-      <div
-        className="absolute right-0 top-10 bottom-32 short:bottom-[138px] w-[55%] touch-none"
-        style={{ pointerEvents: isTouch ? 'auto' : 'none' }}
-        onPointerDown={(e) => {
-          if (e.pointerType === 'touch') handleAimStart(e);
-        }}
-        onPointerMove={(e) => {
-          if (e.pointerType === 'touch') handleAimMove(e);
-        }}
-        onPointerUp={handleAimEnd}
-        onPointerCancel={handleAimEnd}
-      />
 
       {/* Virtual Analog Joystick (Custom HUD Positioned + Sprint Lock) */}
       <div
@@ -1048,7 +1066,7 @@ export function MatchHUD({
         onPointerMove={handleJoyMove}
         onPointerUp={handleJoyEnd}
         onPointerCancel={handleJoyEnd}
-        className={`absolute rounded-full bg-white/10 border-2 pointer-events-auto touch-none transition-colors ${
+        className={`absolute z-20 rounded-full bg-white/10 border-2 pointer-events-auto touch-none transition-colors ${
           sprintLocked ? 'border-[#f5c400]' : 'border-white/35'
         }`}
         style={{
@@ -1079,7 +1097,7 @@ export function MatchHUD({
 
       {/* Vehicle HUD when driving */}
       {hud.vehicle && !hud.finished && (
-        <div className="absolute bottom-24 short:bottom-12 left-1/2 -translate-x-1/2 tac-panel-accent px-5 short:px-3 py-2.5 short:py-1.5 flex items-center gap-5 short:gap-3 pointer-events-auto">
+        <div className="absolute bottom-24 short:bottom-12 left-1/2 -translate-x-1/2 z-20 tac-panel-accent px-5 short:px-3 py-2.5 short:py-1.5 flex items-center gap-5 short:gap-3 pointer-events-auto">
           <div>
             <div className="text-[10px] font-bold text-[#38bdf8]">{hud.vehicle.name}</div>
             <div className="text-2xl short:text-lg font-black font-mono tabular-nums leading-none">
@@ -1091,14 +1109,15 @@ export function MatchHUD({
               <span>HP</span>
               <span>{hud.vehicle.hp}/{hud.vehicle.maxHp}</span>
             </div>
-            <div className="h-2 bg-white/15 overflow-hidden">
+            <div className="h-2 bg-white/15 rounded-full overflow-hidden">
               <div
-                className="h-full bg-[#22c55e]"
+                className="h-full bg-[#22c55e] rounded-full"
                 style={{ width: `${Math.max(0, (hud.vehicle.hp / hud.vehicle.maxHp) * 100)}%` }}
               />
             </div>
           </div>
           <button
+            type="button"
             onClick={onToggleVehicle}
             className="h-9 short:h-7 px-4 short:px-3 tac-btn-danger text-xs whitespace-nowrap"
           >
@@ -1109,7 +1128,7 @@ export function MatchHUD({
 
       {/* Custom HUD Positioned Combat Controls (Authentic Free Fire / PUBG Mobile Silhouettes) */}
       {!hud.vehicle && (
-        <>
+        <div className="absolute inset-0 z-20 pointer-events-none">
           {/* Main Right Fire Button (drag up to headshot while firing!) */}
           <button
             type="button"
@@ -1129,7 +1148,7 @@ export function MatchHUD({
             title={isId ? 'Tembak (Geser ke atas saat menembak untuk headshot)' : 'Fire (Drag upward while firing for headshots)'}
             aria-label={isId ? 'Tembak' : 'Fire'}
           >
-            <TacticalIcon id="fire" className="w-8 h-8" />
+            <TacticalIcon id="fire" className="w-8 h-8 pointer-events-none" />
           </button>
 
           {/* Optional Left Fire Button (3/4-Finger Claw) */}
@@ -1138,7 +1157,11 @@ export function MatchHUD({
               type="button"
               onPointerDown={(e) => {
                 e.stopPropagation();
-                (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+                try {
+                  (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+                } catch {
+                  // ignore unsupported capture
+                }
                 onFire(true);
               }}
               onPointerUp={(e) => {
@@ -1392,16 +1415,16 @@ export function MatchHUD({
             aria-label="Medkit"
           >
             <TacticalIcon id="medkit" className="w-5 h-5" />
-            <span className="absolute -bottom-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#0c1016] border border-[#22c55e]/80 text-[8.5px] font-mono font-black text-white flex items-center justify-center tabular-nums">
+            <span className="absolute -bottom-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#0c1016] border border-[#22c55e]/80 text-[8.5px] font-mono font-black text-white flex items-center justify-center tabular-nums pointer-events-none">
               {hud.medkits}
             </span>
           </button>
-        </>
+        </div>
       )}
 
       {/* Slim, Clean Bottom-Center Weapon Silhouettes + Icon Armor/EP/HP Bar */}
       {!hud.vehicle && (
-        <div className="absolute bottom-1.5 sm:bottom-2.5 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1 w-[min(90vw,410px)] short:w-[clamp(210px,38vw,300px)] pointer-events-auto">
+        <div className="absolute bottom-1.5 sm:bottom-2.5 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-1 w-[min(90vw,410px)] short:w-[clamp(210px,38vw,300px)] pointer-events-auto">
           <div className="flex items-center gap-1 w-full">
             {hud.slots.map((s, idx) => (
               <button
